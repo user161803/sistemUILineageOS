@@ -1,22 +1,22 @@
 package dev.sysuitweaks.hook;
 
+import android.os.Bundle;
+
 import de.robv.android.xposed.IXposedHookLoadPackage;
-import de.robv.android.xposed.XSharedPreferences;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam;
-import dev.sysuitweaks.BuildConfig;
-import dev.sysuitweaks.Prefs;
 
 public final class Main implements IXposedHookLoadPackage {
     private static final String SYSTEMUI = "com.android.systemui";
 
-    private static XSharedPreferences prefs;
+    private static RemoteSettings settings;
 
     @Override
     public void handleLoadPackage(LoadPackageParam lpp) {
         if (!SYSTEMUI.equals(lpp.packageName) || !SYSTEMUI.equals(lpp.processName)) return;
-        prefs = new XSharedPreferences(BuildConfig.APPLICATION_ID, Prefs.FILE);
+        settings = new RemoteSettings();
+        settings.start();
         // Por separado: si una versión de SystemUI rompe uno, los demás siguen funcionando.
         install("salida del bloqueo", () -> new ExitHook().install(lpp.classLoader));
         install("huella y rostro", () -> new RippleHook().install(lpp.classLoader));
@@ -33,9 +33,8 @@ public final class Main implements IXposedHookLoadPackage {
     }
 
     /** Preferencias al día, para que los cambios se apliquen sin reiniciar SystemUI. */
-    static XSharedPreferences prefs() {
-        if (prefs.hasFileChanged()) prefs.reload();
-        return prefs;
+    static Bundle prefs() {
+        return settings.get();
     }
 
     static void log(String message) {

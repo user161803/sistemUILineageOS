@@ -2,8 +2,9 @@
 <resources>
     <string name="app_name">SysUI Tweaks</string>
     <string name="module_description">Personaliza SystemUI de LineageOS 24: animaciones de desbloqueo</string>
-    <string name="inactive">El módulo no está activo. Actívalo en Vector/LSPosed para «Interfaz del sistema», reinicia el móvil y vuelve a abrir esta app. Lo que cambies ahora no se aplicará.</string>
-    <string name="active">Los cambios se aplican en el siguiente desbloqueo.</string>
+    <string name="inactive">SystemUI no responde: el módulo no está activo. Actívalo en Vector/LSPosed para «Interfaz del sistema», reinicia el móvil y vuelve a abrir esta app. Lo que cambies ahora no se verá al desbloquear.</string>
+    <string name="checking">Comprobando si el módulo está activo…</string>
+    <string name="active">Módulo activo y conectado. Los cambios se aplican en el siguiente desbloqueo.</string>
     <string name="exit_title">Salida del bloqueo</string>
     <string name="ripple_title">Huella y rostro</string>
     <string name="bouncer_title">PIN y patrón</string>

@@ -1,9 +1,9 @@
 package dev.sysuitweaks;
 
 import android.app.Activity;
-import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Insets;
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -22,14 +22,18 @@ import dev.sysuitweaks.anim.ExitEffect;
 import dev.sysuitweaks.anim.RippleEffect;
 
 public final class SettingsActivity extends Activity {
+    private static final long ANSWER_TIMEOUT_MS = 2000;
+
     private SharedPreferences prefs;
     private PreviewView preview;
     private LinearLayout content;
+    private TextView status;
+    private final Runnable noAnswer = () -> showStatus(R.string.inactive, true);
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        boolean active = openPrefs();
+        prefs = SettingsProvider.prefs(this);
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -54,51 +58,69 @@ public final class SettingsActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        text(getString(active ? R.string.active : R.string.inactive), 14, active ? 0 : 1);
+        status = text(getString(R.string.checking), 14);
 
         section(R.string.exit_title, R.array.exit_names, ExitEffect.values(),
-                Prefs.EXIT_STYLE, Prefs.exitStyle(prefs),
-                Prefs.EXIT_DURATION, Prefs.exitDuration(prefs), 150, 900,
+                Prefs.EXIT_STYLE, Prefs.exitStyle(current()),
+                Prefs.EXIT_DURATION, Prefs.exitDuration(current()), 150, 900,
                 Prefs.EXIT_INTENSITY,
-                () -> preview.playExit(Prefs.exitStyle(prefs), Prefs.exitDuration(prefs),
-                        Prefs.intensity(prefs, Prefs.EXIT_INTENSITY)));
+                () -> preview.playExit(Prefs.exitStyle(current()), Prefs.exitDuration(current()),
+                        Prefs.intensity(current(), Prefs.EXIT_INTENSITY)));
         // SystemUI retira la onda a los 800 ms.
         section(R.string.ripple_title, R.array.ripple_names, RippleEffect.values(),
-                Prefs.RIPPLE_STYLE, Prefs.rippleStyle(prefs),
-                Prefs.RIPPLE_DURATION, Prefs.rippleDuration(prefs), 200, 800,
+                Prefs.RIPPLE_STYLE, Prefs.rippleStyle(current()),
+                Prefs.RIPPLE_DURATION, Prefs.rippleDuration(current()), 200, 800,
                 Prefs.RIPPLE_INTENSITY,
-                () -> preview.playRipple(Prefs.rippleStyle(prefs), Prefs.rippleDuration(prefs),
-                        Prefs.intensity(prefs, Prefs.RIPPLE_INTENSITY)));
+                () -> preview.playRipple(Prefs.rippleStyle(current()), Prefs.rippleDuration(current()),
+                        Prefs.intensity(current(), Prefs.RIPPLE_INTENSITY)));
         // El móvil no se desbloquea hasta que acaba: por eso el máximo es bajo.
         section(R.string.bouncer_title, R.array.bouncer_names, BouncerEffect.values(),
-                Prefs.BOUNCER_STYLE, Prefs.bouncerStyle(prefs),
-                Prefs.BOUNCER_DURATION, Prefs.bouncerDuration(prefs), 100, 500,
+                Prefs.BOUNCER_STYLE, Prefs.bouncerStyle(current()),
+                Prefs.BOUNCER_DURATION, Prefs.bouncerDuration(current()), 100, 500,
                 Prefs.BOUNCER_INTENSITY,
-                () -> preview.playBouncer(Prefs.bouncerStyle(prefs), Prefs.bouncerDuration(prefs),
-                        Prefs.intensity(prefs, Prefs.BOUNCER_INTENSITY)));
+                () -> preview.playBouncer(Prefs.bouncerStyle(current()), Prefs.bouncerDuration(current()),
+                        Prefs.intensity(current(), Prefs.BOUNCER_INTENSITY)));
 
         setContentView(root);
     }
 
-    /**
-     * Con el módulo activo, el framework permite MODE_WORLD_READABLE para que SystemUI pueda leer
-     * las preferencias. Sin él, Android lanza SecurityException.
-     */
-    @SuppressWarnings("deprecation")
-    private boolean openPrefs() {
-        try {
-            prefs = getSharedPreferences(Prefs.FILE, Context.MODE_WORLD_READABLE);
-            return true;
-        } catch (SecurityException e) {
-            prefs = getSharedPreferences(Prefs.FILE, Context.MODE_PRIVATE);
-            return false;
-        }
+    /** Pide a SystemUI que relea los ajustes: si lo hace, el módulo funciona de verdad. */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        SettingsProvider.onSystemUiRead = () -> {
+            status.removeCallbacks(noAnswer);
+            showStatus(R.string.active, false);
+        };
+        status.postDelayed(noAnswer, ANSWER_TIMEOUT_MS);
+        SettingsProvider.notifyChanged(this);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        SettingsProvider.onSystemUiRead = null;
+        status.removeCallbacks(noAnswer);
+    }
+
+    private void showStatus(int message, boolean warning) {
+        status.setText(message);
+        status.setTypeface(null, warning ? Typeface.BOLD : Typeface.NORMAL);
+    }
+
+    private void save(SharedPreferences.Editor edit) {
+        edit.apply();
+        SettingsProvider.notifyChanged(this);
+    }
+
+    private Bundle current() {
+        return Prefs.toBundle(prefs);
     }
 
     private <E extends Enum<E>> void section(int title, int names, E[] values,
             String styleKey, E style, String durationKey, int duration, int min, int max,
             String intensityKey, Runnable play) {
-        TextView heading = text(getString(title), 20, 0);
+        TextView heading = text(getString(title), 20);
         heading.setPadding(0, dp(24), 0, dp(4));
         heading.setAccessibilityHeading(true);
 
@@ -117,7 +139,7 @@ public final class SettingsActivity extends Activity {
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 if (position == last) return; // Android avisa también al crear la lista.
                 last = position;
-                prefs.edit().putString(styleKey, values[position].name()).apply();
+                save(prefs.edit().putString(styleKey, values[position].name()));
                 play.run();
             }
 
@@ -139,7 +161,7 @@ public final class SettingsActivity extends Activity {
 
     private void slider(int label, String key, int value, int min, int max, int step,
             Runnable play) {
-        TextView caption = text(getString(label, value), 14, 0);
+        TextView caption = text(getString(label, value), 14);
         SeekBar bar = new SeekBar(this);
         bar.setMin(min / step);
         bar.setMax(max / step);
@@ -151,7 +173,7 @@ public final class SettingsActivity extends Activity {
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 caption.setText(getString(label, progress * step));
                 bar.setStateDescription(caption.getText());
-                prefs.edit().putInt(key, progress * step).apply();
+                save(prefs.edit().putInt(key, progress * step));
             }
 
             @Override
@@ -165,11 +187,10 @@ public final class SettingsActivity extends Activity {
         content.addView(bar);
     }
 
-    private TextView text(String value, int sp, int bold) {
+    private TextView text(String value, int sp) {
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(sp);
-        view.setTypeface(null, bold);
         view.setPadding(0, dp(8), 0, 0);
         content.addView(view);
         return view;

@@ -1,16 +1,16 @@
 package de.robv.android.xposed;
 
 import java.lang.reflect.Member;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /** Imitación para tests: los dobles de SystemUI pasan por {@link #call} en vez de por ART. */
 public final class XposedBridge {
     private static final Map<String, XC_MethodHook> HOOKS = new HashMap<>();
-    public static final List<String> LOG = new ArrayList<>();
+    public static final List<String> LOG = new CopyOnWriteArrayList<>();
 
     public static void reset() {
         HOOKS.clear();

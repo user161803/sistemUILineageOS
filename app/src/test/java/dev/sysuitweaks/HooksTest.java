@@ -36,7 +36,6 @@ import org.robolectric.Shadows;
 import java.time.Duration;
 import java.util.List;
 
-import de.robv.android.xposed.XSharedPreferences;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 import dev.sysuitweaks.hook.Main;
@@ -63,13 +62,13 @@ public class HooksTest {
         ShadowChoreographer.setPaused(true);
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
         XposedBridge.reset();
-        XSharedPreferences.VALUES.clear();
         XC_LoadPackage.LoadPackageParam lpp = new XC_LoadPackage.LoadPackageParam();
         lpp.packageName = lpp.processName = "com.android.systemui";
         lpp.classLoader = getClass().getClassLoader();
         new Main().handleLoadPackage(lpp);
-        assertEquals("los tres hooks deben instalarse", 3, XposedBridge.LOG.size());
-        assertTrue(XposedBridge.LOG.stream().allMatch(l -> l.contains("activo: ")));
+        assertEquals("los tres hooks deben instalarse", 3,
+                XposedBridge.LOG.stream().filter(l -> l.contains(": activo: ")).count());
+        awaitSettings("ZOOM, RINGS, CASCADE");
 
         activity = Robolectric.buildActivity(Activity.class).setup().get();
         Context context = new SystemUiContext(activity);
@@ -144,7 +143,7 @@ public class HooksTest {
     public void everyExitStyle_finishesInvisibleAndRestores() {
         for (var style : dev.sysuitweaks.anim.ExitEffect.values()) {
             if (style == dev.sysuitweaks.anim.ExitEffect.STOCK) continue;
-            XSharedPreferences.VALUES.put(Prefs.EXIT_STYLE, style.name());
+            set(Prefs.EXIT_STYLE, style.name());
             clock.setAlpha(1f);
             controller.setGoingAway(true);
             controller.surfaceBehindEntryAnimator.start();
@@ -171,7 +170,7 @@ public class HooksTest {
                 () -> clock.setAlpha(0f),
                 () -> {
                     clock.setAlpha(1f);
-                    XSharedPreferences.VALUES.put(Prefs.EXIT_STYLE, "STOCK");
+                    set(Prefs.EXIT_STYLE, "STOCK");
                 },
         };
         for (int i = 0; i < setups.length; i++) {
@@ -200,7 +199,7 @@ public class HooksTest {
     @Test
     public void bouncer_alwaysUnlocksOnceAndRestoresView() {
         for (var style : dev.sysuitweaks.anim.BouncerEffect.values()) {
-            XSharedPreferences.VALUES.put(Prefs.BOUNCER_STYLE, style.name());
+            set(Prefs.BOUNCER_STYLE, style.name());
             FrameLayout pad = new FrameLayout(activity);
             for (int i = 0; i < 12; i++) {
                 View key = new View(activity);
@@ -252,7 +251,7 @@ public class HooksTest {
         assertTrue("SystemUI debe seguir viendo su estado", view.drawRipple);
         assertNotEquals("debe haber dibujado algo", 0, paintedPixels(bitmap));
 
-        XSharedPreferences.VALUES.put(Prefs.RIPPLE_STYLE, "STOCK");
+        set(Prefs.RIPPLE_STYLE, "STOCK");
         view.unlockedRippleAnimator = ValueAnimator.ofFloat(0f, 1f);
         view.onDraw(new Canvas(bitmap));
         assertEquals(1, view.stockRipples);
@@ -269,6 +268,29 @@ public class HooksTest {
         return count;
     }
 
+    /** Cambia un ajuste como lo hace la app y espera a que llegue a los hooks. */
+    private void set(String key, String style) {
+        XposedBridge.LOG.removeIf(l -> l.contains("ajustes leídos"));
+        SettingsProvider.prefs(activity).edit().putString(key, style).apply();
+        SettingsProvider.notifyChanged(activity);
+        awaitSettings(style);
+    }
+
+    /** Los ajustes se leen en otro hilo, como en SystemUI. */
+    private static void awaitSettings(String expected) {
+        for (int i = 0; i < 200; i++) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            if (XposedBridge.LOG.stream().anyMatch(
+                    l -> l.contains("ajustes leídos") && l.contains(expected))) return;
+            try {
+                Thread.sleep(10);
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
+            }
+        }
+        throw new AssertionError("no llegó " + expected + ": " + XposedBridge.LOG);
+    }
+
     private void draw() {
         window.getViewTreeObserver().dispatchOnPreDraw();
     }
@@ -281,7 +303,8 @@ public class HooksTest {
     }
 
     private static void assertNoErrors() {
-        assertEquals(XposedBridge.LOG.toString(), 3, XposedBridge.LOG.size());
+        assertTrue(XposedBridge.LOG.toString(), XposedBridge.LOG.stream().allMatch(
+                l -> l.contains(": activo: ") || l.contains("ajustes leídos")));
     }
 
     /** Resuelve los ids de SystemUI, que no existen en los recursos del módulo. */

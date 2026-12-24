@@ -19,7 +19,8 @@ Cada parte tiene duración e intensidad, vista previa en la app y la opción de 
 3. Reinicia el móvil. Después, los cambios de ajustes se aplican en el siguiente desbloqueo.
 
 En el registro de Vector, cada parte escribe `SysuiTweaks: activo: …` o `NO disponible en esta
-versión: …`. Si SystemUI entrase en bucle de reinicios, desactiva el módulo en Vector o arranca en
+versión: …`, y cada cambio de ajustes, `ajustes leídos: …`. La app indica arriba si SystemUI responde.
+Tras actualizar el módulo hay que reiniciar. Si SystemUI entrase en bucle de reinicios, desactiva el módulo en Vector o arranca en
 modo seguro de Magisk/KernelSU.
 
 ## Cuándo se mantiene la animación original

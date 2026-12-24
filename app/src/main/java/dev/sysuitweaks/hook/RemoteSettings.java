@@ -1,0 +1,66 @@
+package dev.sysuitweaks.hook;
+
+import android.app.AndroidAppHelper;
+import android.content.Context;
+import android.database.ContentObserver;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Looper;
+
+import dev.sysuitweaks.Prefs;
+import dev.sysuitweaks.SettingsProvider;
+
+/**
+ * Copia en SystemUI de los ajustes de la app. Se lee en segundo plano al arrancar y con cada
+ * cambio, así que un desbloqueo nunca espera por ella.
+ */
+final class RemoteSettings {
+    private static final long RETRY_MS = 5000;
+
+    private volatile Bundle current = Bundle.EMPTY;
+    private Handler worker;
+    private boolean observing;
+
+    /** Se puede llamar antes de que exista la Application de SystemUI. */
+    void start() {
+        new Handler(Looper.getMainLooper()).post(() -> {
+            HandlerThread thread = new HandlerThread("SysuiTweaks");
+            thread.start();
+            worker = new Handler(thread.getLooper());
+            worker.post(this::load);
+        });
+    }
+
+    Bundle get() {
+        return current;
+    }
+
+    private void load() {
+        try {
+            Context context = AndroidAppHelper.currentApplication();
+            if (!observing) {
+                context.getContentResolver().registerContentObserver(SettingsProvider.URI, false,
+                        new ContentObserver(worker) {
+                    @Override
+                    public void onChange(boolean selfChange) {
+                        load();
+                    }
+                });
+                observing = true;
+            }
+            Bundle loaded = context.getContentResolver().call(
+                    SettingsProvider.URI, SettingsProvider.METHOD_GET, null, null);
+            if (loaded == null) throw new IllegalStateException("la app no responde");
+            // Forzar la lectura aquí: el Bundle llega comprimido y se abre al primer acceso.
+            String summary = Prefs.exitStyle(loaded) + ", " + Prefs.rippleStyle(loaded) + ", "
+                    + Prefs.bouncerStyle(loaded);
+            current = loaded;
+            Main.log("ajustes leídos: " + summary);
+        } catch (Throwable t) {
+            // Normal durante el arranque o mientras se actualiza la app.
+            Main.log("no se pudieron leer los ajustes, se reintenta: " + t);
+            worker.postDelayed(this::load, RETRY_MS);
+        }
+    }
+}
