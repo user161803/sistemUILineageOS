@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="tab_exit" type="id" />
+    <item name="tab_ripple" type="id" />
+    <item name="tab_bouncer" type="id" />
+</resources>

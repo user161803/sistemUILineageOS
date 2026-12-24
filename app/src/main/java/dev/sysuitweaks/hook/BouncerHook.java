@@ -10,7 +10,6 @@ import java.util.WeakHashMap;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
-import dev.sysuitweaks.Prefs;
 import dev.sysuitweaks.anim.BouncerEffect;
 
 /**
@@ -45,12 +44,9 @@ final class BouncerHook {
     }
 
     private boolean animate(Object controller, Runnable onFinish) {
-        var prefs = Main.prefs();
-        BouncerEffect style = Prefs.bouncerStyle(prefs);
-        if (style == BouncerEffect.STOCK) return false;
+        BouncerEffect.Params params = new BouncerEffect.Params(Main.prefs());
+        if (params.style == BouncerEffect.STOCK) return false;
         View view = (View) XposedHelpers.getObjectField(controller, "mView");
-        int duration = Prefs.bouncerDuration(prefs);
-        float intensity = Prefs.intensity(prefs, Prefs.BOUNCER_INTENSITY);
 
         Animator previous = running.remove(view);
         if (previous != null) previous.end();
@@ -59,7 +55,7 @@ final class BouncerHook {
 
         Object pattern = Main.fieldOrNull(controller, "mLockPatternView");
         // Animator.start() puede terminar en el acto; se anota después para no dejarlo colgado.
-        Animator animator = style.play(view, duration, intensity, RESTORE_DELAY_MS, () -> {
+        Animator animator = params.play(view, params.duration, RESTORE_DELAY_MS, () -> {
             running.remove(view);
             if (pattern != null) {
                 try {

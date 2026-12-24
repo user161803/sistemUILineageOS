@@ -2,8 +2,10 @@ package dev.sysuitweaks;
 
 import static org.junit.Assert.assertEquals;
 
+import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.os.Bundle;
 import android.os.Looper;
 import android.view.View;
 
@@ -20,8 +22,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.time.Duration;
 
-import dev.sysuitweaks.anim.BouncerEffect;
+import dev.sysuitweaks.anim.Curve;
 import dev.sysuitweaks.anim.ExitEffect;
+import dev.sysuitweaks.anim.Pose;
 import dev.sysuitweaks.anim.RippleEffect;
 
 @RunWith(RobolectricTestRunner.class)
@@ -31,10 +34,55 @@ public class SettingsTest {
     @Test
     public void namesMatchEnums() {
         var res = Robolectric.buildActivity(SettingsActivity.class).get().getResources();
-        assertEquals(ExitEffect.values().length, res.getStringArray(R.array.exit_names).length);
-        assertEquals(RippleEffect.values().length, res.getStringArray(R.array.ripple_names).length);
-        assertEquals(BouncerEffect.values().length,
-                res.getStringArray(R.array.bouncer_names).length);
+        for (Prefs.Section section : Prefs.SECTIONS) {
+            check(res, section.style());
+            for (Prefs.Row row : section.rows()) {
+                if (row.setting() instanceof Prefs.EnumPref<?> pref) check(res, pref);
+                if (row.setting() instanceof Prefs.IntPref pref) {
+                    assertEquals(pref.key(), 0, pref.fallback() % pref.step());
+                    assertEquals(pref.key(), 0, pref.min() % pref.step());
+                    assertEquals(pref.key(), 0, pref.max() % pref.step());
+                    res.getString(pref.label(), 1);
+                }
+            }
+        }
+    }
+
+    private static void check(Resources res, Prefs.EnumPref<?> pref) {
+        assertEquals(pref.key(), pref.values().length, res.getStringArray(pref.names()).length);
+    }
+
+    /** Con cualquier combinación, el bloqueo empieza intacto y acaba invisible. */
+    @Test
+    public void everyExitCombination_startsAtRestAndEndsInvisible() {
+        Pose pose = new Pose();
+        for (ExitEffect style : ExitEffect.values()) {
+            if (style == ExitEffect.STOCK || style == ExitEffect.INSTANT) continue;
+            for (Curve curve : Curve.values()) {
+                for (int extreme : new int[] {0, 1}) {
+                    Bundle b = new Bundle();
+                    b.putString(Prefs.EXIT_STYLE.key(), style.name());
+                    b.putString(Prefs.EXIT_CURVE.key(), curve.name());
+                    for (Prefs.Row row : Prefs.SECTIONS.get(0).rows()) {
+                        if (row.setting() instanceof Prefs.IntPref pref) {
+                            b.putInt(pref.key(), extreme == 0 ? pref.min() : pref.max());
+                        }
+                    }
+                    ExitEffect.Params params = new ExitEffect.Params(b);
+                    for (boolean notifications : new boolean[] {false, true}) {
+                        String at = style + " " + curve + " " + extreme + " " + notifications;
+                        params.pose(0f, notifications, 1080, 2400, pose);
+                        assertEquals(at, 1f, pose.alpha, 1e-4f);
+                        assertEquals(at, 1f, pose.scale, 1e-4f);
+                        assertEquals(at, 0f, pose.x, 1e-2f);
+                        assertEquals(at, 0f, pose.y, 1e-2f);
+                        assertEquals(at, 0f, pose.rotation, 1e-2f);
+                        params.pose(ExitEffect.GONE_AT, notifications, 1080, 2400, pose);
+                        assertEquals(at, 0f, pose.alpha, 1e-4f);
+                    }
+                }
+            }
+        }
     }
 
     /** Deja capturas en app/build/previews para revisar los efectos a ojo. */
@@ -46,25 +94,33 @@ public class SettingsTest {
         SettingsActivity activity = Robolectric.buildActivity(SettingsActivity.class)
                 .setup().get();
         idle(100);
-        save(activity.getWindow().getDecorView(), "settings");
+        SettingsProvider.prefs(activity).edit()
+                .putString(Prefs.EXIT_STYLE.key(), "CUSTOM")
+                .putString(Prefs.RIPPLE_COLOR.key(), "CUSTOM").apply();
+        for (int tab = 0; tab < Prefs.SECTIONS.size(); tab++) {
+            Bundle state = new Bundle();
+            state.putInt("tab", tab);
+            state.putBoolean("advanced", true);
+            SettingsActivity shown = Robolectric.buildActivity(SettingsActivity.class)
+                    .setup(state).get();
+            idle(50);
+            save(shown.getWindow().getDecorView(), "settings" + (tab + 1));
+        }
 
         PreviewView preview = new PreviewView(activity);
         activity.setContentView(preview, new android.view.ViewGroup.LayoutParams(380, 580));
         idle(50);
-        for (ExitEffect e : ExitEffect.values()) {
-            preview.playExit(e, 400, 0.5f);
-            idle(200);
-            save(preview, "exit_" + e);
-        }
-        for (RippleEffect e : RippleEffect.values()) {
-            preview.playRipple(e, 600, 0.5f);
-            idle(200);
-            save(preview, "ripple_" + e);
-        }
-        for (BouncerEffect e : BouncerEffect.values()) {
-            preview.playBouncer(e, 250, 0.5f);
-            idle(350 + 130);
-            save(preview, "bouncer_" + e);
+        for (Prefs.Section section : Prefs.SECTIONS) {
+            for (Enum<?> style : section.style().values()) {
+                Bundle b = new Bundle();
+                b.putString(section.style().key(), style.name());
+                if (style == RippleEffect.CONFETTI || style == RippleEffect.SPIRAL) {
+                    b.putString(Prefs.RIPPLE_COLOR.key(), "RAINBOW");
+                }
+                preview.play(section, b, 1);
+                idle(section.style() == Prefs.BOUNCER_STYLE ? 350 + 130 : 200);
+                save(preview, section.style().key().split("_")[0] + "_" + style.name());
+            }
         }
     }
 

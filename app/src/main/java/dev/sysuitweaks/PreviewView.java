@@ -6,10 +6,8 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Outline;
-import android.graphics.Paint;
-import android.graphics.RenderEffect;
-import android.graphics.Shader;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewOutlineProvider;
@@ -21,6 +19,7 @@ import android.widget.TextView;
 
 import dev.sysuitweaks.anim.BouncerEffect;
 import dev.sysuitweaks.anim.ExitEffect;
+import dev.sysuitweaks.anim.Pose;
 import dev.sysuitweaks.anim.RippleEffect;
 
 /** Móvil en miniatura que reproduce los efectos con el mismo código que usa SystemUI. */
@@ -31,6 +30,8 @@ public final class PreviewView extends FrameLayout {
     private final View home;
     private final View clock;
     private final View notifications;
+    private final Pose.Base clockBase;
+    private final Pose.Base notificationsBase;
     private final View keypad;
     private final RippleLayer ripple;
     private final Runnable reset = this::showLockscreen;
@@ -52,6 +53,8 @@ public final class PreviewView extends FrameLayout {
         keypad = grid(4, 3, 34, 0x40FFFFFF, true);
         clock = clock();
         notifications = notifications();
+        clockBase = new Pose.Base(clock);
+        notificationsBase = new Pose.Base(notifications);
         ripple = new RippleLayer(context);
         addView(home, centered());
         addView(clock, matchParent());
@@ -61,42 +64,59 @@ public final class PreviewView extends FrameLayout {
         showLockscreen();
     }
 
-    public void playExit(ExitEffect style, int duration, float intensity) {
+    /** @param slowdown 1 para la velocidad real */
+    public void play(Prefs.Section section, Bundle settings, int slowdown) {
         stop();
-        ExitEffect.Pose pose = new ExitEffect.Pose();
-        run(style == ExitEffect.INSTANT ? 1 : duration, p -> {
-            if (style == ExitEffect.STOCK) {
-                pose.alpha = Math.max(0f, 1f - 2f * p);
-            } else {
-                style.pose(p, intensity, getHeight(), pose);
-            }
-            apply(clock, pose, pose.clockY);
-            apply(notifications, pose, pose.notificationsY);
+        if (section.style() == Prefs.EXIT_STYLE) playExit(settings, slowdown);
+        else if (section.style() == Prefs.RIPPLE_STYLE) playRipple(settings, slowdown);
+        else playBouncer(settings, slowdown);
+    }
+
+    private void playExit(Bundle settings, int slowdown) {
+        ExitEffect.Params params = new ExitEffect.Params(settings);
+        Pose pose = new Pose();
+        run(params.duration * slowdown, p -> {
+            params.pose(p, false, getWidth(), getHeight(), pose);
+            if (params.style == ExitEffect.STOCK) pose.alpha = Math.max(0f, 1f - 2f * p);
+            clockBase.apply(pose);
+            params.pose(p, true, getWidth(), getHeight(), pose);
+            if (params.style == ExitEffect.STOCK) pose.alpha = Math.max(0f, 1f - 4f * p);
+            notificationsBase.apply(pose);
             home.setAlpha(p);
             home.setScaleX(0.95f + 0.05f * p);
             home.setScaleY(0.95f + 0.05f * p);
         });
     }
 
-    public void playRipple(RippleEffect style, int duration, float intensity) {
-        stop();
-        ripple.style = style == RippleEffect.STOCK ? RippleEffect.GLOW : style;
-        ripple.intensity = intensity;
-        run(duration, p -> {
+    private void playRipple(Bundle settings, int slowdown) {
+        ripple.params = new RippleEffect.Params(settings);
+        if (ripple.params.style == RippleEffect.STOCK) {
+            Bundle similar = new Bundle();
+            similar.putString(Prefs.RIPPLE_STYLE.key(), RippleEffect.GLOW.name());
+            similar.putInt(Prefs.RIPPLE_DURATION.key(), 800);
+            ripple.params = new RippleEffect.Params(similar);
+        }
+        run(ripple.params.duration * slowdown, p -> {
             ripple.progress = p;
             ripple.invalidate();
         });
     }
 
-    public void playBouncer(BouncerEffect style, int duration, float intensity) {
-        stop();
+    private void playBouncer(Bundle settings, int slowdown) {
         clock.setVisibility(INVISIBLE);
         notifications.setVisibility(INVISIBLE);
         keypad.setVisibility(VISIBLE);
-        BouncerEffect shown = style == BouncerEffect.STOCK ? BouncerEffect.SLIDE_UP : style;
+        BouncerEffect.Params chosen = new BouncerEffect.Params(settings);
+        if (chosen.style == BouncerEffect.STOCK) {
+            Bundle similar = new Bundle();
+            similar.putString(Prefs.BOUNCER_STYLE.key(), BouncerEffect.SLIDE_UP.name());
+            chosen = new BouncerEffect.Params(similar);
+        }
+        BouncerEffect.Params params = chosen;
         // Un instante para que se vea el teclado antes de que se vaya.
-        postDelayed(play = () -> running = shown.play(keypad, duration, intensity,
-                RESET_DELAY_MS, () -> postDelayed(reset, RESET_DELAY_MS)), 350);
+        play = () -> running = params.play(keypad, (long) params.duration * slowdown,
+                RESET_DELAY_MS, () -> postDelayed(reset, RESET_DELAY_MS + 50));
+        postDelayed(play, 350);
     }
 
     private Runnable play;
@@ -128,24 +148,14 @@ public final class PreviewView extends FrameLayout {
     }
 
     private void showLockscreen() {
-        ExitEffect.Pose still = new ExitEffect.Pose();
-        apply(clock, still, 0f);
-        apply(notifications, still, 0f);
+        clockBase.restore();
+        notificationsBase.restore();
         clock.setVisibility(VISIBLE);
         notifications.setVisibility(VISIBLE);
         keypad.setVisibility(INVISIBLE);
         home.setAlpha(0f);
         ripple.progress = 1f;
         ripple.invalidate();
-    }
-
-    private static void apply(View view, ExitEffect.Pose pose, float y) {
-        view.setAlpha(pose.alpha);
-        view.setScaleX(pose.scale);
-        view.setScaleY(pose.scale);
-        view.setTranslationY(y);
-        view.setRenderEffect(pose.blur <= 0f ? null
-                : RenderEffect.createBlurEffect(pose.blur, pose.blur, Shader.TileMode.DECAL));
     }
 
     private View clock() {
@@ -211,9 +221,7 @@ public final class PreviewView extends FrameLayout {
     }
 
     private static final class RippleLayer extends View {
-        private final Paint paint = new Paint();
-        RippleEffect style = RippleEffect.NONE;
-        float intensity;
+        RippleEffect.Params params;
         float progress = 1f;
 
         RippleLayer(Context context) {
@@ -222,8 +230,9 @@ public final class PreviewView extends FrameLayout {
 
         @Override
         protected void onDraw(Canvas canvas) {
-            style.draw(canvas, paint, progress, intensity,
-                    getWidth() / 2f, getHeight() * 0.82f, getWidth(), getHeight(), ACCENT);
+            if (params == null) return;
+            params.draw(canvas, progress, getWidth() / 2f, getHeight() * 0.82f,
+                    getWidth(), getHeight(), ACCENT);
         }
     }
 }

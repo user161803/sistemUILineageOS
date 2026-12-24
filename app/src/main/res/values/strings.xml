@@ -5,31 +5,72 @@
     <string name="inactive">SystemUI no responde: el módulo no está activo. Actívalo en Vector/LSPosed para «Interfaz del sistema», reinicia el móvil y vuelve a abrir esta app. Lo que cambies ahora no se verá al desbloquear.</string>
     <string name="checking">Comprobando si el módulo está activo…</string>
     <string name="active">Módulo activo y conectado. Los cambios se aplican en el siguiente desbloqueo.</string>
-    <string name="exit_title">Salida del bloqueo</string>
-    <string name="ripple_title">Huella y rostro</string>
-    <string name="bouncer_title">PIN y patrón</string>
+    <string name="exit_title">Bloqueo</string>
+    <string name="ripple_title">Huella</string>
+    <string name="bouncer_title">PIN/patrón</string>
+    <string name="style">Estilo</string>
+    <string name="play">Probar</string>
+    <string name="reset">Restablecer</string>
+    <string name="slow">Vista previa a cámara lenta</string>
+    <string name="advanced">Opciones avanzadas</string>
     <string name="duration">Duración: %1$d ms</string>
     <string name="intensity">Intensidad: %1$d %%</string>
-    <string name="play">Probar</string>
+    <string name="curve">Curva de movimiento</string>
+    <string name="exit_stagger">Retraso de las notificaciones: %1$d %%</string>
+    <string name="fade_start">Empezar a desvanecer al: %1$d %%</string>
+    <string name="scale">Tamaño final: %1$d %%</string>
+    <string name="move_x">Mover en horizontal: %1$d %%</string>
+    <string name="move_y">Mover en vertical: %1$d %%</string>
+    <string name="rotation">Giro: %1$d°</string>
+    <string name="tilt">Inclinación 3D: %1$d°</string>
+    <string name="flip">Giro de puerta 3D: %1$d°</string>
+    <string name="blur">Desenfoque: %1$d %%</string>
+    <string name="mirror">Reloj en sentido contrario a las notificaciones</string>
+    <string name="color">Color</string>
+    <string name="hue">Tono: %1$d°</string>
+    <string name="saturation">Saturación: %1$d %%</string>
+    <string name="brightness">Brillo: %1$d %%</string>
+    <string name="opacity">Opacidad: %1$d %%</string>
+    <string name="size">Grosor o tamaño: %1$d %%</string>
+    <string name="reach">Alcance: %1$d %%</string>
+    <string name="rings">Número de anillos: %1$d</string>
+    <string name="particles">Número de partículas: %1$d</string>
+    <string name="hide_dwell">Ocultar el efecto al mantener el dedo</string>
+    <string name="order">Orden de las teclas</string>
+    <string name="key_stagger">Separación entre teclas: %1$d %%</string>
 
     <string-array name="xposed_scope">
         <item>com.android.systemui</item>
     </string-array>
-    <!-- El orden debe coincidir con el de los enum ExitEffect, RippleEffect y BouncerEffect. -->
+    <!-- Cada lista sigue el orden de su enum; lo comprueba SettingsTest. -->
     <string-array name="exit_names">
         <item>Original (vista previa aproximada)</item>
         <item>Zoom hacia delante</item>
         <item>Alejar</item>
         <item>Deslizar hacia arriba</item>
-        <item>Separar reloj y notificaciones</item>
+        <item>Deslizar hacia abajo</item>
+        <item>Deslizar a la izquierda</item>
+        <item>Deslizar a la derecha</item>
+        <item>Separar en vertical</item>
+        <item>Separar a los lados</item>
+        <item>Remolino</item>
+        <item>Caer hacia atrás (3D)</item>
+        <item>Puerta (3D)</item>
         <item>Desenfocar</item>
         <item>Instantánea</item>
+        <item>Aleatorio en cada desbloqueo</item>
+        <item>Personalizado</item>
     </string-array>
     <string-array name="ripple_names">
         <item>Original (vista previa aproximada)</item>
         <item>Anillos</item>
+        <item>Hexágonos</item>
+        <item>Onda expansiva</item>
         <item>Resplandor</item>
         <item>Partículas</item>
+        <item>Confeti</item>
+        <item>Espiral</item>
+        <item>Aleatorio en cada desbloqueo</item>
         <item>Sin efecto</item>
     </string-array>
     <string-array name="bouncer_names">
@@ -37,7 +78,38 @@
         <item>Zoom hacia delante</item>
         <item>Encoger</item>
         <item>Deslizar hacia arriba</item>
-        <item>Caída en cascada</item>
+        <item>Deslizar hacia abajo</item>
+        <item>Remolino</item>
+        <item>Puerta (3D)</item>
+        <item>Desenfocar</item>
+        <item>Teclas: caída en cascada</item>
+        <item>Teclas: explosión</item>
+        <item>Teclas: desaparecer una a una</item>
+        <item>Teclas: voltear</item>
         <item>Instantánea</item>
+        <item>Aleatorio en cada desbloqueo</item>
+    </string-array>
+    <string-array name="curve_names">
+        <item>Automática</item>
+        <item>Lineal</item>
+        <item>Suave</item>
+        <item>Acelerar</item>
+        <item>Frenar</item>
+        <item>Tomar impulso</item>
+        <item>Pasarse y volver</item>
+        <item>Rebotar</item>
+    </string-array>
+    <string-array name="color_names">
+        <item>Acento del sistema</item>
+        <item>Blanco</item>
+        <item>Personalizado</item>
+        <item>Arcoíris</item>
+    </string-array>
+    <string-array name="order_names">
+        <item>De arriba abajo</item>
+        <item>De abajo arriba</item>
+        <item>Del centro hacia fuera</item>
+        <item>De fuera al centro</item>
+        <item>Al azar</item>
     </string-array>
 </resources>

@@ -143,7 +143,7 @@ public class HooksTest {
     public void everyExitStyle_finishesInvisibleAndRestores() {
         for (var style : dev.sysuitweaks.anim.ExitEffect.values()) {
             if (style == dev.sysuitweaks.anim.ExitEffect.STOCK) continue;
-            set(Prefs.EXIT_STYLE, style.name());
+            set(Prefs.EXIT_STYLE.key(), style.name());
             clock.setAlpha(1f);
             controller.setGoingAway(true);
             controller.surfaceBehindEntryAnimator.start();
@@ -152,7 +152,14 @@ public class HooksTest {
             assertEquals(style.name(), 0f, clock.getAlpha(), 0f);
             controller.setGoingAway(false);
             assertEquals(style.name(), 1f, clock.getAlpha(), 0f);
-            assertEquals(style.name(), 0f, clock.getTranslationY(), 0f);
+            for (View view : new View[] {clock, container}) {
+                assertEquals(style.name(), 1f, view.getScaleX(), 0f);
+                assertEquals(style.name(), 0f, view.getTranslationX(), 0f);
+                assertEquals(style.name(), 0f, view.getTranslationY(), 0f);
+                assertEquals(style.name(), 0f, view.getRotation(), 0f);
+                assertEquals(style.name(), 0f, view.getRotationX(), 0f);
+                assertEquals(style.name(), 0f, view.getRotationY(), 0f);
+            }
         }
         assertNoErrors();
     }
@@ -170,7 +177,7 @@ public class HooksTest {
                 () -> clock.setAlpha(0f),
                 () -> {
                     clock.setAlpha(1f);
-                    set(Prefs.EXIT_STYLE, "STOCK");
+                    set(Prefs.EXIT_STYLE.key(), "STOCK");
                 },
         };
         for (int i = 0; i < setups.length; i++) {
@@ -199,7 +206,7 @@ public class HooksTest {
     @Test
     public void bouncer_alwaysUnlocksOnceAndRestoresView() {
         for (var style : dev.sysuitweaks.anim.BouncerEffect.values()) {
-            set(Prefs.BOUNCER_STYLE, style.name());
+            set(Prefs.BOUNCER_STYLE.key(), style.name());
             FrameLayout pad = new FrameLayout(activity);
             for (int i = 0; i < 12; i++) {
                 View key = new View(activity);
@@ -251,10 +258,21 @@ public class HooksTest {
         assertTrue("SystemUI debe seguir viendo su estado", view.drawRipple);
         assertNotEquals("debe haber dibujado algo", 0, paintedPixels(bitmap));
 
-        set(Prefs.RIPPLE_STYLE, "STOCK");
+        set(Prefs.RIPPLE_STYLE.key(), "STOCK");
         view.unlockedRippleAnimator = ValueAnimator.ofFloat(0f, 1f);
         view.onDraw(new Canvas(bitmap));
         assertEquals(1, view.stockRipples);
+
+        view.drawRipple = false;
+        view.drawDwell = true;
+        view.onDraw(new Canvas(bitmap));
+        assertEquals(1, view.stockDwells);
+        SettingsProvider.prefs(activity).edit()
+                .putInt(Prefs.RIPPLE_HIDE_DWELL.key(), 1).apply();
+        set(Prefs.RIPPLE_STYLE.key(), "RINGS");
+        view.onDraw(new Canvas(bitmap));
+        assertEquals(1, view.stockDwells);
+        assertTrue(view.drawDwell);
         assertNoErrors();
     }
 

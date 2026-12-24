@@ -3,13 +3,14 @@
 Módulo Xposed para personalizar el SystemUI de **LineageOS 24 (Android 17)**. De momento cambia las
 animaciones de desbloqueo:
 
-| Parte | Estilos |
-|---|---|
-| Salida del bloqueo | zoom, alejar, deslizar, separar reloj y notificaciones, desenfocar, instantánea |
-| Huella y rostro | anillos, resplandor, partículas, sin efecto |
-| PIN y patrón | zoom, encoger, deslizar, caída en cascada, instantánea |
+| Parte | Estilos | Ajustes |
+|---|---|---|
+| Salida del bloqueo | 12 estilos, instantánea, aleatorio y personalizado | duración, intensidad, curva, retraso de las notificaciones, momento del desvanecido |
+| Huella y rostro | anillos, hexágonos, onda, resplandor, partículas, confeti, espiral, aleatorio, sin efecto | duración, color, opacidad, tamaño, alcance, cantidad, curva, ocultar el efecto al mantener el dedo |
+| PIN y patrón | 7 de conjunto, 4 tecla a tecla, instantánea, aleatorio | duración, intensidad, curva, orden y separación de las teclas |
 
-Cada parte tiene duración e intensidad, vista previa en la app y la opción de dejar la original.
+El estilo **Personalizado** de la salida combina tamaño, desplazamiento, giro, inclinación 3D y
+desenfoque. Todo tiene vista previa (también a cámara lenta) y se puede dejar el original.
 
 ## Instalar
 
@@ -40,6 +41,11 @@ Requiere JDK 17+ y el SDK de Android 36.
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest    # deja capturas de los efectos en app/build/previews
 ```
+
+## Para añadir un ajuste
+
+Se declara una sola vez en `Prefs.java` (clave, límites y cuándo se muestra); la app crea el control
+y SystemUI lo recibe sin más cambios.
 
 ## Para añadir o arreglar hooks
 

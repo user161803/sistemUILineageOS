@@ -12,22 +12,34 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.Spinner;
+import android.widget.Switch;
 import android.widget.TextView;
 
-import dev.sysuitweaks.anim.BouncerEffect;
-import dev.sysuitweaks.anim.ExitEffect;
-import dev.sysuitweaks.anim.RippleEffect;
+import java.util.function.Consumer;
 
 public final class SettingsActivity extends Activity {
     private static final long ANSWER_TIMEOUT_MS = 2000;
+    private static final int SLOWDOWN = 5;
+    /** En el orden de Prefs.SECTIONS. */
+    private static final int[] TABS = {R.id.tab_exit, R.id.tab_ripple, R.id.tab_bouncer};
 
     private SharedPreferences prefs;
     private PreviewView preview;
     private LinearLayout content;
+    private LinearLayout controls;
+    private LinearLayout rows;
+    private LinearLayout advancedRows;
+    private RadioGroup tabs;
     private TextView status;
+    /** Muestra del color personalizado; null si no está a la vista. */
+    private View swatch;
+    private boolean slow;
+    private boolean advanced;
     private final Runnable noAnswer = () -> showStatus(R.string.inactive, true);
 
     @Override
@@ -45,7 +57,7 @@ public final class SettingsActivity extends Activity {
         });
 
         preview = new PreviewView(this);
-        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(dp(190), dp(290));
+        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(dp(170), dp(260));
         previewParams.gravity = Gravity.CENTER_HORIZONTAL;
         previewParams.topMargin = previewParams.bottomMargin = dp(16);
         root.addView(preview, previewParams);
@@ -58,30 +70,40 @@ public final class SettingsActivity extends Activity {
         root.addView(scroll, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        status = text(getString(R.string.checking), 14);
+        status = text(content, getString(R.string.checking));
 
-        section(R.string.exit_title, R.array.exit_names, ExitEffect.values(),
-                Prefs.EXIT_STYLE, Prefs.exitStyle(current()),
-                Prefs.EXIT_DURATION, Prefs.exitDuration(current()), 150, 900,
-                Prefs.EXIT_INTENSITY,
-                () -> preview.playExit(Prefs.exitStyle(current()), Prefs.exitDuration(current()),
-                        Prefs.intensity(current(), Prefs.EXIT_INTENSITY)));
-        // SystemUI retira la onda a los 800 ms.
-        section(R.string.ripple_title, R.array.ripple_names, RippleEffect.values(),
-                Prefs.RIPPLE_STYLE, Prefs.rippleStyle(current()),
-                Prefs.RIPPLE_DURATION, Prefs.rippleDuration(current()), 200, 800,
-                Prefs.RIPPLE_INTENSITY,
-                () -> preview.playRipple(Prefs.rippleStyle(current()), Prefs.rippleDuration(current()),
-                        Prefs.intensity(current(), Prefs.RIPPLE_INTENSITY)));
-        // El móvil no se desbloquea hasta que acaba: por eso el máximo es bajo.
-        section(R.string.bouncer_title, R.array.bouncer_names, BouncerEffect.values(),
-                Prefs.BOUNCER_STYLE, Prefs.bouncerStyle(current()),
-                Prefs.BOUNCER_DURATION, Prefs.bouncerDuration(current()), 100, 500,
-                Prefs.BOUNCER_INTENSITY,
-                () -> preview.playBouncer(Prefs.bouncerStyle(current()), Prefs.bouncerDuration(current()),
-                        Prefs.intensity(current(), Prefs.BOUNCER_INTENSITY)));
-
+        tabs = new RadioGroup(this);
+        tabs.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < Prefs.SECTIONS.size(); i++) {
+            RadioButton tab = new RadioButton(this);
+            tab.setId(TABS[i]);
+            tab.setText(Prefs.SECTIONS.get(i).title());
+            tab.setMinimumHeight(dp(48));
+            tabs.addView(tab, new RadioGroup.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        content.addView(tabs);
+        controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.VERTICAL);
+        content.addView(controls);
         setContentView(root);
+
+        slow = state != null && state.getBoolean("slow");
+        advanced = state != null && state.getBoolean("advanced");
+        tabs.check(TABS[state == null ? 0 : state.getInt("tab")]);
+        tabs.setOnCheckedChangeListener((group, id) -> {
+            showSection();
+            play();
+        });
+        showSection();
+    }
+
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("tab", tab());
+        out.putBoolean("slow", slow);
+        out.putBoolean("advanced", advanced);
     }
 
     /** Pide a SystemUI que relea los ajustes: si lo hace, el módulo funciona de verdad. */
@@ -117,63 +139,119 @@ public final class SettingsActivity extends Activity {
         return Prefs.toBundle(prefs);
     }
 
-    private <E extends Enum<E>> void section(int title, int names, E[] values,
-            String styleKey, E style, String durationKey, int duration, int min, int max,
-            String intensityKey, Runnable play) {
-        TextView heading = text(getString(title), 20);
-        heading.setPadding(0, dp(24), 0, dp(4));
-        heading.setAccessibilityHeading(true);
+    private Prefs.Section section() {
+        return Prefs.SECTIONS.get(tab());
+    }
 
+    private int tab() {
+        return tabs.indexOfChild(tabs.findViewById(tabs.getCheckedRadioButtonId()));
+    }
+
+    private void play() {
+        preview.play(section(), current(), slow ? SLOWDOWN : 1);
+    }
+
+    private void showSection() {
+        controls.removeAllViews();
+        Prefs.Section section = section();
+        choice(controls, section.style());
+
+        LinearLayout buttons = new LinearLayout(this);
+        button(buttons, R.string.play, this::play);
+        button(buttons, R.string.reset, () -> {
+            SharedPreferences.Editor edit = prefs.edit().remove(section.style().key());
+            for (Prefs.Row row : section.rows()) edit.remove(row.setting().key());
+            save(edit);
+            showSection();
+            play();
+        });
+        controls.addView(buttons);
+        toggle(controls, R.string.slow, slow, on -> {
+            slow = on;
+            play();
+        });
+
+        rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        controls.addView(rows);
+        toggle(controls, R.string.advanced, advanced, on -> {
+            advanced = on;
+            showRows();
+        });
+        advancedRows = new LinearLayout(this);
+        advancedRows.setOrientation(LinearLayout.VERTICAL);
+        controls.addView(advancedRows);
+        showRows();
+    }
+
+    /** Muestra solo los controles que influyen en lo elegido. */
+    private void showRows() {
+        rows.removeAllViews();
+        advancedRows.removeAllViews();
+        swatch = null;
+        Bundle now = current();
+        for (Prefs.Row row : section().rows()) {
+            if (!row.when().test(now) || row.advanced() && !advanced) continue;
+            LinearLayout parent = row.advanced() ? advancedRows : rows;
+            if (row.setting() == Prefs.RIPPLE_HUE) swatch(parent);
+            if (row.setting() instanceof Prefs.IntPref pref) slider(parent, pref);
+            if (row.setting() instanceof Prefs.EnumPref<?> pref) choice(parent, pref);
+            if (row.setting() instanceof Prefs.BoolPref pref) {
+                toggle(parent, pref.label(), pref.get(now), on -> {
+                    save(prefs.edit().putInt(pref.key(), on ? 1 : 0));
+                    play();
+                });
+            }
+        }
+    }
+
+    private void choice(LinearLayout parent, Prefs.EnumPref<?> pref) {
+        text(parent, getString(pref.label()));
         Spinner spinner = new Spinner(this);
         ArrayAdapter<CharSequence> adapter = ArrayAdapter.createFromResource(
-                this, names, android.R.layout.simple_spinner_item);
+                this, pref.names(), android.R.layout.simple_spinner_item);
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spinner.setAdapter(adapter);
         spinner.setMinimumHeight(dp(48));
-        spinner.setContentDescription(getString(title));
-        spinner.setSelection(style.ordinal());
+        spinner.setContentDescription(getString(pref.label()));
+        int selected = pref.get(current()).ordinal();
+        spinner.setSelection(selected);
         spinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            private int last = style.ordinal();
+            private int last = selected;
 
             @Override
-            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+            public void onItemSelected(AdapterView<?> adapterView, View view, int position,
+                    long id) {
                 if (position == last) return; // Android avisa también al crear la lista.
                 last = position;
-                save(prefs.edit().putString(styleKey, values[position].name()));
-                play.run();
+                save(prefs.edit().putString(pref.key(), pref.values()[position].name()));
+                // El estilo y el color cambian qué controles hacen falta; una curva, no.
+                if (pref == section().style() || pref == Prefs.RIPPLE_COLOR) showRows();
+                play();
             }
 
             @Override
-            public void onNothingSelected(AdapterView<?> parent) {}
+            public void onNothingSelected(AdapterView<?> adapterView) {}
         });
-        content.addView(spinner);
-
-        slider(R.string.duration, durationKey, duration, min, max, 10, play);
-        slider(R.string.intensity, intensityKey,
-                prefs.getInt(intensityKey, Prefs.DEFAULT_INTENSITY), 0, 100, 5, play);
-
-        Button button = new Button(this);
-        button.setText(R.string.play);
-        button.setOnClickListener(v -> play.run());
-        content.addView(button, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        parent.addView(spinner);
     }
 
-    private void slider(int label, String key, int value, int min, int max, int step,
-            Runnable play) {
-        TextView caption = text(getString(label, value), 14);
+    private void slider(LinearLayout parent, Prefs.IntPref pref) {
+        int value = pref.get(current());
+        TextView caption = text(parent, getString(pref.label(), value));
         SeekBar bar = new SeekBar(this);
-        bar.setMin(min / step);
-        bar.setMax(max / step);
-        bar.setProgress(value / step);
+        bar.setMin(pref.min() / pref.step());
+        bar.setMax(pref.max() / pref.step());
+        bar.setProgress(value / pref.step());
         bar.setMinimumHeight(dp(48));
         bar.setStateDescription(caption.getText());
         bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                caption.setText(getString(label, progress * step));
+                caption.setText(getString(pref.label(), progress * pref.step()));
                 bar.setStateDescription(caption.getText());
-                save(prefs.edit().putInt(key, progress * step));
+                save(prefs.edit().putInt(pref.key(), progress * pref.step()));
+                if (swatch != null) swatch.setBackgroundColor(Prefs.customColor(current()));
             }
 
             @Override
@@ -181,18 +259,43 @@ public final class SettingsActivity extends Activity {
 
             @Override
             public void onStopTrackingTouch(SeekBar seekBar) {
-                play.run();
+                play();
             }
         });
-        content.addView(bar);
+        parent.addView(bar);
     }
 
-    private TextView text(String value, int sp) {
+    private void swatch(LinearLayout parent) {
+        swatch = new View(this);
+        swatch.setBackgroundColor(Prefs.customColor(current()));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(32));
+        params.topMargin = dp(8);
+        parent.addView(swatch, params);
+    }
+
+    private void toggle(LinearLayout parent, int label, boolean on, Consumer<Boolean> onChange) {
+        Switch view = new Switch(this);
+        view.setText(label);
+        view.setMinimumHeight(dp(48));
+        view.setChecked(on);
+        view.setOnCheckedChangeListener((button, checked) -> onChange.accept(checked));
+        parent.addView(view);
+    }
+
+    private void button(LinearLayout parent, int label, Runnable onClick) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setOnClickListener(v -> onClick.run());
+        parent.addView(button);
+    }
+
+    private TextView text(LinearLayout parent, String value) {
         TextView view = new TextView(this);
         view.setText(value);
-        view.setTextSize(sp);
+        view.setTextSize(14);
         view.setPadding(0, dp(8), 0, 0);
-        content.addView(view);
+        parent.addView(view);
         return view;
     }
 

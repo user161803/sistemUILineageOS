@@ -1,7 +1,5 @@
 package dev.sysuitweaks.hook;
 
-import android.graphics.RenderEffect;
-import android.graphics.Shader;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -10,6 +8,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import dev.sysuitweaks.anim.ExitEffect;
+import dev.sysuitweaks.anim.Pose;
 
 /**
  * Controla el aspecto del bloqueo durante un desbloqueo.
@@ -47,23 +46,20 @@ final class ExitSession implements ViewTreeObserver.OnPreDrawListener {
     }
 
     private final View root;
-    private final View clock;
-    private final View notifications;
-    private final ExitEffect style;
-    private final float intensity;
-    private final float clockScale;
-    private final float clockY;
-    private final float notificationsScale;
-    private final float notificationsY;
-    private final List<AlphaHold> fading = new ArrayList<>();
+    private final ExitEffect.Params params;
+    private final Pose.Base clockBase;
+    private final Pose.Base notificationsBase;
+    private final Pose clockPose = new Pose();
+    private final Pose notificationsPose = new Pose();
+    private final AlphaHold clockAlpha;
+    private final AlphaHold stackAlpha;
     private final List<AlphaHold> steady = new ArrayList<>();
-    private final ExitEffect.Pose pose = new ExitEffect.Pose();
     private Runnable timeout;
     private boolean started;
     private boolean released;
 
     /** @return null si la pantalla de bloqueo no está a la vista (p. ej. tapada por el PIN) */
-    static ExitSession create(View root, ExitEffect style, float intensity) {
+    static ExitSession create(View root, ExitEffect.Params params) {
         View clock = find(root, "keyguard_root_view");
         View notifications = find(root, "shared_notification_container");
         View stack = find(root, "notification_stack_scroller");
@@ -72,22 +68,17 @@ final class ExitSession implements ViewTreeObserver.OnPreDrawListener {
             return null;
         }
         if (!clock.isShown() || clock.getAlpha() < 0.1f) return null;
-        return new ExitSession(root, clock, notifications, stack, style, intensity);
+        return new ExitSession(root, clock, notifications, stack, params);
     }
 
-    ExitSession(View root, View clock, View notifications, View stack,
-            ExitEffect style, float intensity) {
+    private ExitSession(View root, View clock, View notifications, View stack,
+            ExitEffect.Params params) {
         this.root = root;
-        this.clock = clock;
-        this.notifications = notifications;
-        this.style = style;
-        this.intensity = intensity;
-        clockScale = clock.getScaleX();
-        clockY = clock.getTranslationY();
-        notificationsScale = notifications.getScaleX();
-        notificationsY = notifications.getTranslationY();
-        fading.add(new AlphaHold(clock));
-        if (stack != null) fading.add(new AlphaHold(stack));
+        this.params = params;
+        clockBase = new Pose.Base(clock);
+        notificationsBase = new Pose.Base(notifications);
+        clockAlpha = new AlphaHold(clock);
+        stackAlpha = stack == null ? null : new AlphaHold(stack);
         // SystemUI también desvanece algunos hijos además del contenedor.
         if (clock instanceof ViewGroup group) {
             for (int i = 0; i < group.getChildCount(); i++) {
@@ -116,31 +107,26 @@ final class ExitSession implements ViewTreeObserver.OnPreDrawListener {
     void setProgress(float p) {
         if (released) return;
         started = true;
-        style.pose(p, intensity, root.getHeight(), pose);
+        params.pose(p, false, root.getWidth(), root.getHeight(), clockPose);
+        params.pose(p, true, root.getWidth(), root.getHeight(), notificationsPose);
         root.invalidate();
     }
 
     /** Si el contenido del bloqueo aún se distingue. */
     boolean isVisible() {
-        return !released && (!started || pose.alpha > 0f);
+        return !released && (!started || clockPose.alpha > 0f || notificationsPose.alpha > 0f);
     }
 
     @Override
     public boolean onPreDraw() {
         if (released) return true;
-        float alpha = started ? pose.alpha : 1f;
-        for (AlphaHold hold : fading) hold.write(alpha);
+        // Antes de arrancar, las poses están en reposo y esto solo mantiene todo visible.
+        clockAlpha.write(clockPose.alpha);
+        if (stackAlpha != null) stackAlpha.write(notificationsPose.alpha);
         for (AlphaHold hold : steady) hold.write(1f);
         if (started) {
-            transform(clock, clockScale * pose.scale, clockY + pose.clockY);
-            transform(notifications, notificationsScale * pose.scale,
-                    notificationsY + pose.notificationsY);
-            if (style == ExitEffect.BLUR && pose.blur > 0f) {
-                RenderEffect blur = RenderEffect.createBlurEffect(
-                        pose.blur, pose.blur, Shader.TileMode.DECAL);
-                clock.setRenderEffect(blur);
-                notifications.setRenderEffect(blur);
-            }
+            clockBase.transform(clockPose);
+            notificationsBase.transform(notificationsPose);
         }
         return true;
     }
@@ -151,19 +137,10 @@ final class ExitSession implements ViewTreeObserver.OnPreDrawListener {
         released = true;
         root.removeCallbacks(timeout);
         root.getViewTreeObserver().removeOnPreDrawListener(this);
-        for (AlphaHold hold : fading) hold.restore();
+        clockAlpha.restore();
+        if (stackAlpha != null) stackAlpha.restore();
         for (AlphaHold hold : steady) hold.restore();
-        transform(clock, clockScale, clockY);
-        transform(notifications, notificationsScale, notificationsY);
-        if (style == ExitEffect.BLUR) {
-            clock.setRenderEffect(null);
-            notifications.setRenderEffect(null);
-        }
-    }
-
-    private static void transform(View view, float scale, float y) {
-        view.setScaleX(scale);
-        view.setScaleY(scale);
-        view.setTranslationY(y);
+        clockBase.restoreTransform();
+        notificationsBase.restoreTransform();
     }
 }

@@ -10,6 +10,8 @@ import de.robv.android.xposed.XposedBridge;
 
 public class AuthRippleView extends View {
     public boolean drawRipple;
+    public boolean drawDwell;
+    public int stockDwells;
     public Point origin = new Point(200, 600);
     public Animator unlockedRippleAnimator;
     public int lockScreenColorVal = 0xFF00FF00;
@@ -23,6 +25,7 @@ public class AuthRippleView extends View {
     public void onDraw(Canvas canvas) {
         XposedBridge.call(AuthRippleView.class, "onDraw", this, () -> {
             if (drawRipple) stockRipples++;
+            if (drawDwell) stockDwells++;
             return null;
         }, canvas);
     }

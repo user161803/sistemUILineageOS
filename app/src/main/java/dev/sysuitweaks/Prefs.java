@@ -1,29 +1,192 @@
 package dev.sysuitweaks;
 
 import android.content.SharedPreferences;
+import android.graphics.Color;
 import android.os.Bundle;
 
+import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 import dev.sysuitweaks.anim.BouncerEffect;
+import dev.sysuitweaks.anim.Curve;
 import dev.sysuitweaks.anim.ExitEffect;
 import dev.sysuitweaks.anim.RippleEffect;
 
-/** Claves y valores por defecto, compartidos por la app de ajustes y los hooks. */
+/**
+ * Todos los ajustes: clave, valor por defecto, límites y en qué pantalla salen. Lo usan la app
+ * y los hooks, así que un ajuste nuevo solo se declara aquí.
+ */
 public final class Prefs {
-    public static final String EXIT_STYLE = "exit_style";
-    public static final String EXIT_DURATION = "exit_duration";
-    public static final String EXIT_INTENSITY = "exit_intensity";
-    public static final String RIPPLE_STYLE = "ripple_style";
-    public static final String RIPPLE_DURATION = "ripple_duration";
-    public static final String RIPPLE_INTENSITY = "ripple_intensity";
-    public static final String BOUNCER_STYLE = "bouncer_style";
-    public static final String BOUNCER_DURATION = "bouncer_duration";
-    public static final String BOUNCER_INTENSITY = "bouncer_intensity";
+    public sealed interface Setting permits IntPref, BoolPref, EnumPref {
+        String key();
+    }
 
-    public static final int DEFAULT_INTENSITY = 50;
+    /** @param label texto con un %1$d para el valor */
+    public record IntPref(String key, int label, int fallback, int min, int max, int step)
+            implements Setting {
+        public int get(Bundle b) {
+            return Math.max(min, Math.min(max, b.getInt(key, fallback)));
+        }
+
+        public float percent(Bundle b) {
+            return get(b) / 100f;
+        }
+    }
+
+    public record BoolPref(String key, int label) implements Setting {
+        public boolean get(Bundle b) {
+            return b.getInt(key, 0) != 0;
+        }
+    }
+
+    /** @param names string-array en el mismo orden que el enum */
+    public record EnumPref<E extends Enum<E>>(String key, int label, int names, E fallback)
+            implements Setting {
+        public E get(Bundle b) {
+            for (E value : values()) {
+                if (value.name().equals(b.getString(key))) return value;
+            }
+            return fallback;
+        }
+
+        public E[] values() {
+            return fallback.getDeclaringClass().getEnumConstants();
+        }
+    }
+
+    /** Un control de la app; {@code when} decide si tiene sentido con los ajustes actuales. */
+    public record Row(Setting setting, boolean advanced, Predicate<Bundle> when) {}
+
+    public record Section(int title, EnumPref<?> style, List<Row> rows) {}
+
+    public static final EnumPref<ExitEffect> EXIT_STYLE = new EnumPref<>(
+            "exit_style", R.string.style, R.array.exit_names, ExitEffect.ZOOM);
+    public static final IntPref EXIT_DURATION =
+            new IntPref("exit_duration", R.string.duration, 400, 100, 1500, 10);
+    public static final IntPref EXIT_INTENSITY =
+            new IntPref("exit_intensity", R.string.intensity, 50, 0, 100, 5);
+    public static final EnumPref<Curve> EXIT_CURVE = new EnumPref<>(
+            "exit_curve", R.string.curve, R.array.curve_names, Curve.AUTO);
+    public static final IntPref EXIT_STAGGER =
+            new IntPref("exit_stagger", R.string.exit_stagger, 0, 0, 60, 5);
+    public static final IntPref EXIT_FADE_START =
+            new IntPref("exit_fade_start", R.string.fade_start, 0, 0, 90, 5);
+    public static final IntPref EXIT_SCALE =
+            new IntPref("exit_scale", R.string.scale, 130, 0, 300, 5);
+    public static final IntPref EXIT_X = new IntPref("exit_x", R.string.move_x, 0, -100, 100, 5);
+    public static final IntPref EXIT_Y = new IntPref("exit_y", R.string.move_y, -20, -100, 100, 5);
+    public static final IntPref EXIT_ROTATION =
+            new IntPref("exit_rotation", R.string.rotation, 0, -360, 360, 5);
+    public static final IntPref EXIT_TILT =
+            new IntPref("exit_tilt", R.string.tilt, 0, -90, 90, 5);
+    public static final IntPref EXIT_FLIP =
+            new IntPref("exit_flip", R.string.flip, 0, -90, 90, 5);
+    public static final IntPref EXIT_BLUR =
+            new IntPref("exit_blur", R.string.blur, 0, 0, 100, 5);
+    public static final BoolPref EXIT_MIRROR = new BoolPref("exit_mirror", R.string.mirror);
+
+    public static final EnumPref<RippleEffect> RIPPLE_STYLE = new EnumPref<>(
+            "ripple_style", R.string.style, R.array.ripple_names, RippleEffect.RINGS);
+    /** SystemUI retira la onda a los 800 ms. */
+    public static final IntPref RIPPLE_DURATION =
+            new IntPref("ripple_duration", R.string.duration, 600, 150, 800, 10);
+    public static final EnumPref<RippleEffect.ColorMode> RIPPLE_COLOR = new EnumPref<>(
+            "ripple_color", R.string.color, R.array.color_names, RippleEffect.ColorMode.ACCENT);
+    public static final IntPref RIPPLE_HUE =
+            new IntPref("ripple_hue", R.string.hue, 180, 0, 360, 5);
+    public static final IntPref RIPPLE_SATURATION =
+            new IntPref("ripple_saturation", R.string.saturation, 70, 0, 100, 5);
+    public static final IntPref RIPPLE_BRIGHTNESS =
+            new IntPref("ripple_brightness", R.string.brightness, 100, 10, 100, 5);
+    public static final IntPref RIPPLE_OPACITY =
+            new IntPref("ripple_opacity", R.string.opacity, 70, 10, 100, 5);
+    public static final IntPref RIPPLE_SIZE =
+            new IntPref("ripple_size", R.string.size, 50, 10, 100, 5);
+    public static final IntPref RIPPLE_REACH =
+            new IntPref("ripple_reach", R.string.reach, 100, 10, 150, 5);
+    public static final IntPref RIPPLE_RINGS =
+            new IntPref("ripple_rings", R.string.rings, 3, 1, 10, 1);
+    public static final IntPref RIPPLE_PARTICLES =
+            new IntPref("ripple_particles", R.string.particles, 50, 10, 150, 5);
+    public static final EnumPref<Curve> RIPPLE_CURVE = new EnumPref<>(
+            "ripple_curve", R.string.curve, R.array.curve_names, Curve.AUTO);
+    public static final BoolPref RIPPLE_HIDE_DWELL =
+            new BoolPref("ripple_hide_dwell", R.string.hide_dwell);
+
+    public static final EnumPref<BouncerEffect> BOUNCER_STYLE = new EnumPref<>(
+            "bouncer_style", R.string.style, R.array.bouncer_names, BouncerEffect.CASCADE);
+    /** El móvil no se desbloquea hasta que acaba: por eso el máximo es bajo. */
+    public static final IntPref BOUNCER_DURATION =
+            new IntPref("bouncer_duration", R.string.duration, 250, 50, 800, 10);
+    public static final IntPref BOUNCER_INTENSITY =
+            new IntPref("bouncer_intensity", R.string.intensity, 50, 0, 100, 5);
+    public static final EnumPref<BouncerEffect.Order> BOUNCER_ORDER = new EnumPref<>(
+            "bouncer_order", R.string.order, R.array.order_names, BouncerEffect.Order.TOP_DOWN);
+    public static final IntPref BOUNCER_STAGGER =
+            new IntPref("bouncer_stagger", R.string.key_stagger, 50, 0, 80, 5);
+    public static final EnumPref<Curve> BOUNCER_CURVE = new EnumPref<>(
+            "bouncer_curve", R.string.curve, R.array.curve_names, Curve.AUTO);
+
+    private static final Predicate<Bundle> EXIT_MOVES =
+            b -> not(EXIT_STYLE.get(b), ExitEffect.STOCK, ExitEffect.INSTANT);
+    private static final Predicate<Bundle> EXIT_CUSTOM =
+            b -> EXIT_STYLE.get(b) == ExitEffect.CUSTOM;
+    private static final Predicate<Bundle> RIPPLE_DRAWS =
+            b -> not(RIPPLE_STYLE.get(b), RippleEffect.STOCK, RippleEffect.NONE);
+    private static final Predicate<Bundle> RIPPLE_CUSTOM_COLOR = RIPPLE_DRAWS.and(
+            b -> RIPPLE_COLOR.get(b) == RippleEffect.ColorMode.CUSTOM);
+    private static final Predicate<Bundle> BOUNCER_MOVES =
+            b -> not(BOUNCER_STYLE.get(b), BouncerEffect.STOCK, BouncerEffect.INSTANT);
+    private static final Predicate<Bundle> BOUNCER_KEYS =
+            b -> BOUNCER_STYLE.get(b).isPerKey() || BOUNCER_STYLE.get(b) == BouncerEffect.RANDOM;
+
+    public static final List<Section> SECTIONS = List.of(
+            new Section(R.string.exit_title, EXIT_STYLE, List.of(
+                    new Row(EXIT_DURATION, false, EXIT_MOVES),
+                    new Row(EXIT_INTENSITY, false, EXIT_MOVES.and(EXIT_CUSTOM.negate())),
+                    new Row(EXIT_SCALE, false, EXIT_CUSTOM),
+                    new Row(EXIT_X, false, EXIT_CUSTOM),
+                    new Row(EXIT_Y, false, EXIT_CUSTOM),
+                    new Row(EXIT_ROTATION, false, EXIT_CUSTOM),
+                    new Row(EXIT_TILT, false, EXIT_CUSTOM),
+                    new Row(EXIT_FLIP, false, EXIT_CUSTOM),
+                    new Row(EXIT_BLUR, false, EXIT_CUSTOM),
+                    new Row(EXIT_MIRROR, false, EXIT_CUSTOM),
+                    new Row(EXIT_CURVE, true, EXIT_MOVES),
+                    new Row(EXIT_STAGGER, true, EXIT_MOVES),
+                    new Row(EXIT_FADE_START, true, EXIT_MOVES))),
+            new Section(R.string.ripple_title, RIPPLE_STYLE, List.of(
+                    new Row(RIPPLE_DURATION, false, RIPPLE_DRAWS),
+                    new Row(RIPPLE_COLOR, false, RIPPLE_DRAWS),
+                    new Row(RIPPLE_HUE, false, RIPPLE_CUSTOM_COLOR),
+                    new Row(RIPPLE_SATURATION, false, RIPPLE_CUSTOM_COLOR),
+                    new Row(RIPPLE_BRIGHTNESS, false, RIPPLE_CUSTOM_COLOR),
+                    new Row(RIPPLE_OPACITY, true, RIPPLE_DRAWS),
+                    new Row(RIPPLE_SIZE, true, RIPPLE_DRAWS.and(
+                            b -> RIPPLE_STYLE.get(b) != RippleEffect.GLOW)),
+                    new Row(RIPPLE_REACH, true, RIPPLE_DRAWS),
+                    new Row(RIPPLE_RINGS, true, b -> any(RIPPLE_STYLE.get(b),
+                            RippleEffect.RINGS, RippleEffect.HEXAGONS, RippleEffect.RANDOM)),
+                    new Row(RIPPLE_PARTICLES, true, b -> any(RIPPLE_STYLE.get(b),
+                            RippleEffect.PARTICLES, RippleEffect.CONFETTI, RippleEffect.SPIRAL,
+                            RippleEffect.RANDOM)),
+                    new Row(RIPPLE_CURVE, true, RIPPLE_DRAWS),
+                    new Row(RIPPLE_HIDE_DWELL, true, b -> true))),
+            new Section(R.string.bouncer_title, BOUNCER_STYLE, List.of(
+                    new Row(BOUNCER_DURATION, false, BOUNCER_MOVES),
+                    new Row(BOUNCER_INTENSITY, false, BOUNCER_MOVES.and(
+                            b -> BOUNCER_STYLE.get(b) != BouncerEffect.POP)),
+                    new Row(BOUNCER_ORDER, true, BOUNCER_KEYS),
+                    new Row(BOUNCER_STAGGER, true, BOUNCER_KEYS),
+                    new Row(BOUNCER_CURVE, true, BOUNCER_MOVES))));
 
     private Prefs() {}
+
+    public static int customColor(Bundle b) {
+        return Color.HSVToColor(new float[] {RIPPLE_HUE.get(b), RIPPLE_SATURATION.percent(b),
+                RIPPLE_BRIGHTNESS.percent(b)});
+    }
 
     /** Copia de los ajustes que puede viajar a otro proceso. */
     public static Bundle toBundle(SharedPreferences prefs) {
@@ -35,41 +198,11 @@ public final class Prefs {
         return out;
     }
 
-    public static ExitEffect exitStyle(Bundle p) {
-        return parse(ExitEffect.class, p.getString(EXIT_STYLE, null), ExitEffect.ZOOM);
+    private static boolean any(Object value, Object... options) {
+        return List.of(options).contains(value);
     }
 
-    public static RippleEffect rippleStyle(Bundle p) {
-        return parse(RippleEffect.class, p.getString(RIPPLE_STYLE, null), RippleEffect.RINGS);
-    }
-
-    public static BouncerEffect bouncerStyle(Bundle p) {
-        return parse(BouncerEffect.class, p.getString(BOUNCER_STYLE, null), BouncerEffect.CASCADE);
-    }
-
-    public static int exitDuration(Bundle p) {
-        return p.getInt(EXIT_DURATION, 400);
-    }
-
-    public static int rippleDuration(Bundle p) {
-        return p.getInt(RIPPLE_DURATION, 600);
-    }
-
-    public static int bouncerDuration(Bundle p) {
-        return p.getInt(BOUNCER_DURATION, 250);
-    }
-
-    /** Intensidad normalizada a 0..1. */
-    public static float intensity(Bundle p, String key) {
-        return p.getInt(key, DEFAULT_INTENSITY) / 100f;
-    }
-
-    private static <E extends Enum<E>> E parse(Class<E> type, String name, E fallback) {
-        if (name == null) return fallback;
-        try {
-            return Enum.valueOf(type, name);
-        } catch (IllegalArgumentException e) {
-            return fallback;
-        }
+    private static boolean not(Object value, Object... options) {
+        return !any(value, options);
     }
 }

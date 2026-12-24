@@ -53,8 +53,8 @@ final class RemoteSettings {
                     SettingsProvider.URI, SettingsProvider.METHOD_GET, null, null);
             if (loaded == null) throw new IllegalStateException("la app no responde");
             // Forzar la lectura aquí: el Bundle llega comprimido y se abre al primer acceso.
-            String summary = Prefs.exitStyle(loaded) + ", " + Prefs.rippleStyle(loaded) + ", "
-                    + Prefs.bouncerStyle(loaded);
+            String summary = Prefs.EXIT_STYLE.get(loaded) + ", " + Prefs.RIPPLE_STYLE.get(loaded) + ", "
+                    + Prefs.BOUNCER_STYLE.get(loaded);
             current = loaded;
             Main.log("ajustes leídos: " + summary);
         } catch (Throwable t) {

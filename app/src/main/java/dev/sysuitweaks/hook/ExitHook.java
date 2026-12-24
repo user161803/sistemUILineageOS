@@ -11,7 +11,6 @@ import java.lang.reflect.Method;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
-import dev.sysuitweaks.Prefs;
 import dev.sysuitweaks.anim.ExitEffect;
 
 /**
@@ -96,21 +95,18 @@ final class ExitHook {
         Object keyguard = Main.fieldOrNull(controller, "keyguardStateController");
         if (!Main.flag(keyguard, "isKeyguardGoingAway", "mKeyguardGoingAway")) return false;
 
-        var prefs = Main.prefs();
-        ExitEffect style = Prefs.exitStyle(prefs);
-        if (style == ExitEffect.STOCK || !isPlainUnlock(controller, keyguard)) return false;
+        ExitEffect.Params params = new ExitEffect.Params(Main.prefs());
+        if (params.style == ExitEffect.STOCK || !isPlainUnlock(controller, keyguard)) return false;
         View root = window.get();
         if (root == null) return false;
-        ExitSession next = ExitSession.create(
-                root, style, Prefs.intensity(prefs, Prefs.EXIT_INTENSITY));
+        ExitSession next = ExitSession.create(root, params);
         if (next == null) return false;
 
         attachAnimator(controller);
-        long duration = style == ExitEffect.INSTANT ? 1 : Prefs.exitDuration(prefs);
-        animator.setDuration(duration);
+        animator.setDuration(params.duration);
         animator.setStartDelay(0);
         session = next;
-        session.hold(duration, this::abort);
+        session.hold(params.duration, this::abort);
         return true;
     }
 

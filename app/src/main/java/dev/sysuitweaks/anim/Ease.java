@@ -1,6 +1,6 @@
 package dev.sysuitweaks.anim;
 
-/** Curvas sencillas sobre un progreso lineal 0..1. */
+/** Utilidades sobre un progreso lineal 0..1. */
 final class Ease {
     private Ease() {}
 
@@ -13,16 +13,12 @@ final class Ease {
         return clamp((p - from) / (to - from));
     }
 
-    static float in(float p) {
-        return p * p;
-    }
-
-    static float out(float p) {
-        float q = 1f - p;
-        return 1f - q * q * q;
-    }
-
     static float lerp(float a, float b, float t) {
         return a + (b - a) * t;
+    }
+
+    /** Valor 0..1 fijo para cada índice, sin orden aparente. */
+    static float noise(int i) {
+        return (float) (Math.abs(Math.sin((i + 1) * 12.9898) * 43758.5453) % 1.0);
     }
 }
