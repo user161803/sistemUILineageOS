@@ -1,0 +1,102 @@
+package de.robv.android.xposed;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.Arrays;
+
+public final class XposedHelpers {
+    public static Class<?> findClass(String name, ClassLoader loader) {
+        try {
+            return Class.forName(name, false, loader);
+        } catch (ClassNotFoundException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    public static Field findField(Class<?> type, String name) {
+        for (Class<?> c = type; c != null; c = c.getSuperclass()) {
+            try {
+                Field field = c.getDeclaredField(name);
+                field.setAccessible(true);
+                return field;
+            } catch (NoSuchFieldException ignored) { }
+        }
+        throw new NoSuchFieldError(type.getName() + "#" + name);
+    }
+
+    public static Method findMethodExact(Class<?> type, String name, Object... params) {
+        try {
+            Method method = type.getDeclaredMethod(
+                    name, Arrays.copyOf(params, params.length, Class[].class));
+            method.setAccessible(true);
+            return method;
+        } catch (NoSuchMethodException e) {
+            throw new NoSuchMethodError(type.getName() + "#" + name);
+        }
+    }
+
+    public static Method findMethodExact(Class<?> type, String name, Class<?>... params) {
+        return findMethodExact(type, name, (Object[]) params);
+    }
+
+    public static Method findMethodExact(
+            String type, ClassLoader loader, String name, Object... params) {
+        return findMethodExact(findClass(type, loader), name, params);
+    }
+
+    public static XC_MethodHook.Unhook findAndHookMethod(
+            Class<?> type, String name, Object... paramsAndHook) {
+        int last = paramsAndHook.length - 1;
+        return XposedBridge.hookMethod(
+                findMethodExact(type, name, Arrays.copyOf(paramsAndHook, last)),
+                (XC_MethodHook) paramsAndHook[last]);
+    }
+
+    public static XC_MethodHook.Unhook findAndHookMethod(
+            String type, ClassLoader loader, String name, Object... paramsAndHook) {
+        return findAndHookMethod(findClass(type, loader), name, paramsAndHook);
+    }
+
+    public static Object callMethod(Object target, String name, Object... args) {
+        for (Class<?> c = target.getClass(); c != null; c = c.getSuperclass()) {
+            for (Method m : c.getDeclaredMethods()) {
+                if (!m.getName().equals(name) || m.getParameterCount() != args.length) continue;
+                try {
+                    m.setAccessible(true);
+                    return m.invoke(target, args);
+                } catch (ReflectiveOperationException e) {
+                    throw new AssertionError(e);
+                }
+            }
+        }
+        throw new NoSuchMethodError(target.getClass().getName() + "#" + name);
+    }
+
+    public static Object getObjectField(Object target, String name) {
+        try {
+            return findField(target.getClass(), name).get(target);
+        } catch (IllegalAccessException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    public static void setObjectField(Object target, String name, Object value) {
+        try {
+            findField(target.getClass(), name).set(target, value);
+        } catch (IllegalAccessException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    public static boolean getBooleanField(Object target, String name) {
+        return (boolean) getObjectField(target, name);
+    }
+
+    public static void setBooleanField(Object target, String name, boolean value) {
+        setObjectField(target, name, value);
+    }
+
+    public static int getIntField(Object target, String name) {
+        return (int) getObjectField(target, name);
+    }
+}

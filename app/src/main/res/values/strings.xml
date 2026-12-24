@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SysUI Tweaks</string>
+    <string name="module_description">Personaliza SystemUI de LineageOS 24: animaciones de desbloqueo</string>
+    <string name="inactive">El módulo no está activo. Actívalo en Vector/LSPosed para «Interfaz del sistema», reinicia el móvil y vuelve a abrir esta app. Lo que cambies ahora no se aplicará.</string>
+    <string name="active">Los cambios se aplican en el siguiente desbloqueo.</string>
+    <string name="exit_title">Salida del bloqueo</string>
+    <string name="ripple_title">Huella y rostro</string>
+    <string name="bouncer_title">PIN y patrón</string>
+    <string name="duration">Duración: %1$d ms</string>
+    <string name="intensity">Intensidad: %1$d %%</string>
+    <string name="play">Probar</string>
+
+    <string-array name="xposed_scope">
+        <item>com.android.systemui</item>
+    </string-array>
+    <!-- El orden debe coincidir con el de los enum ExitEffect, RippleEffect y BouncerEffect. -->
+    <string-array name="exit_names">
+        <item>Original (vista previa aproximada)</item>
+        <item>Zoom hacia delante</item>
+        <item>Alejar</item>
+        <item>Deslizar hacia arriba</item>
+        <item>Separar reloj y notificaciones</item>
+        <item>Desenfocar</item>
+        <item>Instantánea</item>
+    </string-array>
+    <string-array name="ripple_names">
+        <item>Original (vista previa aproximada)</item>
+        <item>Anillos</item>
+        <item>Resplandor</item>
+        <item>Partículas</item>
+        <item>Sin efecto</item>
+    </string-array>
+    <string-array name="bouncer_names">
+        <item>Original (vista previa aproximada)</item>
+        <item>Zoom hacia delante</item>
+        <item>Encoger</item>
+        <item>Deslizar hacia arriba</item>
+        <item>Caída en cascada</item>
+        <item>Instantánea</item>
+    </string-array>
+</resources>

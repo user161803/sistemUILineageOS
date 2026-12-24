@@ -1,0 +1,29 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace = 'dev.sysuitweaks'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'dev.sysuitweaks'
+        minSdk = 34
+        targetSdk = 36
+        versionCode = 1
+        versionName = '0.1.0'
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures { buildConfig = true }
+    testOptions { unitTests.includeAndroidResources = true }
+}
+
+dependencies {
+    // La aporta el framework (LSPosed/Vector) en ejecución: nunca debe ir dentro del APK.
+    compileOnly 'de.robv.android.xposed:api:82'
+
+    // La API real solo trae esqueletos; los tests usan la imitación de src/test/java/de/robv.
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+}

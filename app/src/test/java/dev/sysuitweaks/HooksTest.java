@@ -1,0 +1,308 @@
+package dev.sysuitweaks;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertTrue;
+
+import android.animation.ValueAnimator;
+import android.app.Activity;
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.res.Resources;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.os.Looper;
+import android.view.View;
+import android.widget.FrameLayout;
+
+import com.android.keyguard.KeyguardPatternViewController;
+import com.android.keyguard.KeyguardPinViewController;
+import com.android.systemui.biometrics.AuthRippleView;
+import com.android.systemui.keyguard.KeyguardUnlockAnimationController;
+import com.android.systemui.shade.NotificationPanelViewController;
+import com.android.systemui.shade.NotificationShadeWindowView;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowChoreographer;
+import org.robolectric.Shadows;
+
+import java.time.Duration;
+import java.util.List;
+
+import de.robv.android.xposed.XSharedPreferences;
+import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import dev.sysuitweaks.hook.Main;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+public class HooksTest {
+    private static final List<String> IDS = List.of("", "keyguard_root_view",
+            "shared_notification_container", "notification_stack_scroller");
+
+    private Activity activity;
+    private NotificationShadeWindowView window;
+    private View clock;
+    private View clockChild;
+    private View container;
+    private View stack;
+    private KeyguardUnlockAnimationController controller;
+    private NotificationPanelViewController panel;
+
+    @Before
+    public void setUp() {
+        // Sin esto cada fotograma adelanta el reloj y la animación acaba al instante.
+        ShadowChoreographer.setPaused(true);
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
+        XposedBridge.reset();
+        XSharedPreferences.VALUES.clear();
+        XC_LoadPackage.LoadPackageParam lpp = new XC_LoadPackage.LoadPackageParam();
+        lpp.packageName = lpp.processName = "com.android.systemui";
+        lpp.classLoader = getClass().getClassLoader();
+        new Main().handleLoadPackage(lpp);
+        assertEquals("los tres hooks deben instalarse", 3, XposedBridge.LOG.size());
+        assertTrue(XposedBridge.LOG.stream().allMatch(l -> l.contains("activo: ")));
+
+        activity = Robolectric.buildActivity(Activity.class).setup().get();
+        Context context = new SystemUiContext(activity);
+        window = new NotificationShadeWindowView(context);
+        FrameLayout root = new FrameLayout(context);
+        root.setId(1);
+        clockChild = new View(context);
+        root.addView(clockChild);
+        clock = root;
+        FrameLayout shared = new FrameLayout(context);
+        shared.setId(2);
+        stack = new View(context);
+        stack.setId(3);
+        shared.addView(stack);
+        container = shared;
+        window.addView(clock);
+        window.addView(container);
+        activity.setContentView(window);
+        idle(50);
+        controller = new KeyguardUnlockAnimationController();
+        panel = new NotificationPanelViewController();
+    }
+
+    @Test
+    public void plainUnlock_animatesAndHandsEverythingBack() {
+        ValueAnimator animator = controller.surfaceBehindEntryAnimator;
+        controller.setGoingAway(true);
+
+        assertFalse("no debe usar la animación del launcher",
+                controller.willUnlockWithInWindowLauncherAnimations);
+        assertEquals("launcher", controller.launcherUnlockController);
+        assertEquals(400, animator.getDuration());
+        assertEquals(0, animator.getStartDelay());
+
+        // SystemUI lo desvanece todo antes de que arranque la animación.
+        clock.setAlpha(0f);
+        clockChild.setAlpha(0f);
+        stack.setAlpha(0f);
+        draw();
+        assertEquals(1f, clock.getAlpha(), 0f);
+        assertEquals(1f, clockChild.getAlpha(), 0f);
+        assertEquals(1f, stack.getAlpha(), 0f);
+
+        animator.start();
+        panel.instantCollapse();
+        idle(200);
+        draw();
+        assertEquals("el panel no se recoge a la vista", 0, panel.collapses);
+        assertTrue(clock.getAlpha() > 0.1f && clock.getAlpha() < 0.9f);
+        assertTrue(clock.getScaleX() > 1f);
+        assertEquals(clock.getScaleX(), container.getScaleX(), 0f);
+
+        idle(300);
+        draw();
+        assertFalse(animator.isRunning());
+        assertEquals(0f, clock.getAlpha(), 0f);
+        assertEquals(1, panel.collapses);
+
+        stack.setAlpha(0.7f); // Lo que SystemUI quiera al final debe respetarse.
+        controller.setGoingAway(false);
+        assertEquals(0f, clock.getAlpha(), 0f);
+        assertEquals(0f, clockChild.getAlpha(), 0f);
+        assertEquals(0.7f, stack.getAlpha(), 0f);
+        assertEquals(1f, clock.getScaleX(), 0f);
+        assertEquals(1f, container.getScaleX(), 0f);
+        assertEquals(300, animator.getDuration());
+        assertEquals(67, animator.getStartDelay());
+        assertNoErrors();
+    }
+
+    @Test
+    public void everyExitStyle_finishesInvisibleAndRestores() {
+        for (var style : dev.sysuitweaks.anim.ExitEffect.values()) {
+            if (style == dev.sysuitweaks.anim.ExitEffect.STOCK) continue;
+            XSharedPreferences.VALUES.put(Prefs.EXIT_STYLE, style.name());
+            clock.setAlpha(1f);
+            controller.setGoingAway(true);
+            controller.surfaceBehindEntryAnimator.start();
+            idle(500);
+            draw();
+            assertEquals(style.name(), 0f, clock.getAlpha(), 0f);
+            controller.setGoingAway(false);
+            assertEquals(style.name(), 1f, clock.getAlpha(), 0f);
+            assertEquals(style.name(), 0f, clock.getTranslationY(), 0f);
+        }
+        assertNoErrors();
+    }
+
+    @Test
+    public void otherUnlocks_stayStock() {
+        Runnable[] setups = {
+                () -> controller.statusBarStateController.dozing = true,
+                () -> controller.statusBarStateController.state = 2,
+                () -> controller.statusBarStateController.mLeaveOpenOnKeyguardHide = true,
+                () -> controller.keyguardStateController.mDismissingFromTouch = true,
+                () -> controller.keyguardStateController.mFlingingToDismissKeyguard = true,
+                () -> controller.notificationShadeWindowController.mCurrentState
+                        .launchingActivityFromNotification = true,
+                () -> clock.setAlpha(0f),
+                () -> {
+                    clock.setAlpha(1f);
+                    XSharedPreferences.VALUES.put(Prefs.EXIT_STYLE, "STOCK");
+                },
+        };
+        for (int i = 0; i < setups.length; i++) {
+            controller = new KeyguardUnlockAnimationController();
+            setups[i].run();
+            controller.setGoingAway(true);
+            assertTrue("caso " + i, controller.willUnlockWithInWindowLauncherAnimations);
+            assertEquals("caso " + i, 300, controller.surfaceBehindEntryAnimator.getDuration());
+            controller.setGoingAway(false);
+        }
+        assertNoErrors();
+    }
+
+    @Test
+    public void unlockThatNeverStarts_isReleasedByTimeout() {
+        controller.setGoingAway(true);
+        clock.setAlpha(0.4f);
+        draw();
+        assertEquals(1f, clock.getAlpha(), 0f);
+        panel.instantCollapse();
+        idle(3000);
+        assertEquals(0.4f, clock.getAlpha(), 0f);
+        assertEquals(1, panel.collapses);
+    }
+
+    @Test
+    public void bouncer_alwaysUnlocksOnceAndRestoresView() {
+        for (var style : dev.sysuitweaks.anim.BouncerEffect.values()) {
+            XSharedPreferences.VALUES.put(Prefs.BOUNCER_STYLE, style.name());
+            FrameLayout pad = new FrameLayout(activity);
+            for (int i = 0; i < 12; i++) {
+                View key = new View(activity);
+                key.setClickable(true);
+                pad.addView(key);
+            }
+            window.addView(pad);
+            idle(50);
+            int[] finished = {0};
+            KeyguardPinViewController pin = new KeyguardPinViewController(pad);
+            assertTrue(pin.startDisappearAnimation(() -> finished[0]++));
+            if (style == dev.sysuitweaks.anim.BouncerEffect.STOCK) {
+                assertEquals(1, pin.stockAnimations);
+                continue;
+            }
+            assertEquals(0, pin.stockAnimations);
+            idle(300);
+            assertEquals(style.name(), 1, finished[0]);
+            assertEquals(style.name(), 0f, pad.getAlpha(), 0f);
+            idle(700);
+            assertEquals(style.name(), 1f, pad.getAlpha(), 0f);
+            assertEquals(style.name(), 1f, pad.getChildAt(11).getAlpha(), 0f);
+            assertEquals(style.name(), 0f, pad.getChildAt(11).getTranslationY(), 0f);
+        }
+        assertNoErrors();
+    }
+
+    @Test
+    public void patternUsesTheSameHook() {
+        KeyguardPatternViewController pattern = new KeyguardPatternViewController(clock);
+        int[] finished = {0};
+        pattern.startDisappearAnimation(() -> finished[0]++);
+        idle(300);
+        assertEquals(0, pattern.stockAnimations);
+        assertEquals(1, finished[0]);
+    }
+
+    @Test
+    public void ripple_replacesStockDrawing() {
+        AuthRippleView view = new AuthRippleView(activity);
+        view.layout(0, 0, 400, 800);
+        Bitmap bitmap = Bitmap.createBitmap(400, 800, Bitmap.Config.ARGB_8888);
+        view.drawRipple = true;
+        view.unlockedRippleAnimator = ValueAnimator.ofFloat(0f, 1f);
+        view.onDraw(new Canvas(bitmap));
+        idle(200);
+        view.onDraw(new Canvas(bitmap));
+        assertEquals(0, view.stockRipples);
+        assertTrue("SystemUI debe seguir viendo su estado", view.drawRipple);
+        assertNotEquals("debe haber dibujado algo", 0, paintedPixels(bitmap));
+
+        XSharedPreferences.VALUES.put(Prefs.RIPPLE_STYLE, "STOCK");
+        view.unlockedRippleAnimator = ValueAnimator.ofFloat(0f, 1f);
+        view.onDraw(new Canvas(bitmap));
+        assertEquals(1, view.stockRipples);
+        assertNoErrors();
+    }
+
+    private static int paintedPixels(Bitmap bitmap) {
+        int count = 0;
+        for (int y = 0; y < bitmap.getHeight(); y += 2) {
+            for (int x = 0; x < bitmap.getWidth(); x += 2) {
+                if (bitmap.getPixel(x, y) != 0) count++;
+            }
+        }
+        return count;
+    }
+
+    private void draw() {
+        window.getViewTreeObserver().dispatchOnPreDraw();
+    }
+
+    private static void idle(long millis) {
+        // Fotograma a fotograma, como una pantalla real.
+        for (long t = 0; t < millis; t += 16) {
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16));
+        }
+    }
+
+    private static void assertNoErrors() {
+        assertEquals(XposedBridge.LOG.toString(), 3, XposedBridge.LOG.size());
+    }
+
+    /** Resuelve los ids de SystemUI, que no existen en los recursos del módulo. */
+    private static final class SystemUiContext extends ContextWrapper {
+        private final Resources resources;
+
+        @SuppressWarnings("deprecation")
+        SystemUiContext(Context base) {
+            super(base);
+            Resources r = base.getResources();
+            resources = new Resources(r.getAssets(), r.getDisplayMetrics(), r.getConfiguration()) {
+                @Override
+                public int getIdentifier(String name, String type, String pkg) {
+                    return Math.max(0, IDS.indexOf(name));
+                }
+            };
+        }
+
+        @Override
+        public Resources getResources() {
+            return resources;
+        }
+    }
+}
