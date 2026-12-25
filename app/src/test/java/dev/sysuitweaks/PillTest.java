@@ -1,0 +1,367 @@
+package dev.sysuitweaks;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.SharedPreferences;
+import android.content.res.Resources;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.media.MediaMetadata;
+import android.media.session.MediaController;
+import android.media.session.MediaSession;
+import android.media.session.MediaSessionManager;
+import android.media.session.PlaybackState;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.MotionEvent;
+import android.view.View;
+import android.widget.TextView;
+
+import androidx.constraintlayout.widget.ConstraintLayout;
+import androidx.constraintlayout.widget.ConstraintSet;
+
+import com.android.systemui.keyguard.KeyguardIndicationRotateTextViewController;
+import com.android.systemui.media.controls.ui.controller.KeyguardMediaController;
+import com.android.systemui.media.controls.ui.controller.MediaHierarchyManager;
+import com.android.systemui.shade.NotificationShadeWindowView;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowChoreographer;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.time.Duration;
+import java.util.Map;
+import java.util.function.Consumer;
+
+import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.callbacks.XC_LoadPackage;
+import dev.sysuitweaks.hook.Main;
+import dev.sysuitweaks.pill.PillView;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35, qualifiers = "w411dp-h891dp-420dpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+public class PillTest {
+    /** En el rango de los ids de una app, que no chocan con View.generateViewId(). */
+    private static final int ROOT = 0x7f000001;
+    private static final int START = 0x7f000002;
+    private static final int END = 0x7f000003;
+    private static final int INDICATION = 0x7f000004;
+    private static final Map<String, Integer> IDS = Map.of("keyguard_root_view", ROOT,
+            "start_button", START, "end_button", END, "keyguard_indication_area", INDICATION);
+
+    private Activity activity;
+    private NotificationShadeWindowView window;
+    private ConstraintLayout root;
+    private View start;
+    private View end;
+    private TextView indication;
+    private KeyguardMediaController media;
+    private MediaController player;
+
+    @Before
+    public void setUp() {
+        ShadowChoreographer.setPaused(true);
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
+        XposedBridge.reset();
+        XC_LoadPackage.LoadPackageParam lpp = new XC_LoadPackage.LoadPackageParam();
+        lpp.packageName = lpp.processName = "com.android.systemui";
+        lpp.classLoader = getClass().getClassLoader();
+        new Main().handleLoadPackage(lpp);
+
+        activity = Robolectric.buildActivity(Activity.class).setup().get();
+        Context context = new SystemUiContext(activity);
+        window = new NotificationShadeWindowView(context);
+        window.setBackgroundColor(0xFF1F6F68);
+        root = new ConstraintLayout(context);
+        root.setId(ROOT);
+        start = shortcut(context, START);
+        end = shortcut(context, END);
+        indication = new TextView(context);
+        indication.setId(INDICATION);
+        indication.setText("Cargando");
+        root.addView(indication);
+        constrain();
+        window.addView(root);
+        activity.setContentView(window);
+        idle(50);
+        media = new KeyguardMediaController();
+        media.refreshMediaPosition("");
+    }
+
+    @Test
+    public void offByDefault() {
+        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
+        idle(400);
+        assertNull(pill());
+        assertTrue(media.visible);
+        assertEquals(2, new MediaHierarchyManager().calculateLocation());
+        assertNoErrors();
+    }
+
+    @Test
+    public void sitsCenteredBetweenShortcutsAndReplacesPlayer() throws Exception {
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        idle(50);
+        assertEquals("sin música no se ve", View.GONE, pill().getVisibility());
+        assertNull(indication.getClipBounds());
+
+        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
+        idle(400);
+        frame();
+        PillView pill = pill();
+        assertEquals("Canción · Artista", pill.getContentDescription());
+        assertEquals(1f, pill.getTransitionAlpha(), 0f);
+        assertTrue(pill.getLeft() >= start.getRight());
+        assertTrue(pill.getRight() <= end.getLeft());
+        assertEquals(root.getWidth() / 2f, (pill.getLeft() + pill.getRight()) / 2f, 1f);
+        assertEquals((start.getTop() + start.getBottom()) / 2f,
+                (pill.getTop() + pill.getBottom()) / 2f, 1f);
+        assertNotNull("el texto de indicaciones no debe solaparse", indication.getClipBounds());
+        save("pill_short");
+
+        MediaHierarchyManager hierarchy = new MediaHierarchyManager();
+        media.refreshMediaPosition("");
+        assertFalse(media.visible);
+        assertTrue("el ajuste de SystemUI debe quedar como estaba",
+                media.allowMediaPlayerOnLockScreen);
+        assertEquals(1, hierarchy.calculateLocation());
+
+        play("Una canción con un título larguísimo que no cabe", "Artista",
+                PlaybackState.STATE_PLAYING);
+        idle(400);
+        frame();
+        assertTrue(pill.getLeft() >= start.getRight());
+        assertTrue(pill.getRight() <= end.getLeft());
+        save("pill_long");
+
+        // SystemUI reaplica sus restricciones cada poco: la píldora debe seguir en su sitio.
+        int top = pill.getTop();
+        constrain();
+        ConstraintSet copy = new ConstraintSet();
+        copy.clone(root);
+        copy.applyTo(root);
+        idle(50);
+        assertEquals(top, pill.getTop());
+
+        set(e -> e.putInt(Prefs.PILL_WIDTH.key(), 40).putInt(Prefs.PILL_HEIGHT.key(), 28));
+        idle(50);
+        frame();
+        idle(50);
+        assertTrue(pill.getWidth() <= 0.4f * (end.getLeft() - start.getRight()));
+        assertEquals(pill.heightPx(), pill.getHeight());
+
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 0));
+        idle(50);
+        assertNull(pill());
+        assertNull(indication.getClipBounds());
+        media.refreshMediaPosition("");
+        assertTrue(media.visible);
+        assertNoErrors();
+    }
+
+    @Test
+    public void followsShortcutsAodAndWarnings() {
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
+        idle(400);
+        start.setAlpha(0.3f);
+        end.setAlpha(0.3f);
+        frame();
+        assertEquals(0.3f, pill().getTransitionAlpha(), 0.01f);
+        MotionEvent down = MotionEvent.obtain(0, 0, MotionEvent.ACTION_DOWN, 5, 5, 0);
+        assertFalse("casi invisible no debe recibir toques", pill().dispatchTouchEvent(down));
+
+        // En AOD los accesos rápidos desaparecen y vuelve el texto, salvo que se pida la píldora.
+        start.setAlpha(0f);
+        end.setAlpha(0f);
+        media.statusBarStateController.mDozeAmount = 1f;
+        frame();
+        assertEquals(0f, pill().getTransitionAlpha(), 0f);
+        assertNull(indication.getClipBounds());
+        set(e -> e.putInt(Prefs.PILL_AOD.key(), 1));
+        frame();
+        assertEquals(1f, pill().getTransitionAlpha(), 0f);
+        assertNotNull(indication.getClipBounds());
+
+        media.statusBarStateController.mDozeAmount = 0f;
+        start.setAlpha(1f);
+        end.setAlpha(1f);
+        frame();
+        KeyguardIndicationRotateTextViewController texts =
+                new KeyguardIndicationRotateTextViewController();
+        texts.updateIndication(3, "Cargando", true);
+        frame();
+        idle(400);
+        assertEquals(1f, pill().getTransitionAlpha(), 0f);
+        texts.updateIndication(11, "Huella no reconocida", true);
+        frame();
+        idle(400);
+        assertEquals(View.GONE, pill().getVisibility());
+        assertNull(indication.getClipBounds());
+        texts.updateIndication(11, null, true);
+        frame();
+        idle(400);
+        frame();
+        assertEquals(1f, pill().getTransitionAlpha(), 0f);
+        assertNoErrors();
+    }
+
+    @Test
+    public void pausedStaysAWhileThenLeaves() {
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
+        idle(400);
+        Shadows.shadowOf(player).setPlaybackState(state(PlaybackState.STATE_PAUSED));
+        for (var callback : Shadows.shadowOf(player).getCallbacks()) {
+            callback.onPlaybackStateChanged(player.getPlaybackState());
+        }
+        idle(400);
+        assertEquals(View.VISIBLE, pill().getVisibility());
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(11));
+        idle(400);
+        assertEquals(View.GONE, pill().getVisibility());
+        assertNoErrors();
+    }
+
+    private PillView pill() {
+        for (int i = 0; i < root.getChildCount(); i++) {
+            if (root.getChildAt(i) instanceof PillView pill) return pill;
+        }
+        return null;
+    }
+
+    private void play(String title, String artist, int state) {
+        player = new MediaSession(activity, title).getController();
+        Shadows.shadowOf(player).setPackageName("musica");
+        Shadows.shadowOf(player).setMetadata(new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist).build());
+        Shadows.shadowOf(player).setPlaybackState(state(state));
+        var manager = Shadows.shadowOf(activity.getSystemService(MediaSessionManager.class));
+        manager.clearControllers();
+        manager.addController(player);
+    }
+
+    private static PlaybackState state(int state) {
+        return new PlaybackState.Builder()
+                .setState(state, 0, 1f, SystemClock.elapsedRealtime()).build();
+    }
+
+    private View shortcut(Context context, int id) {
+        View view = new View(context);
+        view.setId(id);
+        view.setBackgroundColor(0x59FFFFFF);
+        root.addView(view);
+        return view;
+    }
+
+    /** Como DefaultShortcutsSection y DefaultIndicationAreaSection. */
+    private void constrain() {
+        int size = dp(48);
+        ConstraintSet set = new ConstraintSet();
+        for (int id : new int[] {START, END}) {
+            set.constrainWidth(id, size);
+            set.constrainHeight(id, size);
+            set.connect(id, ConstraintSet.BOTTOM, 0, ConstraintSet.BOTTOM, dp(32));
+        }
+        set.connect(START, ConstraintSet.LEFT, 0, ConstraintSet.LEFT, dp(16));
+        set.connect(END, ConstraintSet.RIGHT, 0, ConstraintSet.RIGHT, dp(16));
+        set.constrainWidth(INDICATION, ConstraintSet.MATCH_CONSTRAINT);
+        set.constrainHeight(INDICATION, ConstraintSet.WRAP_CONTENT);
+        set.connect(INDICATION, ConstraintSet.BOTTOM, 0, ConstraintSet.BOTTOM, dp(32));
+        set.connect(INDICATION, ConstraintSet.START, 0, ConstraintSet.START);
+        set.connect(INDICATION, ConstraintSet.END, 0, ConstraintSet.END);
+        set.applyTo(root);
+    }
+
+    private int dp(int value) {
+        return Math.round(value * activity.getResources().getDisplayMetrics().density);
+    }
+
+    private void set(Consumer<SharedPreferences.Editor> change) {
+        XposedBridge.LOG.removeIf(l -> l.contains("ajustes leídos"));
+        SharedPreferences.Editor edit = SettingsProvider.prefs(activity).edit();
+        change.accept(edit);
+        edit.apply();
+        SettingsProvider.notifyChanged(activity);
+        for (int i = 0; i < 200; i++) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle();
+            if (XposedBridge.LOG.stream().anyMatch(l -> l.contains("ajustes leídos"))) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle();
+                return;
+            }
+            try {
+                Thread.sleep(10);
+            } catch (InterruptedException e) {
+                throw new AssertionError(e);
+            }
+        }
+        throw new AssertionError("no llegaron los ajustes: " + XposedBridge.LOG);
+    }
+
+    private void frame() {
+        window.getViewTreeObserver().dispatchOnPreDraw();
+    }
+
+    private static void idle(long millis) {
+        for (long t = 0; t < millis; t += 16) {
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16));
+        }
+    }
+
+    private void save(String name) throws Exception {
+        Bitmap bitmap = Bitmap.createBitmap(
+                window.getWidth(), window.getHeight(), Bitmap.Config.ARGB_8888);
+        window.draw(new Canvas(bitmap));
+        File dir = new File("build/previews");
+        dir.mkdirs();
+        int top = window.getHeight() - dp(120);
+        try (FileOutputStream out = new FileOutputStream(new File(dir, name + ".png"))) {
+            Bitmap.createBitmap(bitmap, 0, top, bitmap.getWidth(), dp(120))
+                    .compress(Bitmap.CompressFormat.PNG, 100, out);
+        }
+    }
+
+    private static void assertNoErrors() {
+        assertTrue(XposedBridge.LOG.toString(), XposedBridge.LOG.stream().allMatch(
+                l -> l.contains(": activo: ") || l.contains("ajustes leídos")));
+    }
+
+    /** Resuelve los ids de SystemUI, que no existen en los recursos del módulo. */
+    private static final class SystemUiContext extends ContextWrapper {
+        private final Resources resources;
+
+        @SuppressWarnings("deprecation")
+        SystemUiContext(Context base) {
+            super(base);
+            Resources r = base.getResources();
+            resources = new Resources(r.getAssets(), r.getDisplayMetrics(), r.getConfiguration()) {
+                @Override
+                public int getIdentifier(String name, String type, String pkg) {
+                    return IDS.getOrDefault(name, 0);
+                }
+            };
+        }
+
+        @Override
+        public Resources getResources() {
+            return resources;
+        }
+    }
+}

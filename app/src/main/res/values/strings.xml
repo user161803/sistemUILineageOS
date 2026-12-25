@@ -42,6 +42,27 @@
     <string name="hide_dwell">Ocultar el efecto al mantener el dedo</string>
     <string name="order">Orden de las teclas</string>
     <string name="key_stagger">Separación entre teclas: %1$d %%</string>
+    <string name="pill_title">Píldora</string>
+    <string name="pill_enabled">Mostrar lo que suena entre los accesos rápidos</string>
+    <string name="pill_hide_player">Ocultar el reproductor grande del bloqueo</string>
+    <string name="pill_background">Color de fondo</string>
+    <string name="pill_opacity">Opacidad del fondo: %1$d %%</string>
+    <string name="pill_content">Texto</string>
+    <string name="pill_icon">Icono</string>
+    <string name="pill_tap">Al tocar</string>
+    <string name="pill_long_press">Al mantener pulsada</string>
+    <string name="pill_aod">Mostrar también en la pantalla siempre activa</string>
+    <string name="pill_text_color">Color del texto</string>
+    <string name="pill_text_size">Tamaño del texto: %1$d</string>
+    <string name="pill_height">Alto: %1$d</string>
+    <string name="pill_width">Ancho máximo: %1$d %%</string>
+    <string name="pill_corners">Redondeo: %1$d %%</string>
+    <string name="pill_offset">Subir o bajar: %1$d</string>
+    <string name="pill_border">Borde</string>
+    <string name="pill_progress">Línea de progreso</string>
+    <string name="pill_yield">Dejar paso a los avisos importantes (huella, seguridad…)</string>
+    <string name="sample_title">Una canción</string>
+    <string name="sample_artist">Un artista</string>
 
     <string-array name="xposed_scope">
         <item>com.android.systemui</item>
@@ -115,5 +136,33 @@
         <item>Del centro hacia fuera</item>
         <item>De fuera al centro</item>
         <item>Al azar</item>
+    </string-array>
+    <string-array name="pill_background_names">
+        <item>Negro</item>
+        <item>Blanco</item>
+        <item>Acento del sistema</item>
+        <item>Color de la carátula</item>
+    </string-array>
+    <string-array name="pill_content_names">
+        <item>Título y artista</item>
+        <item>Solo el título</item>
+        <item>Solo el artista</item>
+    </string-array>
+    <string-array name="pill_icon_names">
+        <item>Carátula</item>
+        <item>Nota musical</item>
+        <item>Ecualizador animado</item>
+        <item>Ninguno</item>
+    </string-array>
+    <string-array name="pill_action_names">
+        <item>Pausar o reanudar</item>
+        <item>Siguiente</item>
+        <item>Anterior</item>
+        <item>Nada</item>
+    </string-array>
+    <string-array name="pill_text_color_names">
+        <item>Automático</item>
+        <item>Blanco</item>
+        <item>Negro</item>
     </string-array>
 </resources>

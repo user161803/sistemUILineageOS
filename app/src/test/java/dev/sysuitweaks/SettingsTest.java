@@ -35,7 +35,7 @@ public class SettingsTest {
     public void namesMatchEnums() {
         var res = Robolectric.buildActivity(SettingsActivity.class).get().getResources();
         for (Prefs.Section section : Prefs.SECTIONS) {
-            check(res, section.style());
+            if (section.style() != null) check(res, section.style());
             for (Prefs.Row row : section.rows()) {
                 if (row.setting() instanceof Prefs.EnumPref<?> pref) check(res, pref);
                 if (row.setting() instanceof Prefs.IntPref pref) {
@@ -96,7 +96,8 @@ public class SettingsTest {
         idle(100);
         SettingsProvider.prefs(activity).edit()
                 .putString(Prefs.EXIT_STYLE.key(), "CUSTOM")
-                .putString(Prefs.RIPPLE_COLOR.key(), "CUSTOM").apply();
+                .putString(Prefs.RIPPLE_COLOR.key(), "CUSTOM")
+                .putInt(Prefs.PILL_ENABLED.key(), 1).apply();
         for (int tab = 0; tab < Prefs.SECTIONS.size(); tab++) {
             Bundle state = new Bundle();
             state.putInt("tab", tab);
@@ -111,6 +112,7 @@ public class SettingsTest {
         activity.setContentView(preview, new android.view.ViewGroup.LayoutParams(380, 580));
         idle(50);
         for (Prefs.Section section : Prefs.SECTIONS) {
+            if (section.style() == null) continue;
             for (Enum<?> style : section.style().values()) {
                 Bundle b = new Bundle();
                 b.putString(section.style().key(), style.name());

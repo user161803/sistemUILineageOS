@@ -99,4 +99,12 @@ public final class XposedHelpers {
     public static int getIntField(Object target, String name) {
         return (int) getObjectField(target, name);
     }
+
+    public static void setIntField(Object target, String name, int value) {
+        setObjectField(target, name, value);
+    }
+
+    public static float getFloatField(Object target, String name) {
+        return (float) getObjectField(target, name);
+    }
 }

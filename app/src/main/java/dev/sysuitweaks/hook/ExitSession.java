@@ -57,6 +57,7 @@ final class ExitSession implements ViewTreeObserver.OnPreDrawListener {
     private Runnable timeout;
     private boolean started;
     private boolean released;
+    private static ExitSession running;
 
     /** @return null si la pantalla de bloqueo no está a la vista (p. ej. tapada por el PIN) */
     static ExitSession create(View root, ExitEffect.Params params) {
@@ -99,6 +100,7 @@ final class ExitSession implements ViewTreeObserver.OnPreDrawListener {
      */
     void hold(long duration, Runnable onTimeout) {
         timeout = onTimeout;
+        running = this;
         root.getViewTreeObserver().addOnPreDrawListener(this);
         root.postDelayed(timeout, TIMEOUT_MS + 2 * duration);
         root.invalidate();
@@ -110,6 +112,10 @@ final class ExitSession implements ViewTreeObserver.OnPreDrawListener {
         params.pose(p, false, root.getWidth(), root.getHeight(), clockPose);
         params.pose(p, true, root.getWidth(), root.getHeight(), notificationsPose);
         root.invalidate();
+    }
+
+    static boolean isRunning() {
+        return running != null;
     }
 
     /** Si el contenido del bloqueo aún se distingue. */
@@ -135,6 +141,7 @@ final class ExitSession implements ViewTreeObserver.OnPreDrawListener {
     void release() {
         if (released) return;
         released = true;
+        if (running == this) running = null;
         root.removeCallbacks(timeout);
         root.getViewTreeObserver().removeOnPreDrawListener(this);
         clockAlpha.restore();

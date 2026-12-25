@@ -21,6 +21,7 @@ public final class Main implements IXposedHookLoadPackage {
         install("salida del bloqueo", () -> new ExitHook().install(lpp.classLoader));
         install("huella y rostro", () -> new RippleHook().install(lpp.classLoader));
         install("PIN y patrón", () -> new BouncerHook().install(lpp.classLoader));
+        install("píldora", () -> new PillHook().install(lpp.classLoader));
     }
 
     private static void install(String name, Runnable hook) {
@@ -35,6 +36,11 @@ public final class Main implements IXposedHookLoadPackage {
     /** Preferencias al día, para que los cambios se apliquen sin reiniciar SystemUI. */
     static Bundle prefs() {
         return settings.get();
+    }
+
+    /** Avisa en el hilo principal cada vez que llegan ajustes. */
+    static void onSettingsChanged(Runnable listener) {
+        settings.listener = listener;
     }
 
     static void log(String message) {

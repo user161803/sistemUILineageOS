@@ -1,7 +1,7 @@
 # SysUI Tweaks
 
-Módulo Xposed para personalizar el SystemUI de **LineageOS 24 (Android 17)**. De momento cambia las
-animaciones de desbloqueo:
+Módulo Xposed para personalizar el SystemUI de **LineageOS 24 (Android 17)**. Cambia las
+animaciones de desbloqueo y añade una píldora con lo que suena:
 
 | Parte | Estilos | Ajustes |
 |---|---|---|
@@ -11,6 +11,15 @@ animaciones de desbloqueo:
 
 El estilo **Personalizado** de la salida combina tamaño, desplazamiento, giro, inclinación 3D y
 desenfoque. Todo tiene vista previa (también a cámara lenta) y se puede dejar el original.
+
+## Píldora de música
+
+Desactivada por defecto. Muestra entre los dos accesos rápidos del bloqueo lo que reproduce el móvil
+(cualquier app con controles multimedia) y puede ocultar el reproductor grande. No reconoce la música
+del ambiente, como hace «Now Playing» en los Pixel. En pausa se queda 10 minutos.
+
+Ese hueco es también el del texto de indicaciones («Cargando…»), que se oculta mientras se ve la
+píldora. Los avisos de huella, rostro y seguridad la apartan un momento.
 
 ## Instalar
 

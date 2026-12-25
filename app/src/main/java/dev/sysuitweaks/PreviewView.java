@@ -4,10 +4,15 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.LinearGradient;
 import android.graphics.Outline;
+import android.graphics.Paint;
+import android.graphics.Shader;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewOutlineProvider;
@@ -21,10 +26,15 @@ import dev.sysuitweaks.anim.BouncerEffect;
 import dev.sysuitweaks.anim.ExitEffect;
 import dev.sysuitweaks.anim.Pose;
 import dev.sysuitweaks.anim.RippleEffect;
+import dev.sysuitweaks.pill.PillView;
+import dev.sysuitweaks.pill.Track;
 
 /** Móvil en miniatura que reproduce los efectos con el mismo código que usa SystemUI. */
 public final class PreviewView extends FrameLayout {
     private static final long RESET_DELAY_MS = 500;
+    /** Escala de los accesos rápidos: a tamaño real no cabría la píldora. */
+    private static final float SHORTCUTS_SCALE = 0.6f;
+    private static final int SHORTCUTS_WIDTH_DP = 283;
     private static final int ACCENT = 0xFF9CE5E8;
 
     private final View home;
@@ -35,6 +45,8 @@ public final class PreviewView extends FrameLayout {
     private final View keypad;
     private final RippleLayer ripple;
     private final Runnable reset = this::showLockscreen;
+    private final FrameLayout shortcuts;
+    private final PillView pill;
     private Animator running;
 
     public PreviewView(Context context) {
@@ -61,15 +73,60 @@ public final class PreviewView extends FrameLayout {
         addView(notifications, matchParent());
         addView(keypad, centered());
         addView(ripple, matchParent());
+        pill = new PillView(context);
+        shortcuts = shortcuts();
+        addView(shortcuts, new LayoutParams(
+                dp(SHORTCUTS_WIDTH_DP), LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
         showLockscreen();
     }
 
     /** @param slowdown 1 para la velocidad real */
     public void play(Prefs.Section section, Bundle settings, int slowdown) {
         stop();
-        if (section.style() == Prefs.EXIT_STYLE) playExit(settings, slowdown);
+        if (section.style() == null) showPill(settings);
+        else if (section.style() == Prefs.EXIT_STYLE) playExit(settings, slowdown);
         else if (section.style() == Prefs.RIPPLE_STYLE) playRipple(settings, slowdown);
         else playBouncer(settings, slowdown);
+    }
+
+    private void showPill(Bundle settings) {
+        shortcuts.setVisibility(VISIBLE);
+        pill.setVisibility(Prefs.PILL_ENABLED.get(settings) ? VISIBLE : INVISIBLE);
+        pill.setSettings(settings);
+        int room = SHORTCUTS_WIDTH_DP - 2 * (16 + 48 + 8);
+        pill.setMaxWidth(Math.round(dp(room) * Prefs.PILL_WIDTH.percent(settings)));
+        pill.setLayoutParams(new LayoutParams(
+                LayoutParams.WRAP_CONTENT, pill.heightPx(), Gravity.CENTER));
+        pill.setTranslationY(-dp(Prefs.PILL_OFFSET.get(settings)));
+        pill.setTrack(new Track(getContext().getString(R.string.sample_title),
+                getContext().getString(R.string.sample_artist), sampleArt(), true,
+                80_000, SystemClock.elapsedRealtime(), 1f, 200_000));
+    }
+
+    private FrameLayout shortcuts() {
+        FrameLayout row = new FrameLayout(getContext());
+        for (int side : new int[] {Gravity.LEFT, Gravity.RIGHT}) {
+            LayoutParams params = new LayoutParams(dp(48), dp(48), side | Gravity.CENTER_VERTICAL);
+            params.leftMargin = params.rightMargin = dp(16);
+            row.addView(shape(0x59FFFFFF, 24), params);
+        }
+        row.addView(pill);
+        row.setPadding(0, dp(120), 0, dp(24)); // Sitio para subir la píldora.
+        row.setClipToPadding(false);
+        row.setPivotX(0f);
+        row.setScaleX(SHORTCUTS_SCALE);
+        row.setScaleY(SHORTCUTS_SCALE);
+        row.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.setPivotY(b - t));
+        return row;
+    }
+
+    private static Bitmap sampleArt() {
+        Bitmap art = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888);
+        Paint paint = new Paint();
+        paint.setShader(new LinearGradient(0, 0, 64, 64, 0xFFFF7043, 0xFF8E24AA,
+                Shader.TileMode.CLAMP));
+        new Canvas(art).drawPaint(paint);
+        return art;
     }
 
     private void playExit(Bundle settings, int slowdown) {
@@ -154,6 +211,7 @@ public final class PreviewView extends FrameLayout {
         notifications.setVisibility(VISIBLE);
         keypad.setVisibility(INVISIBLE);
         home.setAlpha(0f);
+        shortcuts.setVisibility(INVISIBLE);
         ripple.progress = 1f;
         ripple.invalidate();
     }

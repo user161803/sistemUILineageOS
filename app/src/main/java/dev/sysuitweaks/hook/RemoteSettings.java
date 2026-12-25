@@ -21,6 +21,8 @@ final class RemoteSettings {
     private static final long RETRY_MS = 5000;
 
     private volatile Bundle current = Bundle.EMPTY;
+    /** Se llama en el hilo principal. */
+    volatile Runnable listener;
     private Handler worker;
     private boolean observing;
     private boolean firstLoad = true;
@@ -59,8 +61,11 @@ final class RemoteSettings {
             if (loaded == null) throw new IllegalStateException("la app no responde");
             // Forzar la lectura aquí: el Bundle llega comprimido y se abre al primer acceso.
             String summary = Prefs.EXIT_STYLE.get(loaded) + ", " + Prefs.RIPPLE_STYLE.get(loaded) + ", "
-                    + Prefs.BOUNCER_STYLE.get(loaded);
+                    + Prefs.BOUNCER_STYLE.get(loaded)
+                    + (Prefs.PILL_ENABLED.get(loaded) ? ", píldora" : "");
             current = loaded;
+            Runnable changed = listener;
+            if (changed != null) new Handler(Looper.getMainLooper()).post(changed);
             Main.log("ajustes leídos: " + summary);
             // La petición que ya estaba al arrancar es la que causó este arranque, o una antigua.
             String request = loaded.getString(SettingsProvider.RESTART_REQUEST);

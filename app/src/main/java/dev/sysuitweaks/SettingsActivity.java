@@ -11,6 +11,7 @@ import android.view.WindowInsets;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -22,6 +23,7 @@ import android.widget.TextView;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -30,7 +32,8 @@ public final class SettingsActivity extends Activity {
     private static final long RESTART_TIMEOUT_MS = 20000;
     private static final int SLOWDOWN = 5;
     /** En el orden de Prefs.SECTIONS. */
-    private static final int[] TABS = {R.id.tab_exit, R.id.tab_ripple, R.id.tab_bouncer};
+    private static final int[] TABS = {R.id.tab_exit, R.id.tab_ripple, R.id.tab_bouncer,
+            R.id.tab_pill};
 
     private SharedPreferences prefs;
     private PreviewView preview;
@@ -44,6 +47,7 @@ public final class SettingsActivity extends Activity {
     private View swatch;
     /** Versión del módulo cargada en SystemUI; 0 si no se sabe. */
     private int loadedVersion;
+    private List<Prefs.Row> shownRows = List.of();
     private boolean slow;
     private boolean advanced;
     private final Runnable noAnswer = () -> showStatus(R.string.inactive, true);
@@ -88,10 +92,14 @@ public final class SettingsActivity extends Activity {
             tab.setId(TABS[i]);
             tab.setText(Prefs.SECTIONS.get(i).title());
             tab.setMinimumHeight(dp(48));
-            tabs.addView(tab, new RadioGroup.LayoutParams(
-                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+            tab.setPadding(tab.getPaddingLeft(), 0, dp(6), 0);
+            tabs.addView(tab);
         }
-        content.addView(tabs);
+        // Con letra grande no caben todas a lo ancho.
+        HorizontalScrollView tabScroll = new HorizontalScrollView(this);
+        tabScroll.setHorizontalScrollBarEnabled(false);
+        tabScroll.addView(tabs);
+        content.addView(tabScroll);
         controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.VERTICAL);
         content.addView(controls);
@@ -105,6 +113,7 @@ public final class SettingsActivity extends Activity {
             play();
         });
         showSection();
+        if (section().style() == null) play(); // Es una imagen fija: se enseña ya.
     }
 
     @Override
@@ -202,22 +211,25 @@ public final class SettingsActivity extends Activity {
     private void showSection() {
         controls.removeAllViews();
         Prefs.Section section = section();
-        choice(controls, section.style());
+        if (section.style() != null) choice(controls, section.style());
 
         LinearLayout buttons = new LinearLayout(this);
-        button(buttons, R.string.play, this::play);
+        if (section.style() != null) button(buttons, R.string.play, this::play);
         button(buttons, R.string.reset, () -> {
-            SharedPreferences.Editor edit = prefs.edit().remove(section.style().key());
+            SharedPreferences.Editor edit = prefs.edit();
+            if (section.style() != null) edit.remove(section.style().key());
             for (Prefs.Row row : section.rows()) edit.remove(row.setting().key());
             save(edit);
             showSection();
             play();
         });
         controls.addView(buttons);
-        toggle(controls, R.string.slow, slow, on -> {
-            slow = on;
-            play();
-        });
+        if (section.style() != null) {
+            toggle(controls, R.string.slow, slow, on -> {
+                slow = on;
+                play();
+            });
+        }
 
         rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
@@ -232,14 +244,26 @@ public final class SettingsActivity extends Activity {
         showRows();
     }
 
+    private List<Prefs.Row> visibleRows() {
+        Bundle now = current();
+        return section().rows().stream()
+                .filter(row -> row.when().test(now) && (advanced || !row.advanced())).toList();
+    }
+
+    /** Tras un cambio, rehace los controles solo si ahora hacen falta otros. */
+    private void refresh() {
+        if (!visibleRows().equals(shownRows)) showRows();
+        play();
+    }
+
     /** Muestra solo los controles que influyen en lo elegido. */
     private void showRows() {
         rows.removeAllViews();
         advancedRows.removeAllViews();
         swatch = null;
         Bundle now = current();
-        for (Prefs.Row row : section().rows()) {
-            if (!row.when().test(now) || row.advanced() && !advanced) continue;
+        shownRows = visibleRows();
+        for (Prefs.Row row : shownRows) {
             LinearLayout parent = row.advanced() ? advancedRows : rows;
             if (row.setting() == Prefs.RIPPLE_HUE) swatch(parent);
             if (row.setting() instanceof Prefs.IntPref pref) slider(parent, pref);
@@ -247,7 +271,7 @@ public final class SettingsActivity extends Activity {
             if (row.setting() instanceof Prefs.BoolPref pref) {
                 toggle(parent, pref.label(), pref.get(now), on -> {
                     save(prefs.edit().putInt(pref.key(), on ? 1 : 0));
-                    play();
+                    refresh();
                 });
             }
         }
@@ -273,9 +297,7 @@ public final class SettingsActivity extends Activity {
                 if (position == last) return; // Android avisa también al crear la lista.
                 last = position;
                 save(prefs.edit().putString(pref.key(), pref.values()[position].name()));
-                // El estilo y el color cambian qué controles hacen falta; una curva, no.
-                if (pref == section().style() || pref == Prefs.RIPPLE_COLOR) showRows();
-                play();
+                refresh();
             }
 
             @Override

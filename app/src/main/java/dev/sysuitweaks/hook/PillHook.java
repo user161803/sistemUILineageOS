@@ -1,0 +1,317 @@
+package dev.sysuitweaks.hook;
+
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
+import android.graphics.Rect;
+import android.os.Bundle;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+
+import java.util.Set;
+
+import de.robv.android.xposed.XC_MethodHook;
+import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XposedHelpers;
+import dev.sysuitweaks.Prefs;
+import dev.sysuitweaks.pill.PillView;
+import dev.sysuitweaks.pill.Track;
+
+/**
+ * Pone una píldora con lo que suena entre los dos accesos rápidos del bloqueo.
+ *
+ * Es una vista más de keyguard_root_view, así que SystemUI la desvanece y mueve con el resto. Ese
+ * hueco lo comparte con el texto de indicaciones ("Cargando…"), que se oculta mientras se ve.
+ */
+final class PillHook implements ViewTreeObserver.OnPreDrawListener {
+    private static final String WINDOW = "com.android.systemui.shade.NotificationShadeWindowView";
+    private static final String MEDIA = "com.android.systemui.media.controls.ui.controller.";
+    private static final String INDICATIONS =
+            "com.android.systemui.keyguard.KeyguardIndicationRotateTextViewController";
+    private static final int STATE_KEYGUARD = 1;
+    private static final int FADE_MS = 250;
+    private static final int GAP_DP = 8;
+    private static final Rect NOTHING = new Rect();
+    /**
+     * Tipos de indicación que no conviene tapar: carga mal alineada, respuestas pasajeras, usuario
+     * bloqueado, mensajes de huella o rostro (y su continuación) y avisos de seguridad.
+     */
+    private static final Set<Integer> IMPORTANT = Set.of(4, 5, 8, 11, 12, 14, 15, 16);
+
+    private final int pillId = View.generateViewId();
+    private ViewGroup root;
+    private View start;
+    private View end;
+    private View indicationArea;
+    private PillView pill;
+    private NowPlaying nowPlaying;
+    private Track track;
+    private Bundle settings = Bundle.EMPTY;
+    private Object indications;
+    private Object statusBar;
+    private ValueAnimator fade;
+    private boolean wanted;
+    /** 0..1: aparición y desaparición propias. */
+    private float shown;
+    /** Alfa que SystemUI da a los accesos rápidos. */
+    private float follow = 1f;
+    private boolean broken;
+
+    void install(ClassLoader loader) {
+        XposedHelpers.findAndHookMethod(WINDOW, loader, "onAttachedToWindow", new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                View window = (View) param.thisObject;
+                window.post(() -> guard(() -> attach(window)));
+            }
+        });
+        Main.onSettingsChanged(() -> guard(this::apply));
+
+        // Lo que sigue es prescindible: sin ello la píldora funciona, pero con menos opciones.
+        optional("ocultar el reproductor", () -> {
+            hideFrom(loader, "KeyguardMediaController", "refreshMediaPosition");
+            hideFrom(loader, "MediaHierarchyManager", "calculateLocation");
+        });
+        optional("dejar paso a los avisos", () -> hookAll(loader, INDICATIONS, "updateIndication",
+                new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                indications = param.thisObject;
+            }
+        }));
+    }
+
+    private static void optional(String name, Runnable hook) {
+        try {
+            hook.run();
+        } catch (Throwable t) {
+            Main.log("píldora sin: " + name, t);
+        }
+    }
+
+    private static void hookAll(ClassLoader loader, String type, String method,
+            XC_MethodHook hook) {
+        if (XposedBridge.hookAllMethods(
+                XposedHelpers.findClass(type, loader), method, hook).isEmpty()) {
+            throw new NoSuchMethodError(type + "." + method);
+        }
+    }
+
+    /**
+     * Hace creer a ese método que el usuario ha desactivado el reproductor del bloqueo en los
+     * ajustes de Android. No se toca el ajuste de verdad, que sobreviviría al módulo.
+     */
+    private void hideFrom(ClassLoader loader, String type, String method) {
+        String allowed = "allowMediaPlayerOnLockScreen";
+        XposedHelpers.findField(XposedHelpers.findClass(MEDIA + type, loader), allowed);
+        hookAll(loader, MEDIA + type, method, new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                if (type.equals("KeyguardMediaController")) {
+                    statusBar = Main.fieldOrNull(param.thisObject, "statusBarStateController");
+                }
+                if (pill == null || !Prefs.PILL_HIDE_PLAYER.get(settings)
+                        || !XposedHelpers.getBooleanField(param.thisObject, allowed)) return;
+                XposedHelpers.setBooleanField(param.thisObject, allowed, false);
+                param.setObjectExtra("hidden", true);
+            }
+
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                if (param.getObjectExtra("hidden") != null) {
+                    XposedHelpers.setBooleanField(param.thisObject, allowed, true);
+                }
+            }
+        });
+    }
+
+    /** Un fallo aquí quita la píldora; nunca debe tumbar SystemUI. */
+    private void guard(Runnable action) {
+        if (broken) return;
+        try {
+            action.run();
+        } catch (Throwable t) {
+            broken = true;
+            Main.log("la píldora ha fallado y se desactiva", t);
+            try {
+                remove();
+            } catch (Throwable ignored) {
+                // Ya se ha registrado el fallo original.
+            }
+        }
+    }
+
+    private void attach(View window) {
+        ViewGroup found = window.findViewById(id(window, "keyguard_root_view"));
+        if (found == null) throw new IllegalStateException("no está keyguard_root_view");
+        if (found == root) return;
+        remove();
+        root = found;
+        apply();
+    }
+
+    private void apply() {
+        settings = Main.prefs();
+        if (root == null) return;
+        if (!Prefs.PILL_ENABLED.get(settings)) {
+            remove();
+            return;
+        }
+        if (pill == null) add();
+        pill.setSettings(settings);
+        ViewGroup.LayoutParams params = pill.getLayoutParams();
+        if (params.height != pill.heightPx()) {
+            params.height = pill.heightPx();
+            pill.setLayoutParams(params);
+        }
+        root.invalidate();
+    }
+
+    private void add() {
+        pill = new PillView(root.getContext());
+        pill.setId(pillId); // ConstraintLayout exige que todos sus hijos tengan id.
+        pill.setVisibility(View.GONE);
+        pill.setOnClickListener(v -> guard(() -> nowPlaying.perform(
+                Prefs.PILL_TAP.get(settings))));
+        pill.setOnLongClickListener(v -> {
+            guard(() -> nowPlaying.perform(Prefs.PILL_LONG_PRESS.get(settings)));
+            return true;
+        });
+        root.addView(pill, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // ConstraintLayout es el de SystemUI: el módulo no puede usar la clase directamente.
+        ViewGroup.MarginLayoutParams params =
+                (ViewGroup.MarginLayoutParams) pill.getLayoutParams();
+        int startId = id(root, "start_button");
+        int endId = id(root, "end_button");
+        XposedHelpers.setIntField(params, "leftToRight", startId);
+        XposedHelpers.setIntField(params, "rightToLeft", endId);
+        XposedHelpers.setIntField(params, "topToTop", startId);
+        XposedHelpers.setIntField(params, "bottomToBottom", startId);
+        XposedHelpers.setBooleanField(params, "constrainedWidth", true);
+        params.leftMargin = params.rightMargin = dp(GAP_DP);
+        pill.setLayoutParams(params);
+
+        root.getViewTreeObserver().addOnPreDrawListener(this);
+        nowPlaying = new NowPlaying(root.getContext(), next -> guard(() -> {
+            track = next;
+            if (pill == null) return;
+            pill.setTrack(next);
+            root.invalidate();
+            fadeTo(isWanted());
+        }));
+        nowPlaying.start();
+    }
+
+    private void remove() {
+        if (fade != null) fade.cancel();
+        if (nowPlaying != null) nowPlaying.stop();
+        if (indicationArea != null) indicationArea.setClipBounds(null);
+        if (pill != null) {
+            root.getViewTreeObserver().removeOnPreDrawListener(this);
+            root.removeView(pill);
+        }
+        nowPlaying = null;
+        pill = null;
+        track = null;
+        start = end = indicationArea = null;
+        wanted = false;
+        shown = 0f;
+    }
+
+    @Override
+    public boolean onPreDraw() {
+        guard(this::follow);
+        return true;
+    }
+
+    /** Se ajusta a lo que SystemUI haya hecho en este fotograma. */
+    private void follow() {
+        if (pill == null) return;
+        findNeighbours();
+        fadeTo(isWanted());
+
+        // Durante nuestra salida del bloqueo ya se mueve todo el conjunto.
+        if (!ExitSession.isRunning() && start != null && end != null) {
+            follow = Math.max(start.getAlpha(), end.getAlpha());
+        }
+        float doze = dozeAmount();
+        float ambient = Prefs.PILL_AOD.get(settings) ? doze : 0f;
+        pill.setAmbient(ambient);
+        pill.setTransitionAlpha(shown * Math.max(follow, ambient));
+
+        // El texto de indicaciones se mueve unos píxeles en AOD para no quemar la pantalla.
+        View area = indicationArea;
+        pill.setTranslationX(area == null ? 0f : area.getTranslationX());
+        pill.setTranslationY((area == null ? 0f : area.getTranslationY())
+                - dp(Prefs.PILL_OFFSET.get(settings)));
+        if (area != null) {
+            boolean covered = wanted && (doze < 0.5f || ambient > 0f);
+            area.setClipBounds(covered ? NOTHING : null);
+        }
+        if (start != null && end != null && end.getLeft() > start.getRight()) {
+            int room = end.getLeft() - start.getRight() - 2 * dp(GAP_DP);
+            pill.setMaxWidth(Math.round(room * Prefs.PILL_WIDTH.percent(settings)));
+        }
+    }
+
+    private void findNeighbours() {
+        // SystemUI puede rehacer estas vistas, p. ej. al girar o plegar.
+        if (start == null || start.getParent() != root) start = find("start_button");
+        if (end == null || end.getParent() != root) end = find("end_button");
+        if (indicationArea == null || indicationArea.getParent() != root) {
+            indicationArea = find("keyguard_indication_area");
+        }
+    }
+
+    private boolean isWanted() {
+        if (track == null) return false;
+        if (!Prefs.PILL_YIELD.get(settings) || indications == null || dozeAmount() > 0.5f) {
+            return true;
+        }
+        return !IMPORTANT.contains(XposedHelpers.getIntField(indications, "mCurrIndicationType"));
+    }
+
+    /** 0 despierto, 1 en AOD; siempre 0 si no se está en el bloqueo. */
+    private float dozeAmount() {
+        if (statusBar == null || XposedHelpers.getIntField(statusBar, "mState") != STATE_KEYGUARD) {
+            return 0f;
+        }
+        return XposedHelpers.getFloatField(statusBar, "mDozeAmount");
+    }
+
+    private void fadeTo(boolean visible) {
+        if (visible == wanted) return;
+        wanted = visible;
+        if (fade != null) fade.cancel();
+        if (visible) pill.setVisibility(View.VISIBLE);
+        ValueAnimator animator = ValueAnimator.ofFloat(shown, visible ? 1f : 0f);
+        animator.setDuration(FADE_MS);
+        animator.addUpdateListener(a -> {
+            shown = (float) a.getAnimatedValue();
+            root.invalidate();
+        });
+        animator.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (animation == fade && !wanted && pill != null) pill.setVisibility(View.GONE);
+            }
+        });
+        fade = animator;
+        animator.start();
+    }
+
+    private View find(String name) {
+        return root.findViewById(id(root, name));
+    }
+
+    private static int id(View view, String name) {
+        return view.getResources().getIdentifier(name, "id", "com.android.systemui");
+    }
+
+    private int dp(int value) {
+        return Math.round(value * root.getResources().getDisplayMetrics().density);
+    }
+}

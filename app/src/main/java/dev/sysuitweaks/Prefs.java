@@ -12,6 +12,7 @@ import dev.sysuitweaks.anim.BouncerEffect;
 import dev.sysuitweaks.anim.Curve;
 import dev.sysuitweaks.anim.ExitEffect;
 import dev.sysuitweaks.anim.RippleEffect;
+import dev.sysuitweaks.pill.PillView;
 
 /**
  * Todos los ajustes: clave, valor por defecto, límites y en qué pantalla salen. Lo usan la app
@@ -34,9 +35,9 @@ public final class Prefs {
         }
     }
 
-    public record BoolPref(String key, int label) implements Setting {
+    public record BoolPref(String key, int label, boolean fallback) implements Setting {
         public boolean get(Bundle b) {
-            return b.getInt(key, 0) != 0;
+            return b.getInt(key, fallback ? 1 : 0) != 0;
         }
     }
 
@@ -58,6 +59,7 @@ public final class Prefs {
     /** Un control de la app; {@code when} decide si tiene sentido con los ajustes actuales. */
     public record Row(Setting setting, boolean advanced, Predicate<Bundle> when) {}
 
+    /** @param style lista principal, o null si la parte no tiene estilos */
     public record Section(int title, EnumPref<?> style, List<Row> rows) {}
 
     public static final EnumPref<ExitEffect> EXIT_STYLE = new EnumPref<>(
@@ -84,7 +86,7 @@ public final class Prefs {
             new IntPref("exit_flip", R.string.flip, 0, -90, 90, 5);
     public static final IntPref EXIT_BLUR =
             new IntPref("exit_blur", R.string.blur, 0, 0, 100, 5);
-    public static final BoolPref EXIT_MIRROR = new BoolPref("exit_mirror", R.string.mirror);
+    public static final BoolPref EXIT_MIRROR = new BoolPref("exit_mirror", R.string.mirror, false);
 
     public static final EnumPref<RippleEffect> RIPPLE_STYLE = new EnumPref<>(
             "ripple_style", R.string.style, R.array.ripple_names, RippleEffect.RINGS);
@@ -112,7 +114,7 @@ public final class Prefs {
     public static final EnumPref<Curve> RIPPLE_CURVE = new EnumPref<>(
             "ripple_curve", R.string.curve, R.array.curve_names, Curve.AUTO);
     public static final BoolPref RIPPLE_HIDE_DWELL =
-            new BoolPref("ripple_hide_dwell", R.string.hide_dwell);
+            new BoolPref("ripple_hide_dwell", R.string.hide_dwell, false);
 
     public static final EnumPref<BouncerEffect> BOUNCER_STYLE = new EnumPref<>(
             "bouncer_style", R.string.style, R.array.bouncer_names, BouncerEffect.CASCADE);
@@ -127,6 +129,47 @@ public final class Prefs {
             new IntPref("bouncer_stagger", R.string.key_stagger, 50, 0, 80, 5);
     public static final EnumPref<Curve> BOUNCER_CURVE = new EnumPref<>(
             "bouncer_curve", R.string.curve, R.array.curve_names, Curve.AUTO);
+
+    public static final BoolPref PILL_ENABLED =
+            new BoolPref("pill_enabled", R.string.pill_enabled, false);
+    public static final BoolPref PILL_HIDE_PLAYER =
+            new BoolPref("pill_hide_player", R.string.pill_hide_player, true);
+    public static final EnumPref<PillView.Background> PILL_BACKGROUND = new EnumPref<>(
+            "pill_background", R.string.pill_background, R.array.pill_background_names,
+            PillView.Background.DARK);
+    public static final IntPref PILL_OPACITY =
+            new IntPref("pill_opacity", R.string.pill_opacity, 35, 0, 100, 5);
+    public static final EnumPref<PillView.Content> PILL_CONTENT = new EnumPref<>(
+            "pill_content", R.string.pill_content, R.array.pill_content_names,
+            PillView.Content.TITLE_ARTIST);
+    public static final EnumPref<PillView.Icon> PILL_ICON = new EnumPref<>(
+            "pill_icon", R.string.pill_icon, R.array.pill_icon_names, PillView.Icon.ART);
+    public static final EnumPref<PillView.Action> PILL_TAP = new EnumPref<>(
+            "pill_tap", R.string.pill_tap, R.array.pill_action_names, PillView.Action.PLAY_PAUSE);
+    public static final EnumPref<PillView.Action> PILL_LONG_PRESS = new EnumPref<>(
+            "pill_long_press", R.string.pill_long_press, R.array.pill_action_names,
+            PillView.Action.NEXT);
+    public static final BoolPref PILL_AOD = new BoolPref("pill_aod", R.string.pill_aod, false);
+    public static final EnumPref<PillView.TextColor> PILL_TEXT_COLOR = new EnumPref<>(
+            "pill_text_color", R.string.pill_text_color, R.array.pill_text_color_names,
+            PillView.TextColor.AUTO);
+    public static final IntPref PILL_TEXT_SIZE =
+            new IntPref("pill_text_size", R.string.pill_text_size, 14, 10, 20, 1);
+    public static final IntPref PILL_HEIGHT =
+            new IntPref("pill_height", R.string.pill_height, 40, 28, 60, 2);
+    public static final IntPref PILL_WIDTH =
+            new IntPref("pill_width", R.string.pill_width, 100, 40, 100, 5);
+    public static final IntPref PILL_CORNERS =
+            new IntPref("pill_corners", R.string.pill_corners, 100, 0, 100, 5);
+    public static final IntPref PILL_OFFSET =
+            new IntPref("pill_offset", R.string.pill_offset, 0, -30, 100, 2);
+    public static final BoolPref PILL_BORDER =
+            new BoolPref("pill_border", R.string.pill_border, false);
+    public static final BoolPref PILL_PROGRESS =
+            new BoolPref("pill_progress", R.string.pill_progress, false);
+    /** El texto de indicaciones ocupa el mismo sitio que la píldora. */
+    public static final BoolPref PILL_YIELD =
+            new BoolPref("pill_yield", R.string.pill_yield, true);
 
     private static final Predicate<Bundle> EXIT_MOVES =
             b -> not(EXIT_STYLE.get(b), ExitEffect.STOCK, ExitEffect.INSTANT);
@@ -179,7 +222,26 @@ public final class Prefs {
                             b -> BOUNCER_STYLE.get(b) != BouncerEffect.POP)),
                     new Row(BOUNCER_ORDER, true, BOUNCER_KEYS),
                     new Row(BOUNCER_STAGGER, true, BOUNCER_KEYS),
-                    new Row(BOUNCER_CURVE, true, BOUNCER_MOVES))));
+                    new Row(BOUNCER_CURVE, true, BOUNCER_MOVES))),
+            new Section(R.string.pill_title, null, List.of(
+                    new Row(PILL_ENABLED, false, b -> true),
+                    new Row(PILL_HIDE_PLAYER, false, PILL_ENABLED::get),
+                    new Row(PILL_BACKGROUND, false, PILL_ENABLED::get),
+                    new Row(PILL_OPACITY, false, PILL_ENABLED::get),
+                    new Row(PILL_CONTENT, false, PILL_ENABLED::get),
+                    new Row(PILL_ICON, false, PILL_ENABLED::get),
+                    new Row(PILL_TAP, false, PILL_ENABLED::get),
+                    new Row(PILL_LONG_PRESS, false, PILL_ENABLED::get),
+                    new Row(PILL_AOD, false, PILL_ENABLED::get),
+                    new Row(PILL_TEXT_COLOR, true, PILL_ENABLED::get),
+                    new Row(PILL_TEXT_SIZE, true, PILL_ENABLED::get),
+                    new Row(PILL_HEIGHT, true, PILL_ENABLED::get),
+                    new Row(PILL_WIDTH, true, PILL_ENABLED::get),
+                    new Row(PILL_CORNERS, true, PILL_ENABLED::get),
+                    new Row(PILL_OFFSET, true, PILL_ENABLED::get),
+                    new Row(PILL_BORDER, true, PILL_ENABLED::get),
+                    new Row(PILL_PROGRESS, true, PILL_ENABLED::get),
+                    new Row(PILL_YIELD, true, PILL_ENABLED::get))));
 
     private Prefs() {}
 
