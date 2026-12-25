@@ -20,6 +20,7 @@ import de.robv.android.xposed.XposedHelpers;
 import dev.sysuitweaks.Prefs;
 import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.PlayerCard;
+import dev.sysuitweaks.pill.PlayerSheet;
 import dev.sysuitweaks.pill.Track;
 
 /**

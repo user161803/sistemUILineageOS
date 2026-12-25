@@ -154,6 +154,14 @@ public final class Prefs {
     /** Más opaco que la píldora: puede quedar sobre notificaciones. */
     public static final IntPref PILL_CARD_OPACITY =
             new IntPref("pill_card_opacity", R.string.pill_card_opacity, 85, 0, 100, 5);
+    public static final IntPref PILL_CARD_SIZE =
+            new IntPref("pill_card_size", R.string.pill_card_size, 100, 70, 150, 5);
+    public static final IntPref PILL_CARD_WIDTH =
+            new IntPref("pill_card_width", R.string.pill_card_width, 100, 70, 100, 5);
+    public static final IntPref PILL_CARD_CORNERS =
+            new IntPref("pill_card_corners", R.string.pill_card_corners, 28, 0, 60, 2);
+    public static final IntPref PILL_CARD_DURATION =
+            new IntPref("pill_card_duration", R.string.pill_card_duration, 300, 50, 1500, 50);
     public static final BoolPref PILL_AOD = new BoolPref("pill_aod", R.string.pill_aod, false);
     public static final EnumPref<PillView.TextColor> PILL_TEXT_COLOR = new EnumPref<>(
             "pill_text_color", R.string.pill_text_color, R.array.pill_text_color_names,
@@ -239,7 +247,11 @@ public final class Prefs {
                     new Row(PILL_TAP, false, PILL_ENABLED::get),
                     new Row(PILL_LONG_PRESS, false, PILL_ENABLED::get),
                     new Row(PILL_AOD, false, PILL_ENABLED::get),
-                    new Row(PILL_CARD_OPACITY, true, b -> PILL_ENABLED.get(b) && opensControls(b)),
+                    new Row(PILL_CARD_SIZE, true, Prefs::opensControls),
+                    new Row(PILL_CARD_WIDTH, true, Prefs::opensControls),
+                    new Row(PILL_CARD_CORNERS, true, Prefs::opensControls),
+                    new Row(PILL_CARD_DURATION, true, Prefs::opensControls),
+                    new Row(PILL_CARD_OPACITY, true, Prefs::opensControls),
                     new Row(PILL_TEXT_COLOR, true, PILL_ENABLED::get),
                     new Row(PILL_TEXT_SIZE, true, PILL_ENABLED::get),
                     new Row(PILL_HEIGHT, true, PILL_ENABLED::get),
@@ -267,9 +279,10 @@ public final class Prefs {
         return out;
     }
 
-    private static boolean opensControls(Bundle b) {
-        return PILL_EXPAND.get(b) || PILL_TAP.get(b) == PillView.Action.EXPAND
-                || PILL_LONG_PRESS.get(b) == PillView.Action.EXPAND;
+    /** Si hay píldora y algo de ella abre los controles. */
+    static boolean opensControls(Bundle b) {
+        return PILL_ENABLED.get(b) && (PILL_EXPAND.get(b) || PILL_TAP.get(b) == PillView.Action.EXPAND
+                || PILL_LONG_PRESS.get(b) == PillView.Action.EXPAND);
     }
 
     private static boolean any(Object value, Object... options) {

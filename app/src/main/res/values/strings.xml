@@ -52,6 +52,10 @@
     <string name="pill_tap">Al tocar el texto</string>
     <string name="pill_long_press">Al mantener pulsada</string>
     <string name="pill_expand">Abrir los controles al tocar el icono</string>
+    <string name="pill_card_size">Tamaño del panel de controles: %1$d %%</string>
+    <string name="pill_card_width">Ancho del panel de controles: %1$d %%</string>
+    <string name="pill_card_corners">Redondeo del panel de controles: %1$d</string>
+    <string name="pill_card_duration">Duración al abrir y cerrar el panel: %1$d ms</string>
     <string name="pill_card_opacity">Opacidad del panel de controles: %1$d %%</string>
     <string name="pill_aod">Mostrar también en la pantalla siempre activa</string>
     <string name="pill_text_color">Color del texto</string>

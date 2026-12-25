@@ -15,7 +15,9 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.ViewTreeObserver;
 import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
@@ -27,6 +29,8 @@ import dev.sysuitweaks.anim.ExitEffect;
 import dev.sysuitweaks.anim.Pose;
 import dev.sysuitweaks.anim.RippleEffect;
 import dev.sysuitweaks.pill.PillView;
+import dev.sysuitweaks.pill.PlayerCard;
+import dev.sysuitweaks.pill.PlayerSheet;
 import dev.sysuitweaks.pill.Track;
 
 /** Móvil en miniatura que reproduce los efectos con el mismo código que usa SystemUI. */
@@ -35,6 +39,8 @@ public final class PreviewView extends FrameLayout {
     /** Escala de los accesos rápidos: a tamaño real no cabría la píldora. */
     private static final float SHORTCUTS_SCALE = 0.6f;
     private static final int SHORTCUTS_WIDTH_DP = 283;
+    private static final int SHORTCUTS_HEIGHT_DP = 433;
+    private static final int SHORTCUTS_BOTTOM_DP = 24;
     private static final int ACCENT = 0xFF9CE5E8;
 
     private final View home;
@@ -46,7 +52,12 @@ public final class PreviewView extends FrameLayout {
     private final RippleLayer ripple;
     private final Runnable reset = this::showLockscreen;
     private final FrameLayout shortcuts;
+    private final View[] sides = new View[2];
     private final PillView pill;
+    private final PlayerSheet sheet;
+    private final Runnable open = () -> setOpen(true);
+    private final Runnable close = () -> setOpen(false);
+    private final ViewTreeObserver.OnPreDrawListener follow = this::followSheet;
     private Animator running;
 
     public PreviewView(Context context) {
@@ -76,48 +87,99 @@ public final class PreviewView extends FrameLayout {
         pill = new PillView(context);
         shortcuts = shortcuts();
         addView(shortcuts, new LayoutParams(
-                dp(SHORTCUTS_WIDTH_DP), LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+                dp(SHORTCUTS_WIDTH_DP), dp(SHORTCUTS_HEIGHT_DP)));
+        sheet = new PlayerSheet((ViewGroup) pill.getParent(), null, new PlayerCard.Listener() {
+            @Override
+            public void onAction(PillView.Action action) {}
+
+            @Override
+            public void onSeek(long position) {}
+
+            @Override
+            public void onClose() {}
+        });
         showLockscreen();
     }
 
     /** @param slowdown 1 para la velocidad real */
     public void play(Prefs.Section section, Bundle settings, int slowdown) {
         stop();
-        if (section.style() == null) showPill(settings);
+        if (section.style() == null) showPill(settings, slowdown);
         else if (section.style() == Prefs.EXIT_STYLE) playExit(settings, slowdown);
         else if (section.style() == Prefs.RIPPLE_STYLE) playRipple(settings, slowdown);
         else playBouncer(settings, slowdown);
     }
 
-    private void showPill(Bundle settings) {
+    private void showPill(Bundle settings, int slowdown) {
         shortcuts.setVisibility(VISIBLE);
         pill.setVisibility(Prefs.PILL_ENABLED.get(settings) ? VISIBLE : INVISIBLE);
         pill.setSettings(settings);
         int room = SHORTCUTS_WIDTH_DP - 2 * (16 + 48 + 8);
         pill.setMaxWidth(Math.round(dp(room) * Prefs.PILL_WIDTH.percent(settings)));
-        pill.setLayoutParams(new LayoutParams(
-                LayoutParams.WRAP_CONTENT, pill.heightPx(), Gravity.CENTER));
+        LayoutParams params = new LayoutParams(LayoutParams.WRAP_CONTENT, pill.heightPx(),
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        params.bottomMargin = dp(SHORTCUTS_BOTTOM_DP + 24) - pill.heightPx() / 2;
+        pill.setLayoutParams(params);
         pill.setTranslationY(-dp(Prefs.PILL_OFFSET.get(settings)));
-        pill.setTrack(new Track(getContext().getString(R.string.sample_title),
+        Track track = new Track(getContext().getString(R.string.sample_title),
                 getContext().getString(R.string.sample_artist), sampleArt(), true,
-                80_000, SystemClock.elapsedRealtime(), 1f, 200_000, true));
+                80_000, SystemClock.elapsedRealtime(), 1f, 200_000, true);
+        pill.setTrack(track);
+        sheet.setSettings(settings);
+        sheet.setSlowdown(slowdown);
+        sheet.setTrack(track);
+        if (!Prefs.opensControls(settings)) return;
+        // Un rato cerrada, para ver también los ajustes de la píldora.
+        postDelayed(open, 700);
+        postDelayed(close, 700 + 1500
+                + (long) Prefs.PILL_CARD_DURATION.get(settings) * slowdown);
+    }
+
+    private void setOpen(boolean open) {
+        sheet.setOpen(open);
     }
 
     private FrameLayout shortcuts() {
+        // Una pantalla en pequeño: la fila de abajo, y encima los controles al abrirse.
+        FrameLayout screen = new FrameLayout(getContext());
         FrameLayout row = new FrameLayout(getContext());
-        for (int side : new int[] {Gravity.LEFT, Gravity.RIGHT}) {
-            LayoutParams params = new LayoutParams(dp(48), dp(48), side | Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < 2; i++) {
+            LayoutParams params = new LayoutParams(dp(48), dp(48),
+                    Gravity.BOTTOM | (i == 0 ? Gravity.LEFT : Gravity.RIGHT));
             params.leftMargin = params.rightMargin = dp(16);
-            row.addView(shape(0x59FFFFFF, 24), params);
+            params.bottomMargin = dp(SHORTCUTS_BOTTOM_DP);
+            sides[i] = shape(0x59FFFFFF, 24);
+            row.addView(sides[i], params);
         }
         row.addView(pill);
-        row.setPadding(0, dp(120), 0, dp(24)); // Sitio para subir la píldora.
-        row.setClipToPadding(false);
-        row.setPivotX(0f);
-        row.setScaleX(SHORTCUTS_SCALE);
-        row.setScaleY(SHORTCUTS_SCALE);
-        row.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> v.setPivotY(b - t));
-        return row;
+        screen.addView(row, matchParent());
+        screen.setPivotX(0f);
+        screen.setPivotY(0f);
+        screen.setScaleX(SHORTCUTS_SCALE);
+        screen.setScaleY(SHORTCUTS_SCALE);
+        return screen;
+    }
+
+    private boolean followSheet() {
+        if (shortcuts.getVisibility() != VISIBLE) return true;
+        sheet.follow(1f, pill, null, sides[0]);
+        pill.setTransitionAlpha(sheet.pillAlpha());
+        for (View side : sides) side.setTransitionAlpha(sheet.shortcutsAlpha());
+        return true;
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        getViewTreeObserver().addOnPreDrawListener(follow);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        getViewTreeObserver().removeOnPreDrawListener(follow);
+        removeCallbacks(open);
+        removeCallbacks(close);
+        super.onDetachedFromWindow();
     }
 
     private static Bitmap sampleArt() {
@@ -201,6 +263,9 @@ public final class PreviewView extends FrameLayout {
         if (running != null) running.cancel();
         removeCallbacks(play);
         removeCallbacks(reset);
+        removeCallbacks(open);
+        removeCallbacks(close);
+        sheet.closeNow();
         showLockscreen();
     }
 

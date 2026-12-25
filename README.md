@@ -20,7 +20,7 @@ del ambiente, como hace «Now Playing» en los Pixel. En pausa se queda 10 minut
 
 Al tocar la carátula, la píldora crece hasta ser un panel con los controles completos. Queda debajo
 de la huella, en lugar de los accesos rápidos, o encima si no cabe. Se cierra al tocar fuera o en la
-carátula grande. Tocar el texto pausa o reanuda.
+carátula grande. Su tamaño, ancho, redondeo, opacidad y duración están en las opciones avanzadas. Tocar el texto pausa o reanuda.
 
 Ese hueco es también el del texto de indicaciones («Cargando…»), que se oculta mientras se ve la
 píldora. Los avisos de huella, rostro y seguridad la apartan un momento.

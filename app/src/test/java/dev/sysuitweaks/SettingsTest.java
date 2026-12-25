@@ -112,7 +112,18 @@ public class SettingsTest {
         activity.setContentView(preview, new android.view.ViewGroup.LayoutParams(380, 580));
         idle(50);
         for (Prefs.Section section : Prefs.SECTIONS) {
-            if (section.style() == null) continue;
+            if (section.style() == null) {
+                Bundle b = new Bundle();
+                b.putInt(Prefs.PILL_ENABLED.key(), 1);
+                preview.play(section, b, 1);
+                idle(300);
+                save(preview, "pill_closed");
+                idle(1000);
+                save(preview, "pill_open");
+                idle(2000);
+                save(preview, "pill_closed_again");
+                continue;
+            }
             for (Enum<?> style : section.style().values()) {
                 Bundle b = new Bundle();
                 b.putString(section.style().key(), style.name());

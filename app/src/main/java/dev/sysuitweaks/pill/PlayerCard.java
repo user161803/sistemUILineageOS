@@ -34,8 +34,6 @@ public final class PlayerCard extends LinearLayout {
         void onClose();
     }
 
-    private static final int CORNER_DP = 28;
-
     private final Listener listener;
     private final GradientDrawable fill = new GradientDrawable();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -67,22 +65,20 @@ public final class PlayerCard extends LinearLayout {
         setOrientation(VERTICAL);
         setWillNotDraw(false);
         setClickable(true); // Los toques entre botones no deben llegar a lo que hay debajo.
-        setPadding(dp(16), dp(16), dp(16), dp(8));
 
         cover = new View(context) {
             @Override
             protected void onDraw(Canvas canvas) {
                 paint.setColor(foreground);
-                artwork.draw(canvas, getWidth(), dp(CORNER_DP - 16), paint);
+                artwork.draw(canvas, getWidth(), coverCorner(), paint);
             }
         };
         cover.setContentDescription("Cerrar los controles");
         cover.setOnClickListener(v -> listener.onClose());
-        title = text(16, "sans-serif-medium");
-        artist = text(14, "sans-serif");
+        title = text("sans-serif-medium");
+        artist = text("sans-serif");
         names = new LinearLayout(context);
         names.setOrientation(VERTICAL);
-        names.setPaddingRelative(dp(12), 0, 0, 0);
         names.addView(title);
         names.addView(artist);
         header = new LinearLayout(context);
@@ -90,33 +86,36 @@ public final class PlayerCard extends LinearLayout {
         // La carátula sale de su fila mientras se abre.
         header.setClipChildren(false);
         setClipChildren(false);
-        header.addView(cover, new LayoutParams(dp(56), dp(56)));
+        header.addView(cover);
         header.addView(names, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         addView(header);
 
         line = new SeekLine(context);
-        LayoutParams lineParams = new LayoutParams(LayoutParams.MATCH_PARENT, dp(28));
-        lineParams.topMargin = dp(8);
-        addView(line, lineParams);
-        elapsed = text(12, "sans-serif");
-        total = text(12, "sans-serif");
+        addView(line);
+        elapsed = text("sans-serif");
+        total = text("sans-serif");
         times = new LinearLayout(context);
         times.addView(elapsed, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         times.addView(total);
         addView(times);
 
-        buttons = new LinearLayout(context);
-        buttons.setGravity(Gravity.CENTER);
+        buttons = new LinearLayout(context) {
+            @Override
+            protected void onMeasure(int width, int height) {
+                // En un panel estrecho se juntan, en vez de salirse.
+                super.onMeasure(MeasureSpec.makeMeasureSpec(Math.min(size(240),
+                        MeasureSpec.getSize(width)), MeasureSpec.EXACTLY), height);
+            }
+        };
         buttons.setLayoutDirection(LAYOUT_DIRECTION_LTR); // Como los de cualquier reproductor.
         previous = new Button(context, PillView.Action.PREVIOUS, "Anterior");
         play = new Button(context, PillView.Action.PLAY_PAUSE, "Pausar o reanudar");
         next = new Button(context, PillView.Action.NEXT, "Siguiente");
-        for (Button button : new Button[] {previous, play, next}) {
-            LayoutParams params = new LayoutParams(dp(56), dp(56));
-            params.leftMargin = params.rightMargin = dp(12);
-            buttons.addView(button, params);
-        }
-        addView(buttons);
+        for (Button button : new Button[] {previous, play, next}) buttons.addView(button);
+        LayoutParams buttonsParams = new LayoutParams(
+                LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+        buttonsParams.gravity = Gravity.CENTER_HORIZONTAL;
+        addView(buttons, buttonsParams);
         setSettings(Bundle.EMPTY);
     }
 
@@ -127,7 +126,7 @@ public final class PlayerCard extends LinearLayout {
     public void setShape(float progress, RectF from, PillView pill) {
         shape.set(lerp(from.left, 0, progress), lerp(from.top, 0, progress),
                 lerp(from.right, getWidth(), progress), lerp(from.bottom, getHeight(), progress));
-        corner = lerp(pill.radius(), dp(CORNER_DP), progress);
+        corner = lerp(pill.radius(), dp(Prefs.PILL_CARD_CORNERS.get(settings)), progress);
 
         // La carátula viaja desde la de la píldora; lo demás aparece cuando ya hay sitio.
         RectF icon = pill.iconBounds();
@@ -171,7 +170,39 @@ public final class PlayerCard extends LinearLayout {
 
     public void setSettings(Bundle settings) {
         this.settings = settings;
+        resize();
         update();
+    }
+
+    private void resize() {
+        setPadding(size(16), size(16), size(16), size(8));
+        cover.setLayoutParams(new LayoutParams(size(56), size(56)));
+        names.setPaddingRelative(size(12), 0, 0, 0);
+        LayoutParams lineParams = new LayoutParams(LayoutParams.MATCH_PARENT, size(28));
+        lineParams.topMargin = size(8);
+        line.setLayoutParams(lineParams);
+        for (Button button : new Button[] {previous, play, next}) {
+            LayoutParams params = new LayoutParams(0, size(56), 1f);
+            params.leftMargin = params.rightMargin = size(12);
+            button.setLayoutParams(params);
+        }
+        float scale = Prefs.PILL_CARD_SIZE.percent(settings);
+        title.setTextSize(16 * scale);
+        artist.setTextSize(14 * scale);
+        elapsed.setTextSize(12 * scale);
+        total.setTextSize(12 * scale);
+    }
+
+    /** La que deja un borde parejo con la esquina del panel. */
+    private float coverCorner() {
+        int corner = dp(Prefs.PILL_CARD_CORNERS.get(settings));
+        return Math.max(Math.min(corner, dp(4)), corner - size(16));
+    }
+
+    /** Como dp(), según el tamaño elegido. */
+    private int size(int value) {
+        return Math.round(value * Prefs.PILL_CARD_SIZE.percent(settings)
+                * getResources().getDisplayMetrics().density);
     }
 
     public void setTrack(Track track) {
@@ -239,9 +270,8 @@ public final class PlayerCard extends LinearLayout {
         update();
     }
 
-    private TextView text(int size, String font) {
+    private TextView text(String font) {
         TextView view = new TextView(getContext());
-        view.setTextSize(size);
         view.setTypeface(Typeface.create(font, Typeface.NORMAL));
         view.setSingleLine();
         view.setEllipsize(TextUtils.TruncateAt.MARQUEE);
@@ -266,14 +296,14 @@ public final class PlayerCard extends LinearLayout {
         @Override
         protected void onDraw(Canvas canvas) {
             float middle = getHeight() / 2f;
-            float half = dp(2);
+            float half = size(2);
             float x = getWidth() * value;
             paint.setColor(PillView.withAlpha(foreground, 0.3f));
             canvas.drawRoundRect(0, middle - half, getWidth(), middle + half, half, half, paint);
             paint.setColor(foreground);
             canvas.drawRoundRect(0, middle - half, x, middle + half, half, half, paint);
             if (track == null || !track.seekable()) return;
-            float knob = dp(dragging ? 8 : 6);
+            float knob = size(dragging ? 8 : 6);
             canvas.drawCircle(Math.max(knob, Math.min(getWidth() - knob, x)), middle, knob, paint);
         }
 
@@ -329,7 +359,7 @@ public final class PlayerCard extends LinearLayout {
         @Override
         protected void onDraw(Canvas canvas) {
             paint.setColor(foreground);
-            float unit = dp(action == PillView.Action.PLAY_PAUSE ? 36 : 28) / 24f;
+            float unit = size(action == PillView.Action.PLAY_PAUSE ? 36 : 28) / 24f;
             canvas.translate(getWidth() / 2f - 12 * unit, getHeight() / 2f - 12 * unit);
             canvas.scale(unit, unit);
             path.rewind();

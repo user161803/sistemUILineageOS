@@ -326,6 +326,44 @@ public class PillTest {
         return false;
     }
 
+    @Test
+    public void controlsFollowTheirSettings() throws Exception {
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
+        idle(400);
+        frame();
+        PlayerCard card = card();
+        openControls();
+        int width = card.getWidth();
+        int height = card.getHeight();
+        // Con los controles abiertos cambian al momento.
+        set(e -> e.putInt(Prefs.PILL_CARD_SIZE.key(), 70).putInt(Prefs.PILL_CARD_WIDTH.key(), 80)
+                .putInt(Prefs.PILL_CARD_CORNERS.key(), 0)
+                .putInt(Prefs.PILL_CARD_DURATION.key(), 1500));
+        frame();
+        frame();
+        assertEquals(0.8f * width, card.getWidth(), 1f);
+        assertEquals(0.7f * height, card.getHeight(), dp(4));
+        assertEquals(window.getWidth() / 2f, card.getX() + card.getWidth() / 2f, 1f);
+        save("small_card", 320);
+        tap(dp(5), dp(5));
+        assertEquals("600 ms no bastan para cerrarse", View.VISIBLE, card.getVisibility());
+        idle(1000);
+        frame();
+        assertEquals(View.GONE, card.getVisibility());
+
+        // Lo más grande no cabe debajo de la huella, pero sí entero encima.
+        set(e -> e.putInt(Prefs.PILL_CARD_SIZE.key(), 150).putInt(Prefs.PILL_CARD_WIDTH.key(), 70)
+                .putInt(Prefs.PILL_CARD_CORNERS.key(), 60)
+                .putInt(Prefs.PILL_CARD_DURATION.key(), 50));
+        openControls();
+        Rect bounds = new Rect();
+        card.getHitRect(bounds);
+        assertTrue(bounds.toString(), bounds.top > 0 && bounds.bottom <= fingerprint.getTop());
+        save("big_card", 600);
+        assertNoErrors();
+    }
+
     private void openControls() {
         tap(pill().getLeft() + dp(20), centerY(pill()));
         assertEquals(View.VISIBLE, card().getVisibility());
