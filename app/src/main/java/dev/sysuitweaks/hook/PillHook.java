@@ -287,6 +287,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         if (nowPlaying != null) nowPlaying.stop(); // Avisa una última vez.
         if (sheet != null) sheet.remove();
         sheet = null;
+        shortcutsAlpha(1f);
         if (indicationArea != null) indicationArea.setClipBounds(null);
         if (pill != null) {
             root.getViewTreeObserver().removeOnPreDrawListener(this);
@@ -319,24 +320,34 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         float doze = dozeAmount();
         float ambient = Prefs.PILL_AOD.get(settings) ? doze : 0f;
         pill.setAmbient(ambient);
-        // Con los controles abiertos la píldora sobra: se funden una con otros.
+        shiftWithIndication();
         sheet.follow(doze > 0f ? 0f : follow * root.getAlpha(), pill, fingerprint, start);
-        float open = sheet.progress();
-        pill.setTransitionAlpha(shown * Math.max(follow, ambient) * Math.max(0f, 1f - 2f * open));
+        pill.setTransitionAlpha(shown * Math.max(follow, ambient) * sheet.pillAlpha());
+        shortcutsAlpha(sheet.shortcutsAlpha());
 
-        // El texto de indicaciones se mueve unos píxeles en AOD para no quemar la pantalla.
         View area = indicationArea;
-        pill.setTranslationX(area == null ? 0f : area.getTranslationX());
-        pill.setTranslationY((area == null ? 0f : area.getTranslationY())
-                - dp(Prefs.PILL_OFFSET.get(settings)));
         if (area != null) {
-            boolean covered = wanted && open < 0.5f && (doze < 0.5f || ambient > 0f);
+            boolean covered = wanted && (doze < 0.5f || ambient > 0f);
             area.setClipBounds(covered ? NOTHING : null);
         }
         if (start != null && end != null && end.getLeft() > start.getRight()) {
             int room = end.getLeft() - start.getRight() - 2 * dp(GAP_DP);
             pill.setMaxWidth(Math.round(room * Prefs.PILL_WIDTH.percent(settings)));
         }
+    }
+
+    /** El texto de indicaciones se mueve unos píxeles en AOD para no quemar la pantalla. */
+    private void shiftWithIndication() {
+        View area = indicationArea;
+        pill.setTranslationX(area == null ? 0f : area.getTranslationX());
+        pill.setTranslationY((area == null ? 0f : area.getTranslationY())
+                - dp(Prefs.PILL_OFFSET.get(settings)));
+    }
+
+    /** Aparte de "alpha", que es de SystemUI y dice si se ve el bloqueo. */
+    private void shortcutsAlpha(float alpha) {
+        if (start != null) start.setTransitionAlpha(alpha);
+        if (end != null) end.setTransitionAlpha(alpha);
     }
 
     private void findNeighbours() {

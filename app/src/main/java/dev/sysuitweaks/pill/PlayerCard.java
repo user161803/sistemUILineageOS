@@ -7,6 +7,7 @@ import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -39,6 +40,9 @@ public final class PlayerCard extends LinearLayout {
     private final GradientDrawable fill = new GradientDrawable();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Artwork artwork = new Artwork();
+    private final LinearLayout header;
+    private final LinearLayout names;
+    private final LinearLayout buttons;
     private final View cover;
     private final TextView title;
     private final TextView artist;
@@ -52,14 +56,17 @@ public final class PlayerCard extends LinearLayout {
     private Bundle settings = Bundle.EMPTY;
     private Track track;
     private int foreground;
+    /** Forma actual, en coordenadas propias: de la píldora al panel entero. */
+    private final RectF shape = new RectF();
+    private final Path clip = new Path();
+    private float corner;
 
     public PlayerCard(Context context, Listener listener) {
         super(context);
         this.listener = listener;
         setOrientation(VERTICAL);
-        setBackground(fill);
+        setWillNotDraw(false);
         setClickable(true); // Los toques entre botones no deben llegar a lo que hay debajo.
-        fill.setCornerRadius(dp(CORNER_DP));
         setPadding(dp(16), dp(16), dp(16), dp(8));
 
         cover = new View(context) {
@@ -73,13 +80,16 @@ public final class PlayerCard extends LinearLayout {
         cover.setOnClickListener(v -> listener.onClose());
         title = text(16, "sans-serif-medium");
         artist = text(14, "sans-serif");
-        LinearLayout names = new LinearLayout(context);
+        names = new LinearLayout(context);
         names.setOrientation(VERTICAL);
         names.setPaddingRelative(dp(12), 0, 0, 0);
         names.addView(title);
         names.addView(artist);
-        LinearLayout header = new LinearLayout(context);
+        header = new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        // La carátula sale de su fila mientras se abre.
+        header.setClipChildren(false);
+        setClipChildren(false);
         header.addView(cover, new LayoutParams(dp(56), dp(56)));
         header.addView(names, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         addView(header);
@@ -95,7 +105,7 @@ public final class PlayerCard extends LinearLayout {
         times.addView(total);
         addView(times);
 
-        LinearLayout buttons = new LinearLayout(context);
+        buttons = new LinearLayout(context);
         buttons.setGravity(Gravity.CENTER);
         buttons.setLayoutDirection(LAYOUT_DIRECTION_LTR); // Como los de cualquier reproductor.
         previous = new Button(context, PillView.Action.PREVIOUS, "Anterior");
@@ -108,6 +118,55 @@ public final class PlayerCard extends LinearLayout {
         }
         addView(buttons);
         setSettings(Bundle.EMPTY);
+    }
+
+    /**
+     * @param progress 0 con la forma de la píldora, 1 desplegado
+     * @param from sitio de la píldora, en coordenadas de esta vista
+     */
+    public void setShape(float progress, RectF from, PillView pill) {
+        shape.set(lerp(from.left, 0, progress), lerp(from.top, 0, progress),
+                lerp(from.right, getWidth(), progress), lerp(from.bottom, getHeight(), progress));
+        corner = lerp(pill.radius(), dp(CORNER_DP), progress);
+
+        // La carátula viaja desde la de la píldora; lo demás aparece cuando ya hay sitio.
+        RectF icon = pill.iconBounds();
+        float shown = Math.max(0f, (progress - 0.4f) / 0.6f);
+        float x = header.getLeft() + cover.getLeft();
+        float y = header.getTop() + cover.getTop();
+        cover.setPivotX(0f);
+        cover.setPivotY(0f);
+        float scale = icon == null ? 1f : lerp(icon.width() / cover.getWidth(), 1f, progress);
+        cover.setScaleX(scale);
+        cover.setScaleY(scale);
+        cover.setTranslationX(icon == null ? 0f
+                : lerp(from.left + icon.left - x, 0f, progress));
+        cover.setTranslationY(icon == null ? 0f : lerp(from.top + icon.top - y, 0f, progress));
+        cover.setAlpha(icon == null ? shown : 1f);
+        for (View view : new View[] {names, line, times, buttons}) view.setAlpha(shown);
+        invalidate();
+    }
+
+    private static float lerp(float from, float to, float progress) {
+        return from + (to - from) * progress;
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        fill.setBounds(Math.round(shape.left), Math.round(shape.top),
+                Math.round(shape.right), Math.round(shape.bottom));
+        fill.setCornerRadius(corner);
+        fill.draw(canvas);
+    }
+
+    @Override
+    protected void dispatchDraw(Canvas canvas) {
+        clip.rewind();
+        clip.addRoundRect(shape, corner, corner, Path.Direction.CW);
+        int save = canvas.save();
+        canvas.clipPath(clip);
+        super.dispatchDraw(canvas);
+        canvas.restoreToCount(save);
     }
 
     public void setSettings(Bundle settings) {

@@ -6,6 +6,7 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -240,7 +241,18 @@ public final class PillView extends LinearLayout {
         setSettings(settings);
     }
 
-    private float radius() {
+    /** Dónde se ve, con sus desplazamientos. */
+    public RectF boundsInParent() {
+        return new RectF(getX(), getY(), getX() + getWidth(), getY() + getHeight());
+    }
+
+    /** Sitio de la carátula dentro de la píldora, o null si no lleva. */
+    RectF iconBounds() {
+        return icon.getVisibility() == GONE ? null : new RectF(
+                icon.getLeft(), icon.getTop(), icon.getRight(), icon.getBottom());
+    }
+
+    float radius() {
         return heightPx() / 2f * Prefs.PILL_CORNERS.percent(settings);
     }
 

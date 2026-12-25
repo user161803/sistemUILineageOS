@@ -13,6 +13,7 @@ import android.content.SharedPreferences;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Rect;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
@@ -24,6 +25,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
@@ -232,22 +234,38 @@ public class PillTest {
         tap(pill.getRight() - dp(30), centerY(pill));
         assertEquals("el texto no los abre", View.GONE, card.getVisibility());
 
-        openControls();
+        // A medio camino: ni en el sitio de la píldora ni abierto del todo.
+        press(pill.getLeft() + dp(20), centerY(pill));
+        for (int i = 0; i < 4; i++) {
+            idle(16);
+            frame();
+            save("card_opening_" + i, 320);
+            assertTrue("la carátula se ve en el fotograma " + i, hasLightPixels(card));
+        }
+        for (int i = 0; i < 3; i++) {
+            idle(200);
+            frame();
+        }
         assertEquals(1f, card.getAlpha(), 0f);
         assertEquals("la píldora deja paso", 0f, pill.getTransitionAlpha(), 0f);
         Rect bounds = new Rect();
         card.getHitRect(bounds);
-        assertTrue(bounds + " tapa la huella en " + fingerprint.getTop(),
-                bounds.bottom <= fingerprint.getTop());
+        assertTrue(bounds + " tapa la huella en " + fingerprint.getBottom(),
+                bounds.top >= fingerprint.getBottom());
+        assertTrue(bounds.top < start.getTop() && bounds.bottom > start.getBottom());
+        assertTrue(bounds.bottom < window.getHeight());
+        assertEquals("los atajos no se transparentan", 0f, start.getTransitionAlpha(), 0f);
+        assertEquals(0f, end.getTransitionAlpha(), 0f);
         assertTrue(bounds.height() > dp(120));
-        assertTrue(bounds.left >= dp(15) && bounds.right <= window.getWidth() - dp(15));
-        save("card", 420);
+        assertTrue(bounds.left >= dp(11) && bounds.right <= window.getWidth() - dp(11));
+        save("card", 320);
 
         tap(bounds.centerX(), bounds.top + dp(8));
         assertEquals("tocar dentro no los cierra", 1f, card.getAlpha(), 0f);
         tap(bounds.centerX(), bounds.top - dp(60));
         assertEquals("tocar fuera sí", View.GONE, card.getVisibility());
         assertEquals(1f, pill.getTransitionAlpha(), 0f);
+        assertEquals(1f, start.getTransitionAlpha(), 0f);
 
         openControls();
         card.getHitRect(bounds);
@@ -260,9 +278,31 @@ public class PillTest {
         end.setAlpha(0f);
         frame();
         assertEquals(View.GONE, card.getVisibility());
+        assertEquals(1f, start.getTransitionAlpha(), 0f);
         start.setAlpha(1f);
         end.setAlpha(1f);
         frame();
+
+        // Con la huella muy abajo no cabe debajo: encima, y los atajos se quedan.
+        ViewGroup.MarginLayoutParams low =
+                (ViewGroup.MarginLayoutParams) fingerprint.getLayoutParams();
+        low.bottomMargin = dp(90);
+        fingerprint.setLayoutParams(low);
+        frame();
+        openControls();
+        card.getHitRect(bounds);
+        assertTrue(bounds.bottom <= fingerprint.getTop());
+        assertEquals(1f, start.getTransitionAlpha(), 0f);
+        tap(bounds.centerX(), bounds.top - dp(60));
+        assertEquals(View.GONE, card.getVisibility());
+        openControls();
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 0));
+        assertNull("quitarla abierta también quita el panel", card());
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        idle(400);
+        frame();
+        card = card();
+        pill = pill();
 
         set(e -> e.putInt(Prefs.PILL_EXPAND.key(), 0));
         frame();
@@ -271,6 +311,19 @@ public class PillTest {
         set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 0));
         assertNull(card());
         assertNoErrors();
+    }
+
+    /** La nota es blanca y el fondo, oscuro. Los textos aún no han aparecido. */
+    private boolean hasLightPixels(View card) {
+        Bitmap bitmap = Bitmap.createBitmap(
+                card.getWidth(), card.getHeight(), Bitmap.Config.ARGB_8888);
+        card.draw(new Canvas(bitmap));
+        for (int y = 0; y < bitmap.getHeight(); y += 2) {
+            for (int x = 0; x < bitmap.getWidth() / 2; x += 2) {
+                if (Color.luminance(bitmap.getPixel(x, y)) > 0.8f) return true;
+            }
+        }
+        return false;
     }
 
     private void openControls() {
@@ -283,15 +336,19 @@ public class PillTest {
     }
 
     private void tap(float x, float y) {
+        press(x, y);
+        for (int i = 0; i < 3; i++) {
+            idle(200);
+            frame();
+        }
+    }
+
+    private void press(float x, float y) {
         long now = SystemClock.uptimeMillis();
         window.dispatchTouchEvent(
                 MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0));
         window.dispatchTouchEvent(
                 MotionEvent.obtain(now, now + 20, MotionEvent.ACTION_UP, x, y, 0));
-        for (int i = 0; i < 3; i++) {
-            idle(200);
-            frame();
-        }
     }
 
     private PlayerCard card() {
@@ -418,7 +475,7 @@ public class PillTest {
         // Como en un móvil con la huella bajo la pantalla.
         set.constrainWidth(FINGERPRINT, dp(72));
         set.constrainHeight(FINGERPRINT, dp(72));
-        set.connect(FINGERPRINT, ConstraintSet.BOTTOM, 0, ConstraintSet.BOTTOM, dp(90));
+        set.connect(FINGERPRINT, ConstraintSet.BOTTOM, 0, ConstraintSet.BOTTOM, dp(217));
         set.connect(FINGERPRINT, ConstraintSet.START, 0, ConstraintSet.START);
         set.connect(FINGERPRINT, ConstraintSet.END, 0, ConstraintSet.END);
         set.applyTo(root);

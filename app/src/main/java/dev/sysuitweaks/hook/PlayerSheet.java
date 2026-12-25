@@ -2,6 +2,7 @@ package dev.sysuitweaks.hook;
 
 import android.animation.ValueAnimator;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -10,18 +11,22 @@ import android.view.ViewGroup;
 import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 
+import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.PlayerCard;
 import dev.sysuitweaks.pill.Track;
 
 /**
- * Coloca los controles que se abren desde la píldora: justo encima del icono de la huella, por
- * delante de las notificaciones y por detrás del PIN.
+ * Coloca los controles en que se convierte la píldora: en su sitio, debajo del icono de la huella, o
+ * encima si no caben. Van por delante de las notificaciones y por detrás del PIN.
  */
 final class PlayerSheet {
     private static final int OPEN_MS = 300;
-    private static final int MARGIN_DP = 16;
+    private static final int MARGIN_DP = 12;
+    private static final int MIN_GAP_DP = 4;
     private static final int GAP_DP = 12;
     private static final int MAX_WIDTH_DP = 420;
+    /** Cuanto mayor, antes se cambia la píldora por el panel. */
+    private static final float SWAP = 4f;
 
     private final ViewGroup root;
     private final ViewGroup window;
@@ -30,6 +35,7 @@ final class PlayerSheet {
     private boolean open;
     /** 0 cerrado, 1 abierto. */
     private float progress;
+    private boolean coversShortcuts;
 
     /** @param root keyguard_root_view, que ocupa toda la ventana */
     PlayerSheet(ViewGroup root, View notifications, PlayerCard.Listener listener) {
@@ -50,10 +56,6 @@ final class PlayerSheet {
 
     void setTrack(Track track) {
         if (track == null) setOpen(false); else card.setTrack(track);
-    }
-
-    float progress() {
-        return progress;
     }
 
     void setOpen(boolean open) {
@@ -87,9 +89,10 @@ final class PlayerSheet {
 
     /**
      * @param alpha visibilidad que SystemUI da al bloqueo; sin él los controles no pintan nada
-     * @param lowest vistas que no se pueden tapar, de las que solo cuentan las de abajo
+     * @param fingerprint icono de la huella o del candado
      */
-    void follow(float alpha, View pill, View... lowest) {
+    void follow(float alpha, PillView pill, View fingerprint, View start) {
+        coversShortcuts = false;
         if (card.getVisibility() == View.GONE) return;
         if (alpha < 0.05f) {
             closeNow();
@@ -101,23 +104,50 @@ final class PlayerSheet {
             params.width = width;
             card.setLayoutParams(params);
         }
-        int bottom = root.getHeight();
-        for (View view : lowest) {
-            if (view == null || view.getHeight() == 0 || view.getTop() < root.getHeight() / 2) {
-                continue;
-            }
-            bottom = Math.min(bottom, view.getTop());
-        }
-        // Apaisado puede no caber: mejor tapar algo de abajo que salirse por arriba.
-        float top = Math.max(dp(GAP_DP), bottom - dp(GAP_DP) - card.getHeight());
-        float from = pill.getBottom() - card.getHeight();
-        card.setPivotX(card.getWidth() / 2f);
-        card.setPivotY(card.getHeight());
-        card.setTranslationY(from + (top - from) * progress - card.getTop());
-        card.setScaleX(0.6f + 0.4f * progress);
-        card.setScaleY(0.6f + 0.4f * progress);
+        int height = card.getHeight();
         // Hasta que se mida por primera vez no se sabe dónde va.
-        card.setAlpha(card.getHeight() == 0 ? 0f : progress * alpha);
+        if (height == 0) {
+            card.setAlpha(0f);
+            return;
+        }
+
+        boolean hasIcon = isLow(fingerprint);
+        int free = root.getHeight() - height - (hasIcon ? fingerprint.getBottom() : 0);
+        float top;
+        if (free >= 2 * dp(MIN_GAP_DP)) {
+            // Donde está la píldora, tapando los atajos.
+            coversShortcuts = true;
+            top = root.getHeight() - height - Math.min(dp(MARGIN_DP), free / 2f);
+        } else {
+            // No cabe debajo de la huella: encima. Apaisado puede no caber tampoco, y entonces
+            // mejor tapar algo de abajo que salirse por arriba.
+            int bottom = Math.min(fingerprint.getTop(),
+                    isLow(start) ? start.getTop() : root.getHeight());
+            top = Math.max(dp(GAP_DP), bottom - dp(GAP_DP) - height);
+        }
+
+        // Crece desde la píldora, que al empezar tiene que caer dentro.
+        RectF from = pill.boundsInParent();
+        float first = Math.max(from.bottom - height, Math.min(from.top, top));
+        float y = first + (top - first) * progress;
+        card.setTranslationY(y - card.getTop());
+        from.offset(-card.getLeft(), -y);
+        card.setShape(progress, from, pill);
+        card.setAlpha(alpha * Math.min(1f, progress * SWAP));
+    }
+
+    /** Lo que queda de la píldora: el panel la releva nada más empezar a crecer. */
+    float pillAlpha() {
+        return Math.max(0f, 1f - progress * SWAP);
+    }
+
+    /** El panel es translúcido, así que los atajos que tapa se tienen que ir. */
+    float shortcutsAlpha() {
+        return coversShortcuts ? Math.max(0f, 1f - progress * 2f) : 1f;
+    }
+
+    private boolean isLow(View view) {
+        return view != null && view.getHeight() > 0 && view.getTop() >= root.getHeight() / 2;
     }
 
     private void closeNow() {
