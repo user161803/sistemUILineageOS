@@ -66,8 +66,12 @@ final class NowPlaying {
             }
             case NEXT -> controls.skipToNext();
             case PREVIOUS -> controls.skipToPrevious();
-            case NOTHING -> { }
+            case NOTHING, EXPAND -> { }
         }
+    }
+
+    void seekTo(long position) {
+        if (current != null) current.getTransportControls().seekTo(position);
     }
 
     private void watch(List<MediaController> active) {
@@ -121,7 +125,8 @@ final class NowPlaying {
         if (art == null) art = data.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
         return new Track(title, artist, art, state.getState() == PlaybackState.STATE_PLAYING,
                 state.getPosition(), state.getLastPositionUpdateTime(), state.getPlaybackSpeed(),
-                data.getLong(MediaMetadata.METADATA_KEY_DURATION));
+                data.getLong(MediaMetadata.METADATA_KEY_DURATION),
+                (state.getActions() & PlaybackState.ACTION_SEEK_TO) != 0);
     }
 
     private static String first(MediaMetadata data, String... keys) {

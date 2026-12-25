@@ -49,8 +49,10 @@
     <string name="pill_opacity">Opacidad del fondo: %1$d %%</string>
     <string name="pill_content">Texto</string>
     <string name="pill_icon">Icono</string>
-    <string name="pill_tap">Al tocar</string>
+    <string name="pill_tap">Al tocar el texto</string>
     <string name="pill_long_press">Al mantener pulsada</string>
+    <string name="pill_expand">Abrir los controles al tocar el icono</string>
+    <string name="pill_card_opacity">Opacidad del panel de controles: %1$d %%</string>
     <string name="pill_aod">Mostrar también en la pantalla siempre activa</string>
     <string name="pill_text_color">Color del texto</string>
     <string name="pill_text_size">Tamaño del texto: %1$d</string>
@@ -159,6 +161,7 @@
         <item>Siguiente</item>
         <item>Anterior</item>
         <item>Nada</item>
+        <item>Abrir los controles</item>
     </string-array>
     <string-array name="pill_text_color_names">
         <item>Automático</item>

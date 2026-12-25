@@ -13,6 +13,7 @@ import android.content.SharedPreferences;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Rect;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
 import android.media.session.MediaSession;
@@ -23,6 +24,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import androidx.constraintlayout.widget.ConstraintLayout;
@@ -56,6 +58,7 @@ import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 import dev.sysuitweaks.hook.Main;
 import dev.sysuitweaks.pill.PillView;
+import dev.sysuitweaks.pill.PlayerCard;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35, qualifiers = "w411dp-h891dp-420dpi")
@@ -66,14 +69,18 @@ public class PillTest {
     private static final int START = 0x7f000002;
     private static final int END = 0x7f000003;
     private static final int INDICATION = 0x7f000004;
+    private static final int FINGERPRINT = 0x7f000005;
+    private static final int SHARED = 0x7f000006;
     private static final Map<String, Integer> IDS = Map.of("keyguard_root_view", ROOT,
-            "start_button", START, "end_button", END, "keyguard_indication_area", INDICATION);
+            "start_button", START, "end_button", END, "keyguard_indication_area", INDICATION,
+            "device_entry_icon_view", FINGERPRINT, "shared_notification_container", SHARED);
 
     private Activity activity;
     private NotificationShadeWindowView window;
     private ConstraintLayout root;
     private View start;
     private View end;
+    private View fingerprint;
     private TextView indication;
     private KeyguardMediaController media;
     private MediaController player;
@@ -100,8 +107,13 @@ public class PillTest {
         indication.setId(INDICATION);
         indication.setText("Cargando");
         root.addView(indication);
+        fingerprint = shortcut(context, FINGERPRINT);
+        FrameLayout shared = new FrameLayout(context);
+        shared.setId(SHARED);
         constrain();
         window.addView(root);
+        window.addView(shared);
+        window.addView(new View(context)); // El PIN y lo demás van por delante.
         activity.setContentView(window);
         idle(50);
         media = new KeyguardMediaController();
@@ -137,7 +149,7 @@ public class PillTest {
         assertEquals((start.getTop() + start.getBottom()) / 2f,
                 (pill.getTop() + pill.getBottom()) / 2f, 1f);
         assertNotNull("el texto de indicaciones no debe solaparse", indication.getClipBounds());
-        save("pill_short");
+        save("pill_short", 120);
 
         MediaHierarchyManager hierarchy = new MediaHierarchyManager();
         media.refreshMediaPosition("");
@@ -152,7 +164,7 @@ public class PillTest {
         frame();
         assertTrue(pill.getLeft() >= start.getRight());
         assertTrue(pill.getRight() <= end.getLeft());
-        save("pill_long");
+        save("pill_long", 120);
 
         // SystemUI reaplica sus restricciones cada poco: la píldora debe seguir en su sitio.
         int top = pill.getTop();
@@ -203,6 +215,90 @@ public class PillTest {
         set(e -> e.putInt(Prefs.PILL_HIDE_PLAYER.key(), 0));
         assertTrue("con el reproductor a la vista también", panel.usesSmallClock());
         assertNoErrors();
+    }
+
+    @Test
+    public void coverOpensControls_textDoesNot() throws Exception {
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
+        idle(400);
+        frame();
+        PlayerCard card = card();
+        PillView pill = pill();
+        assertTrue("delante de las notificaciones", window.indexOfChild(card)
+                > window.indexOfChild(window.findViewById(SHARED)));
+        assertTrue("detrás del PIN", window.indexOfChild(card) < window.getChildCount() - 1);
+
+        tap(pill.getRight() - dp(30), centerY(pill));
+        assertEquals("el texto no los abre", View.GONE, card.getVisibility());
+
+        openControls();
+        assertEquals(1f, card.getAlpha(), 0f);
+        assertEquals("la píldora deja paso", 0f, pill.getTransitionAlpha(), 0f);
+        Rect bounds = new Rect();
+        card.getHitRect(bounds);
+        assertTrue(bounds + " tapa la huella en " + fingerprint.getTop(),
+                bounds.bottom <= fingerprint.getTop());
+        assertTrue(bounds.height() > dp(120));
+        assertTrue(bounds.left >= dp(15) && bounds.right <= window.getWidth() - dp(15));
+        save("card", 420);
+
+        tap(bounds.centerX(), bounds.top + dp(8));
+        assertEquals("tocar dentro no los cierra", 1f, card.getAlpha(), 0f);
+        tap(bounds.centerX(), bounds.top - dp(60));
+        assertEquals("tocar fuera sí", View.GONE, card.getVisibility());
+        assertEquals(1f, pill.getTransitionAlpha(), 0f);
+
+        openControls();
+        card.getHitRect(bounds);
+        tap(bounds.left + dp(40), bounds.top + dp(40));
+        assertEquals("y tocar su carátula", View.GONE, card.getVisibility());
+
+        // Al apagar la pantalla o pedir el PIN no debe quedarse abierto.
+        openControls();
+        start.setAlpha(0f);
+        end.setAlpha(0f);
+        frame();
+        assertEquals(View.GONE, card.getVisibility());
+        start.setAlpha(1f);
+        end.setAlpha(1f);
+        frame();
+
+        set(e -> e.putInt(Prefs.PILL_EXPAND.key(), 0));
+        frame();
+        tap(pill.getLeft() + dp(20), centerY(pill));
+        assertEquals("desactivado, es como el texto", View.GONE, card.getVisibility());
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 0));
+        assertNull(card());
+        assertNoErrors();
+    }
+
+    private void openControls() {
+        tap(pill().getLeft() + dp(20), centerY(pill()));
+        assertEquals(View.VISIBLE, card().getVisibility());
+    }
+
+    private static float centerY(View view) {
+        return (view.getTop() + view.getBottom()) / 2f;
+    }
+
+    private void tap(float x, float y) {
+        long now = SystemClock.uptimeMillis();
+        window.dispatchTouchEvent(
+                MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0));
+        window.dispatchTouchEvent(
+                MotionEvent.obtain(now, now + 20, MotionEvent.ACTION_UP, x, y, 0));
+        for (int i = 0; i < 3; i++) {
+            idle(200);
+            frame();
+        }
+    }
+
+    private PlayerCard card() {
+        for (int i = 0; i < window.getChildCount(); i++) {
+            if (window.getChildAt(i) instanceof PlayerCard card) return card;
+        }
+        return null;
     }
 
     @Test
@@ -281,7 +377,8 @@ public class PillTest {
         Shadows.shadowOf(player).setPackageName("musica");
         Shadows.shadowOf(player).setMetadata(new MediaMetadata.Builder()
                 .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist).build());
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, 200_000).build());
         Shadows.shadowOf(player).setPlaybackState(state(state));
         var manager = Shadows.shadowOf(activity.getSystemService(MediaSessionManager.class));
         manager.clearControllers();
@@ -290,7 +387,8 @@ public class PillTest {
 
     private static PlaybackState state(int state) {
         return new PlaybackState.Builder()
-                .setState(state, 0, 1f, SystemClock.elapsedRealtime()).build();
+                .setState(state, 80_000, 1f, SystemClock.elapsedRealtime())
+                .setActions(PlaybackState.ACTION_SEEK_TO).build();
     }
 
     private View shortcut(Context context, int id) {
@@ -317,6 +415,12 @@ public class PillTest {
         set.connect(INDICATION, ConstraintSet.BOTTOM, 0, ConstraintSet.BOTTOM, dp(32));
         set.connect(INDICATION, ConstraintSet.START, 0, ConstraintSet.START);
         set.connect(INDICATION, ConstraintSet.END, 0, ConstraintSet.END);
+        // Como en un móvil con la huella bajo la pantalla.
+        set.constrainWidth(FINGERPRINT, dp(72));
+        set.constrainHeight(FINGERPRINT, dp(72));
+        set.connect(FINGERPRINT, ConstraintSet.BOTTOM, 0, ConstraintSet.BOTTOM, dp(90));
+        set.connect(FINGERPRINT, ConstraintSet.START, 0, ConstraintSet.START);
+        set.connect(FINGERPRINT, ConstraintSet.END, 0, ConstraintSet.END);
         set.applyTo(root);
     }
 
@@ -374,15 +478,15 @@ public class PillTest {
         }
     }
 
-    private void save(String name) throws Exception {
+    private void save(String name, int heightDp) throws Exception {
         Bitmap bitmap = Bitmap.createBitmap(
                 window.getWidth(), window.getHeight(), Bitmap.Config.ARGB_8888);
         window.draw(new Canvas(bitmap));
         File dir = new File("build/previews");
         dir.mkdirs();
-        int top = window.getHeight() - dp(120);
+        int top = window.getHeight() - dp(heightDp);
         try (FileOutputStream out = new FileOutputStream(new File(dir, name + ".png"))) {
-            Bitmap.createBitmap(bitmap, 0, top, bitmap.getWidth(), dp(120))
+            Bitmap.createBitmap(bitmap, 0, top, bitmap.getWidth(), dp(heightDp))
                     .compress(Bitmap.CompressFormat.PNG, 100, out);
         }
     }

@@ -100,7 +100,7 @@ public final class PreviewView extends FrameLayout {
         pill.setTranslationY(-dp(Prefs.PILL_OFFSET.get(settings)));
         pill.setTrack(new Track(getContext().getString(R.string.sample_title),
                 getContext().getString(R.string.sample_artist), sampleArt(), true,
-                80_000, SystemClock.elapsedRealtime(), 1f, 200_000));
+                80_000, SystemClock.elapsedRealtime(), 1f, 200_000, true));
     }
 
     private FrameLayout shortcuts() {

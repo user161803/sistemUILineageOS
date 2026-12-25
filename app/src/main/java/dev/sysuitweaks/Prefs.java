@@ -149,6 +149,11 @@ public final class Prefs {
     public static final EnumPref<PillView.Action> PILL_LONG_PRESS = new EnumPref<>(
             "pill_long_press", R.string.pill_long_press, R.array.pill_action_names,
             PillView.Action.NEXT);
+    public static final BoolPref PILL_EXPAND =
+            new BoolPref("pill_expand", R.string.pill_expand, true);
+    /** Más opaco que la píldora: puede quedar sobre notificaciones. */
+    public static final IntPref PILL_CARD_OPACITY =
+            new IntPref("pill_card_opacity", R.string.pill_card_opacity, 85, 0, 100, 5);
     public static final BoolPref PILL_AOD = new BoolPref("pill_aod", R.string.pill_aod, false);
     public static final EnumPref<PillView.TextColor> PILL_TEXT_COLOR = new EnumPref<>(
             "pill_text_color", R.string.pill_text_color, R.array.pill_text_color_names,
@@ -230,9 +235,11 @@ public final class Prefs {
                     new Row(PILL_OPACITY, false, PILL_ENABLED::get),
                     new Row(PILL_CONTENT, false, PILL_ENABLED::get),
                     new Row(PILL_ICON, false, PILL_ENABLED::get),
+                    new Row(PILL_EXPAND, false, PILL_ENABLED::get),
                     new Row(PILL_TAP, false, PILL_ENABLED::get),
                     new Row(PILL_LONG_PRESS, false, PILL_ENABLED::get),
                     new Row(PILL_AOD, false, PILL_ENABLED::get),
+                    new Row(PILL_CARD_OPACITY, true, b -> PILL_ENABLED.get(b) && opensControls(b)),
                     new Row(PILL_TEXT_COLOR, true, PILL_ENABLED::get),
                     new Row(PILL_TEXT_SIZE, true, PILL_ENABLED::get),
                     new Row(PILL_HEIGHT, true, PILL_ENABLED::get),
@@ -258,6 +265,11 @@ public final class Prefs {
             if (e.getValue() instanceof String s) out.putString(e.getKey(), s);
         }
         return out;
+    }
+
+    private static boolean opensControls(Bundle b) {
+        return PILL_EXPAND.get(b) || PILL_TAP.get(b) == PillView.Action.EXPAND
+                || PILL_LONG_PRESS.get(b) == PillView.Action.EXPAND;
     }
 
     private static boolean any(Object value, Object... options) {

@@ -5,6 +5,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.graphics.Rect;
 import android.os.Bundle;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -18,6 +19,7 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import dev.sysuitweaks.Prefs;
 import dev.sysuitweaks.pill.PillView;
+import dev.sysuitweaks.pill.PlayerCard;
 import dev.sysuitweaks.pill.Track;
 
 /**
@@ -49,6 +51,8 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     private View end;
     private View indicationArea;
     private PillView pill;
+    private PlayerSheet sheet;
+    private View fingerprint;
     private NowPlaying nowPlaying;
     private Track track;
     private Bundle settings = Bundle.EMPTY;
@@ -70,6 +74,14 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
                 window.post(() -> guard(() -> attach(window)));
             }
         });
+        optional("cerrar los controles al tocar fuera", () -> XposedHelpers.findAndHookMethod(
+                WINDOW, loader, "dispatchTouchEvent", MotionEvent.class, new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                if (sheet == null) return;
+                guard(() -> sheet.onWindowTouch((MotionEvent) param.args[0]));
+            }
+        }));
         Main.onSettingsChanged(() -> guard(this::apply));
 
         // Lo que sigue es prescindible: sin ello la píldora funciona, pero con menos opciones.
@@ -197,6 +209,10 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         }
         if (pill == null) add();
         pill.setSettings(settings);
+        sheet.setSettings(settings);
+        boolean expands = Prefs.PILL_EXPAND.get(settings);
+        pill.setListeners(() -> perform(Prefs.PILL_TAP.get(settings)),
+                expands ? () -> perform(PillView.Action.EXPAND) : null);
         ViewGroup.LayoutParams params = pill.getLayoutParams();
         if (params.height != pill.heightPx()) {
             params.height = pill.heightPx();
@@ -209,10 +225,8 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         pill = new PillView(root.getContext());
         pill.setId(pillId); // ConstraintLayout exige que todos sus hijos tengan id.
         pill.setVisibility(View.GONE);
-        pill.setOnClickListener(v -> guard(() -> nowPlaying.perform(
-                Prefs.PILL_TAP.get(settings))));
         pill.setOnLongClickListener(v -> {
-            guard(() -> nowPlaying.perform(Prefs.PILL_LONG_PRESS.get(settings)));
+            perform(Prefs.PILL_LONG_PRESS.get(settings));
             return true;
         });
         root.addView(pill, new ViewGroup.LayoutParams(
@@ -231,20 +245,48 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         params.leftMargin = params.rightMargin = dp(GAP_DP);
         pill.setLayoutParams(params);
 
+        sheet = new PlayerSheet(root, root.getRootView().findViewById(
+                id(root, "shared_notification_container")), new PlayerCard.Listener() {
+            @Override
+            public void onAction(PillView.Action action) {
+                perform(action);
+            }
+
+            @Override
+            public void onSeek(long position) {
+                guard(() -> nowPlaying.seekTo(position));
+            }
+
+            @Override
+            public void onClose() {
+                guard(() -> sheet.setOpen(false));
+            }
+        });
+
         root.getViewTreeObserver().addOnPreDrawListener(this);
         nowPlaying = new NowPlaying(root.getContext(), next -> guard(() -> {
             track = next;
             if (pill == null) return;
             pill.setTrack(next);
+            sheet.setTrack(next);
             root.invalidate();
             fadeTo(isWanted());
         }));
         nowPlaying.start();
     }
 
+    private void perform(PillView.Action action) {
+        guard(() -> {
+            if (action == PillView.Action.EXPAND) sheet.setOpen(true);
+            else nowPlaying.perform(action);
+        });
+    }
+
     private void remove() {
         if (fade != null) fade.cancel();
-        if (nowPlaying != null) nowPlaying.stop();
+        if (nowPlaying != null) nowPlaying.stop(); // Avisa una última vez.
+        if (sheet != null) sheet.remove();
+        sheet = null;
         if (indicationArea != null) indicationArea.setClipBounds(null);
         if (pill != null) {
             root.getViewTreeObserver().removeOnPreDrawListener(this);
@@ -253,7 +295,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         nowPlaying = null;
         pill = null;
         track = null;
-        start = end = indicationArea = null;
+        start = end = indicationArea = fingerprint = null;
         wanted = false;
         shown = 0f;
     }
@@ -277,7 +319,10 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         float doze = dozeAmount();
         float ambient = Prefs.PILL_AOD.get(settings) ? doze : 0f;
         pill.setAmbient(ambient);
-        pill.setTransitionAlpha(shown * Math.max(follow, ambient));
+        // Con los controles abiertos la píldora sobra: se funden una con otros.
+        sheet.follow(doze > 0f ? 0f : follow * root.getAlpha(), pill, fingerprint, start);
+        float open = sheet.progress();
+        pill.setTransitionAlpha(shown * Math.max(follow, ambient) * Math.max(0f, 1f - 2f * open));
 
         // El texto de indicaciones se mueve unos píxeles en AOD para no quemar la pantalla.
         View area = indicationArea;
@@ -285,7 +330,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         pill.setTranslationY((area == null ? 0f : area.getTranslationY())
                 - dp(Prefs.PILL_OFFSET.get(settings)));
         if (area != null) {
-            boolean covered = wanted && (doze < 0.5f || ambient > 0f);
+            boolean covered = wanted && open < 0.5f && (doze < 0.5f || ambient > 0f);
             area.setClipBounds(covered ? NOTHING : null);
         }
         if (start != null && end != null && end.getLeft() > start.getRight()) {
@@ -300,6 +345,9 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         if (end == null || end.getParent() != root) end = find("end_button");
         if (indicationArea == null || indicationArea.getParent() != root) {
             indicationArea = find("keyguard_indication_area");
+        }
+        if (fingerprint == null || fingerprint.getParent() != root) {
+            fingerprint = find("device_entry_icon_view");
         }
     }
 

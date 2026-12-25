@@ -18,6 +18,9 @@ Desactivada por defecto. Muestra entre los dos accesos rápidos del bloqueo lo q
 (cualquier app con controles multimedia) y puede ocultar el reproductor grande. No reconoce la música
 del ambiente, como hace «Now Playing» en los Pixel. En pausa se queda 10 minutos.
 
+Al tocar la carátula se abren los controles completos, justo encima de la huella; se cierran al tocar
+fuera o en la carátula grande. Tocar el texto pausa o reanuda.
+
 Ese hueco es también el del texto de indicaciones («Cargando…»), que se oculta mientras se ve la
 píldora. Los avisos de huella, rostro y seguridad la apartan un momento.
 
