@@ -15,6 +15,10 @@ public final class Main implements IXposedHookLoadPackage {
     @Override
     public void handleLoadPackage(LoadPackageParam lpp) {
         if (!SYSTEMUI.equals(lpp.packageName) || !SYSTEMUI.equals(lpp.processName)) return;
+        // SystemUI se vuelve a cargar a sí mismo con otro ClassLoader, donde no están sus clases.
+        if (!hasClass(lpp.classLoader, "com.android.systemui.shade.NotificationShadeWindowView")) {
+            return;
+        }
         settings = new RemoteSettings();
         settings.start();
         // Por separado: si una versión de SystemUI rompe uno, los demás siguen funcionando.
@@ -22,6 +26,15 @@ public final class Main implements IXposedHookLoadPackage {
         install("huella y rostro", () -> new RippleHook().install(lpp.classLoader));
         install("PIN y patrón", () -> new BouncerHook().install(lpp.classLoader));
         install("píldora", () -> new PillHook().install(lpp.classLoader));
+    }
+
+    private static boolean hasClass(ClassLoader loader, String name) {
+        try {
+            loader.loadClass(name);
+            return true;
+        } catch (ClassNotFoundException e) {
+            return false;
+        }
     }
 
     private static void install(String name, Runnable hook) {
