@@ -17,6 +17,10 @@ public abstract class XC_MethodHook {
         boolean returnEarly;
         private final Map<String, Object> extras = new HashMap<>();
 
+        public Object getResult() {
+            return result;
+        }
+
         public void setResult(Object value) {
             result = value;
             returnEarly = true;

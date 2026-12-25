@@ -149,20 +149,13 @@ public final class Prefs {
             "pill_tap", R.string.pill_tap, R.array.pill_action_names, PillView.Action.PLAY_PAUSE);
     public static final EnumPref<PillView.Action> PILL_LONG_PRESS = new EnumPref<>(
             "pill_long_press", R.string.pill_long_press, R.array.pill_action_names,
-            PillView.Action.NEXT);
-    public static final BoolPref PILL_EXPAND =
-            new BoolPref("pill_expand", R.string.pill_expand, true);
-    /** Más opaco que la píldora: puede quedar sobre notificaciones. */
-    public static final IntPref PILL_CARD_OPACITY =
-            new IntPref("pill_card_opacity", R.string.pill_card_opacity, 85, 0, 100, 5);
-    public static final IntPref PILL_CARD_SIZE =
-            new IntPref("pill_card_size", R.string.pill_card_size, 100, 70, 150, 5);
-    public static final IntPref PILL_CARD_WIDTH =
-            new IntPref("pill_card_width", R.string.pill_card_width, 100, 70, 100, 5);
-    public static final IntPref PILL_CARD_CORNERS =
-            new IntPref("pill_card_corners", R.string.pill_card_corners, 28, 0, 60, 2);
+            PillView.Action.EXPAND);
+    public static final IntPref PLAYER_BLUR =
+            new IntPref("player_blur", R.string.player_blur, 30, 0, 100, 5);
+    public static final IntPref PLAYER_DIM =
+            new IntPref("player_dim", R.string.player_dim, 50, 0, 100, 5);
     public static final IntPref PILL_CARD_DURATION =
-            new IntPref("pill_card_duration", R.string.pill_card_duration, 300, 50, 1500, 50);
+            new IntPref("pill_card_duration", R.string.pill_card_duration, 400, 50, 1500, 50);
     public static final BoolPref PILL_AOD = new BoolPref("pill_aod", R.string.pill_aod, false);
     public static final EnumPref<PillView.TextColor> PILL_TEXT_COLOR = new EnumPref<>(
             "pill_text_color", R.string.pill_text_color, R.array.pill_text_color_names,
@@ -186,6 +179,20 @@ public final class Prefs {
     /** El texto de indicaciones ocupa el mismo sitio que la píldora. */
     public static final BoolPref PILL_YIELD =
             new BoolPref("pill_yield", R.string.pill_yield, true);
+
+    public static final BoolPref BUBBLE_ENABLED =
+            new BoolPref("bubble_enabled", R.string.bubble_enabled, false);
+    public static final IntPref BUBBLE_ICONS =
+            new IntPref("bubble_icons", R.string.bubble_icons, 4, 0, 8, 1);
+    /** 0 para no anunciarlas. */
+    public static final IntPref BUBBLE_ANNOUNCE =
+            new IntPref("bubble_announce", R.string.bubble_announce, 4, 0, 15, 1);
+    public static final BoolPref BUBBLE_AOD =
+            new BoolPref("bubble_aod", R.string.bubble_aod, true);
+    public static final IntPref BUBBLE_HEIGHT =
+            new IntPref("bubble_height", R.string.bubble_height, 34, 24, 52, 2);
+    public static final IntPref BUBBLE_DURATION =
+            new IntPref("bubble_duration", R.string.bubble_duration, 450, 100, 1500, 50);
 
     private static final Predicate<Bundle> EXIT_MOVES =
             b -> not(EXIT_STYLE.get(b), ExitEffect.STOCK, ExitEffect.INSTANT);
@@ -246,16 +253,13 @@ public final class Prefs {
                     new Row(PILL_OPACITY, false, PILL_ENABLED::get),
                     new Row(PILL_CONTENT, false, PILL_ENABLED::get),
                     new Row(PILL_ICON, false, PILL_ENABLED::get),
-                    new Row(PILL_EXPAND, false, PILL_ENABLED::get),
                     new Row(PILL_TAP, false, PILL_ENABLED::get),
                     new Row(PILL_LONG_PRESS, false, PILL_ENABLED::get),
                     new Row(PILL_LINGER, false, PILL_ENABLED::get),
                     new Row(PILL_AOD, false, PILL_ENABLED::get),
-                    new Row(PILL_CARD_SIZE, true, Prefs::opensControls),
-                    new Row(PILL_CARD_WIDTH, true, Prefs::opensControls),
-                    new Row(PILL_CARD_CORNERS, true, Prefs::opensControls),
+                    new Row(PLAYER_BLUR, true, Prefs::opensControls),
                     new Row(PILL_CARD_DURATION, true, Prefs::opensControls),
-                    new Row(PILL_CARD_OPACITY, true, Prefs::opensControls),
+                    new Row(PLAYER_DIM, true, Prefs::opensControls),
                     new Row(PILL_TEXT_COLOR, true, PILL_ENABLED::get),
                     new Row(PILL_TEXT_SIZE, true, PILL_ENABLED::get),
                     new Row(PILL_HEIGHT, true, PILL_ENABLED::get),
@@ -264,7 +268,15 @@ public final class Prefs {
                     new Row(PILL_OFFSET, true, PILL_ENABLED::get),
                     new Row(PILL_BORDER, true, PILL_ENABLED::get),
                     new Row(PILL_PROGRESS, true, PILL_ENABLED::get),
-                    new Row(PILL_YIELD, true, PILL_ENABLED::get))));
+                    new Row(PILL_YIELD, true, PILL_ENABLED::get))),
+            // Los colores, el borde y el tamaño del texto son los de la píldora.
+            new Section(R.string.bubble_title, null, List.of(
+                    new Row(BUBBLE_ENABLED, false, b -> true),
+                    new Row(BUBBLE_ICONS, false, BUBBLE_ENABLED::get),
+                    new Row(BUBBLE_ANNOUNCE, false, BUBBLE_ENABLED::get),
+                    new Row(BUBBLE_AOD, false, BUBBLE_ENABLED::get),
+                    new Row(BUBBLE_HEIGHT, true, BUBBLE_ENABLED::get),
+                    new Row(BUBBLE_DURATION, true, BUBBLE_ENABLED::get))));
 
     private Prefs() {}
 
@@ -283,9 +295,9 @@ public final class Prefs {
         return out;
     }
 
-    /** Si hay píldora y algo de ella abre los controles. */
+    /** Si hay píldora y algo de ella abre el reproductor. */
     static boolean opensControls(Bundle b) {
-        return PILL_ENABLED.get(b) && (PILL_EXPAND.get(b) || PILL_TAP.get(b) == PillView.Action.EXPAND
+        return PILL_ENABLED.get(b) && (PILL_TAP.get(b) == PillView.Action.EXPAND
                 || PILL_LONG_PRESS.get(b) == PillView.Action.EXPAND);
     }
 

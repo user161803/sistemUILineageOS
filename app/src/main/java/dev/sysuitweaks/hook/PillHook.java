@@ -18,13 +18,15 @@ import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import dev.sysuitweaks.Prefs;
+import dev.sysuitweaks.pill.BubbleView;
 import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.PlayerCard;
 import dev.sysuitweaks.pill.PlayerSheet;
 import dev.sysuitweaks.pill.Track;
 
 /**
- * Pone una píldora con lo que suena entre los dos accesos rápidos del bloqueo.
+ * Pone una píldora con lo que suena entre los dos accesos rápidos del bloqueo, y con ella la burbuja
+ * de notificaciones, que comparte la fila.
  *
  * Es una vista más de keyguard_root_view, así que SystemUI la desvanece y mueve con el resto. Ese
  * hueco lo comparte con el texto de indicaciones ("Cargando…"), que se oculta mientras se ve.
@@ -32,6 +34,10 @@ import dev.sysuitweaks.pill.Track;
 final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     private static final String WINDOW = "com.android.systemui.shade.NotificationShadeWindowView";
     private static final String MEDIA = "com.android.systemui.media.controls.ui.controller.";
+    /** Los sitios del reproductor, según MediaHierarchyManager. */
+    private static final int PLAYER_IN_QUICK_SETTINGS = 0;
+    private static final int PLAYER_IN_COLLAPSED_SETTINGS = 1;
+    private static final int PLAYER_ON_LOCKSCREEN = 2;
     private static final String PANEL =
             "com.android.systemui.shade.NotificationPanelViewController";
     private static final String INDICATIONS =
@@ -39,6 +45,8 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     private static final int STATE_KEYGUARD = 1;
     private static final int FADE_MS = 250;
     private static final int GAP_DP = 8;
+    /** ConstraintLayout.LayoutParams.PARENT_ID */
+    private static final int PARENT_ID = 0;
     private static final Rect NOTHING = new Rect();
     /**
      * Tipos de indicación que no conviene tapar: carga mal alineada, respuestas pasajeras, usuario
@@ -53,6 +61,9 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     private View indicationArea;
     private PillView pill;
     private PlayerSheet sheet;
+    private final BubbleHook notifications = new BubbleHook();
+    private BubbleView bubble;
+    private View shared;
     private View fingerprint;
     private NowPlaying nowPlaying;
     private Track track;
@@ -65,6 +76,8 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     private float shown;
     /** Alfa que SystemUI da a los accesos rápidos. */
     private float follow = 1f;
+    /** Lo que deja ver del bloqueo el reproductor abierto. */
+    private float behind = 1f;
     private boolean broken;
 
     void install(ClassLoader loader) {
@@ -75,21 +88,27 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
                 window.post(() -> guard(() -> attach(window)));
             }
         });
-        optional("cerrar los controles al tocar fuera", () -> XposedHelpers.findAndHookMethod(
+        optional("burbuja de notificaciones", () -> notifications.install(loader));
+        optional("cerrar la lista al tocar fuera", () -> XposedHelpers.findAndHookMethod(
                 WINDOW, loader, "dispatchTouchEvent", MotionEvent.class, new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
-                if (sheet == null) return;
-                guard(() -> sheet.onWindowTouch((MotionEvent) param.args[0]));
+                if (bubble == null) return;
+                guard(() -> {
+                    if (notifications.onWindowTouch((MotionEvent) param.args[0])) {
+                        param.setResult(true);
+                    }
+                });
             }
         }));
         Main.onSettingsChanged(() -> guard(this::apply));
 
         // Lo que sigue es prescindible: sin ello la píldora funciona, pero con menos opciones.
         optional("ocultar el reproductor", () -> {
-            hideFrom(loader, "KeyguardMediaController", "refreshMediaPosition");
-            hideFrom(loader, "MediaHierarchyManager", "calculateLocation");
+            hidePlayer(loader);
+            keepPlayerInQuickSettings(loader);
         });
+        optional("mudar el reproductor sin que se vea", () -> movePlayerAtOnce(loader));
         optional("mantener el reloj grande", () -> keepLargeClock(loader));
         optional("dejar paso a los avisos", () -> hookAll(loader, INDICATIONS, "updateIndication",
                 new XC_MethodHook() {
@@ -100,7 +119,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         }));
     }
 
-    private static void optional(String name, Runnable hook) {
+    static void optional(String name, Runnable hook) {
         try {
             hook.run();
         } catch (Throwable t) {
@@ -117,18 +136,17 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     }
 
     /**
-     * Hace creer a ese método que el usuario ha desactivado el reproductor del bloqueo en los
+     * Hace creer a SystemUI que el usuario ha desactivado el reproductor del bloqueo en los
      * ajustes de Android. No se toca el ajuste de verdad, que sobreviviría al módulo.
      */
-    private void hideFrom(ClassLoader loader, String type, String method) {
+    private void hidePlayer(ClassLoader loader) {
+        String type = MEDIA + "KeyguardMediaController";
         String allowed = "allowMediaPlayerOnLockScreen";
-        XposedHelpers.findField(XposedHelpers.findClass(MEDIA + type, loader), allowed);
-        hookAll(loader, MEDIA + type, method, new XC_MethodHook() {
+        XposedHelpers.findField(XposedHelpers.findClass(type, loader), allowed);
+        hookAll(loader, type, "refreshMediaPosition", new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
-                if (type.equals("KeyguardMediaController")) {
-                    statusBar = Main.fieldOrNull(param.thisObject, "statusBarStateController");
-                }
+                statusBar = Main.fieldOrNull(param.thisObject, "statusBarStateController");
                 if (!hidesPlayer()
                         || !XposedHelpers.getBooleanField(param.thisObject, allowed)) return;
                 XposedHelpers.setBooleanField(param.thisObject, allowed, false);
@@ -144,8 +162,44 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         });
     }
 
+    /**
+     * El reproductor es una sola vista que viaja entre el bloqueo y los ajustes rápidos. Sin sitio en
+     * el bloqueo, espera en los ajustes plegados, que es de donde viene al bloquear, y pasa a los
+     * desplegados en cuanto empiezan a bajar.
+     */
+    private void keepPlayerInQuickSettings(ClassLoader loader) {
+        hookAll(loader, MEDIA + "MediaHierarchyManager", "calculateLocation",
+                new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                if (hidesPlayer() && Integer.valueOf(PLAYER_ON_LOCKSCREEN).equals(
+                        param.getResult())) {
+                    param.setResult(XposedHelpers.getFloatField(param.thisObject, "qsExpansion") > 0f
+                            ? PLAYER_IN_QUICK_SETTINGS : PLAYER_IN_COLLAPSED_SETTINGS);
+                }
+            }
+        });
+    }
+
+    /** Si se animaran, esas mudanzas cruzarían la pantalla de bloqueo por encima de todo. */
+    private void movePlayerAtOnce(ClassLoader loader) {
+        String type = MEDIA + "MediaHierarchyManager";
+        String state = "statusbarState";
+        XposedHelpers.findField(XposedHelpers.findClass(type, loader), state);
+        hookAll(loader, type, "shouldAnimateTransition", new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                if (hidesPlayer() && XposedHelpers.getIntField(param.thisObject, state)
+                        == BubbleHook.STATE_KEYGUARD) {
+                    param.setResult(false);
+                }
+            }
+        });
+    }
+
     private boolean hidesPlayer() {
-        return pill != null && Prefs.PILL_HIDE_PLAYER.get(settings);
+        return pill != null && Prefs.PILL_ENABLED.get(settings)
+                && Prefs.PILL_HIDE_PLAYER.get(settings);
     }
 
     /**
@@ -204,18 +258,23 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     private void apply() {
         settings = Main.prefs();
         if (root == null) return;
-        if (!Prefs.PILL_ENABLED.get(settings)) {
+        boolean collects = Prefs.BUBBLE_ENABLED.get(settings);
+        if (!Prefs.PILL_ENABLED.get(settings) && !collects) {
             remove();
             return;
         }
         if (pill == null) add();
+        if (collects && bubble == null) {
+            bubble = notifications.add(root);
+        } else if (!collects && bubble != null) {
+            notifications.remove();
+            bubble = null;
+        }
+        notifications.setSettings(settings);
         pill.setSettings(settings);
         sheet.setSettings(settings);
         nowPlaying.setLinger(Prefs.PILL_LINGER.get(settings));
-        boolean expands = Prefs.PILL_EXPAND.get(settings);
-        pill.setListeners(() -> perform(Prefs.PILL_TAP.get(settings)),
-                expands ? () -> perform(PillView.Action.EXPAND) : null);
-        anchor();
+        anchorAll();
         root.invalidate();
     }
 
@@ -223,6 +282,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         pill = new PillView(root.getContext());
         pill.setId(pillId); // ConstraintLayout exige que todos sus hijos tengan id.
         pill.setVisibility(View.GONE);
+        pill.setOnClickListener(v -> perform(Prefs.PILL_TAP.get(settings)));
         pill.setOnLongClickListener(v -> {
             perform(Prefs.PILL_LONG_PRESS.get(settings));
             return true;
@@ -230,8 +290,8 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         root.addView(pill, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        sheet = new PlayerSheet(root, root.getRootView().findViewById(
-                id(root, "shared_notification_container")), new PlayerCard.Listener() {
+        shared = root.getRootView().findViewById(id(root, "shared_notification_container"));
+        sheet = new PlayerSheet(root, shared, new PlayerCard.Listener() {
             @Override
             public void onAction(PillView.Action action) {
                 perform(action);
@@ -260,45 +320,60 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         nowPlaying.start();
     }
 
+    private boolean anchorAll() {
+        boolean moved = anchor(pill, ViewGroup.LayoutParams.WRAP_CONTENT, pill.heightPx());
+        if (bubble != null) moved |= anchor(bubble, root.getWidth(), bubble.heightPx());
+        return moved;
+    }
+
     /**
-     * Sujeta la píldora entre los atajos. Hay que repetirlo: cuando SystemUI recoloca el bloqueo
+     * Sujeta la vista entre los atajos. Hay que repetirlo: cuando SystemUI recoloca el bloqueo
      * (KeyguardBlueprintViewBinder) borra el sitio de todas las vistas y solo repone las suyas.
      *
      * @return si ha hecho falta cambiar algo
      */
-    private boolean anchor() {
+    private boolean anchor(View view, int width, int height) {
         // ConstraintLayout es el de SystemUI: el módulo no puede usar la clase directamente.
         ViewGroup.MarginLayoutParams params =
-                (ViewGroup.MarginLayoutParams) pill.getLayoutParams();
+                (ViewGroup.MarginLayoutParams) view.getLayoutParams();
         int startId = id(root, "start_button");
         int endId = id(root, "end_button");
-        int gap = dp(GAP_DP);
-        if (params.width == ViewGroup.LayoutParams.WRAP_CONTENT
-                && params.height == pill.heightPx()
+        // La burbuja puede ser más ancha que el hueco: va centrada en la pantalla.
+        boolean fits = view == pill;
+        int gap = fits ? dp(GAP_DP) : 0;
+        String left = fits ? "leftToRight" : "leftToLeft";
+        String right = fits ? "rightToLeft" : "rightToRight";
+        int leftId = fits ? startId : PARENT_ID;
+        int rightId = fits ? endId : PARENT_ID;
+        if (params.width == width && params.height == height
                 && params.leftMargin == gap && params.rightMargin == gap
-                && XposedHelpers.getIntField(params, "leftToRight") == startId
-                && XposedHelpers.getIntField(params, "rightToLeft") == endId
+                && XposedHelpers.getIntField(params, left) == leftId
+                && XposedHelpers.getIntField(params, right) == rightId
                 && XposedHelpers.getIntField(params, "topToTop") == startId
                 && XposedHelpers.getIntField(params, "bottomToBottom") == startId
                 && XposedHelpers.getBooleanField(params, "constrainedWidth")) {
             return false;
         }
-        params.width = ViewGroup.LayoutParams.WRAP_CONTENT;
-        params.height = pill.heightPx();
+        params.width = width;
+        params.height = height;
         params.leftMargin = params.rightMargin = gap;
-        XposedHelpers.setIntField(params, "leftToRight", startId);
-        XposedHelpers.setIntField(params, "rightToLeft", endId);
+        XposedHelpers.setIntField(params, left, leftId);
+        XposedHelpers.setIntField(params, right, rightId);
         XposedHelpers.setIntField(params, "topToTop", startId);
         XposedHelpers.setIntField(params, "bottomToBottom", startId);
         XposedHelpers.setBooleanField(params, "constrainedWidth", true);
-        pill.setLayoutParams(params);
+        view.setLayoutParams(params);
         return true;
     }
 
     private void perform(PillView.Action action) {
         guard(() -> {
-            if (action == PillView.Action.EXPAND) sheet.setOpen(true);
-            else nowPlaying.perform(action);
+            if (action != PillView.Action.EXPAND) {
+                nowPlaying.perform(action);
+                return;
+            }
+            notifications.setOpen(false);
+            sheet.setOpen(true);
         });
     }
 
@@ -307,7 +382,10 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         if (nowPlaying != null) nowPlaying.stop(); // Avisa una última vez.
         if (sheet != null) sheet.remove();
         sheet = null;
-        shortcutsAlpha(1f);
+        notifications.remove();
+        bubble = null;
+        behind(1f);
+        if (fingerprint != null) fingerprint.setTransitionAlpha(1f);
         if (indicationArea != null) indicationArea.setClipBounds(null);
         if (pill != null) {
             root.getViewTreeObserver().removeOnPreDrawListener(this);
@@ -316,7 +394,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         nowPlaying = null;
         pill = null;
         track = null;
-        start = end = indicationArea = fingerprint = null;
+        start = end = indicationArea = fingerprint = shared = null;
         wanted = false;
         shown = 0f;
     }
@@ -330,9 +408,10 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     /** Se ajusta a lo que SystemUI haya hecho en este fotograma. */
     private void follow() {
         if (pill == null) return;
-        if (anchor()) {
-            // Hasta el próximo fotograma no estará en su sitio.
+        if (anchorAll()) {
+            // Hasta el próximo fotograma no estarán en su sitio.
             pill.setTransitionAlpha(0f);
+            if (bubble != null) bubble.setTransitionAlpha(0f);
             return;
         }
         nowPlaying.checkExpired();
@@ -347,13 +426,19 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         float ambient = Prefs.PILL_AOD.get(settings) ? doze : 0f;
         pill.setAmbient(ambient);
         shiftWithIndication();
-        sheet.follow(doze > 0f ? 0f : follow * root.getAlpha(), pill, fingerprint, start);
+        sheet.follow(doze > 0f ? 0f : follow * root.getAlpha(), pill, fingerprint);
         pill.setTransitionAlpha(shown * Math.max(follow, ambient) * sheet.pillAlpha());
-        shortcutsAlpha(sheet.shortcutsAlpha());
+        behind(sheet.behindAlpha());
+        notifications.follow(new BubbleHook.Frame(follow, doze, pill, wanted ? 1f : 0f,
+                hasWarning(), start, end, fingerprint, behind));
+        if (bubble != null && fingerprint != null) {
+            fingerprint.setTransitionAlpha(notifications.fingerprintAlpha());
+        }
 
         View area = indicationArea;
         if (area != null) {
-            boolean covered = wanted && (doze < 0.5f || ambient > 0f);
+            boolean covered = wanted && (doze < 0.5f || ambient > 0f)
+                    || notifications.coversIndication();
             area.setClipBounds(covered ? NOTHING : null);
         }
         if (start != null && end != null && end.getLeft() > start.getRight()) {
@@ -370,10 +455,20 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
                 - dp(Prefs.PILL_OFFSET.get(settings)));
     }
 
-    /** Aparte de "alpha", que es de SystemUI y dice si se ve el bloqueo. */
-    private void shortcutsAlpha(float alpha) {
-        if (start != null) start.setTransitionAlpha(alpha);
-        if (end != null) end.setTransitionAlpha(alpha);
+    /**
+     * Desvanece el bloqueo detrás del reproductor, salvo la huella. Se usa "transitionAlpha" porque
+     * "alpha" es de SystemUI y dice si se ve el bloqueo.
+     */
+    private void behind(float alpha) {
+        if (behind == alpha) return;
+        behind = alpha;
+        for (int i = 0; i < root.getChildCount(); i++) {
+            View child = root.getChildAt(i);
+            if (child != pill && child != bubble && child != fingerprint) {
+                child.setTransitionAlpha(alpha);
+            }
+        }
+        if (shared != null) shared.setTransitionAlpha(alpha);
     }
 
     private void findNeighbours() {
@@ -389,11 +484,14 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     }
 
     private boolean isWanted() {
-        if (track == null) return false;
-        if (!Prefs.PILL_YIELD.get(settings) || indications == null || dozeAmount() > 0.5f) {
-            return true;
-        }
-        return !IMPORTANT.contains(XposedHelpers.getIntField(indications, "mCurrIndicationType"));
+        return track != null && Prefs.PILL_ENABLED.get(settings) && !hasWarning();
+    }
+
+    /** Si hay que dejar paso a un aviso importante en el texto de indicaciones. */
+    private boolean hasWarning() {
+        return Prefs.PILL_YIELD.get(settings) && indications != null && dozeAmount() <= 0.5f
+                && IMPORTANT.contains(
+                        XposedHelpers.getIntField(indications, "mCurrIndicationType"));
     }
 
     /** 0 despierto, 1 en AOD; siempre 0 si no se está en el bloqueo. */
@@ -429,7 +527,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         return root.findViewById(id(root, name));
     }
 
-    private static int id(View view, String name) {
+    static int id(View view, String name) {
         return view.getResources().getIdentifier(name, "id", "com.android.systemui");
     }
 

@@ -1,38 +1,31 @@
 package dev.sysuitweaks.pill;
 
-import android.animation.ValueAnimator;
-import android.graphics.Rect;
 import android.graphics.RectF;
 import android.os.Bundle;
-import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.PathInterpolator;
+import android.view.WindowInsets;
 import android.widget.FrameLayout;
 
 import dev.sysuitweaks.Prefs;
 
 /**
- * Coloca los controles en que se convierte la píldora: en su sitio, debajo del icono de la huella, o
- * encima si no caben. Van por delante de las notificaciones y por detrás del PIN.
+ * Abre y cierra el reproductor en que se convierte la píldora. Va por delante de las notificaciones y
+ * por detrás del PIN, y deja libre el icono de la huella para poder desbloquear con él abierto.
  */
 public final class PlayerSheet {
-    private static final int MARGIN_DP = 12;
-    private static final int MIN_GAP_DP = 4;
-    private static final int GAP_DP = 12;
-    private static final int MAX_WIDTH_DP = 420;
-    /** Cuanto mayor, antes se cambia la píldora por el panel. */
+    private static final int GAP_DP = 16;
+    /** Cuanto mayor, antes se cambia la píldora por el reproductor. */
     private static final float SWAP = 4f;
+    /** Parte de la pantalla que hay que bajar el dedo para cerrarlo del todo. */
+    private static final float DRAG = 0.5f;
+    private static final int FLING_DP = 500;
 
     private final ViewGroup root;
     private final ViewGroup window;
     private final PlayerCard card;
-    private ValueAnimator animator;
-    private boolean open;
     /** 0 cerrado, 1 abierto. */
-    private float progress;
-    private boolean coversShortcuts;
+    private final Slide progress;
     private Bundle settings = Bundle.EMPTY;
     private int slowdown = 1;
 
@@ -42,11 +35,30 @@ public final class PlayerSheet {
         window = (ViewGroup) root.getParent();
         card = new PlayerCard(root.getContext(), listener);
         card.setVisibility(View.GONE);
+        card.setDrag(new PlayerCard.Drag() {
+            @Override
+            public void onDrag(float down) {
+                progress.set(1f - Math.min(1f, down / (DRAG * window.getHeight())));
+            }
+
+            @Override
+            public void onRelease(float velocity) {
+                boolean fling = Math.abs(velocity) > dp(FLING_DP);
+                setOpen(fling ? velocity < 0f : progress.get() > 0.6f);
+            }
+        });
+        progress = new Slide(() -> {
+            if (progress().get() == 0f && progress().target() == 0f) card.setVisibility(View.GONE);
+            root.invalidate();
+        });
         View below = notifications != null && notifications.getParent() == window
                 ? notifications : root;
         window.addView(card, window.indexOfChild(below) + 1, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    private Slide progress() {
+        return progress;
     }
 
     public void setSettings(Bundle settings) {
@@ -64,102 +76,59 @@ public final class PlayerSheet {
     }
 
     public void setOpen(boolean open) {
-        if (this.open == open) return;
-        this.open = open;
-        if (animator != null) animator.cancel();
         if (open) card.setVisibility(View.VISIBLE);
-        animator = ValueAnimator.ofFloat(progress, open ? 1f : 0f);
-        animator.setDuration((long) Prefs.PILL_CARD_DURATION.get(settings) * slowdown);
-        animator.setInterpolator(new PathInterpolator(0.2f, 0f, 0f, 1f));
-        animator.addUpdateListener(a -> {
-            progress = (float) a.getAnimatedValue();
-            if (progress == 0f && !this.open) card.setVisibility(View.GONE);
-            root.invalidate();
-        });
-        animator.start();
+        progress.to(open ? 1f : 0f, (long) Prefs.PILL_CARD_DURATION.get(settings) * slowdown);
+        root.invalidate();
+    }
+
+    public boolean isOpen() {
+        return progress.target() > 0f;
     }
 
     public void remove() {
-        if (animator != null) animator.cancel();
+        progress.set(0f);
         window.removeView(card);
     }
 
-    /** Cierra al tocar fuera. El toque sigue su curso: se puede desbloquear de una vez. */
-    public void onWindowTouch(MotionEvent event) {
-        if (!open || event.getActionMasked() != MotionEvent.ACTION_DOWN) return;
-        Rect bounds = new Rect();
-        card.getHitRect(bounds);
-        if (!bounds.contains((int) event.getX(), (int) event.getY())) setOpen(false);
-    }
-
     /**
-     * @param alpha visibilidad que SystemUI da al bloqueo; sin él los controles no pintan nada
+     * @param alpha visibilidad que SystemUI da al bloqueo; sin él el reproductor no pinta nada
      * @param fingerprint icono de la huella o del candado
      */
-    public void follow(float alpha, PillView pill, View fingerprint, View start) {
-        coversShortcuts = false;
+    public void follow(float alpha, PillView pill, View fingerprint) {
         if (card.getVisibility() == View.GONE) return;
         if (alpha < 0.05f) {
             closeNow();
             return;
         }
-        int width = Math.round(Prefs.PILL_CARD_WIDTH.percent(settings)
-                * Math.min(window.getWidth() - 2 * dp(MARGIN_DP), dp(MAX_WIDTH_DP)));
-        ViewGroup.LayoutParams params = card.getLayoutParams();
-        if (params.width != width) {
-            params.width = width;
-            card.setLayoutParams(params);
-        }
-        int height = card.getHeight();
-        // Hasta que se mida por primera vez no se sabe dónde va.
-        if (height == 0) {
+        WindowInsets insets = card.getRootWindowInsets();
+        int top = insets == null ? 0 : insets.getInsets(WindowInsets.Type.systemBars()
+                | WindowInsets.Type.displayCutout()).top;
+        boolean low = fingerprint != null && fingerprint.getHeight() > 0
+                && fingerprint.getTop() >= root.getHeight() / 2;
+        int bottom = low ? window.getHeight() - fingerprint.getTop() : dp(GAP_DP);
+        card.setSpace(top + dp(GAP_DP / 2), bottom + dp(GAP_DP));
+        card.setFingerprint(low ? fingerprint : null);
+        // Hasta que se mida por primera vez no se sabe dónde va nada.
+        if (card.getHeight() == 0 || card.isLayoutRequested()) {
             card.setAlpha(0f);
             return;
         }
-
-        boolean hasIcon = isLow(fingerprint);
-        int free = root.getHeight() - height - (hasIcon ? fingerprint.getBottom() : 0);
-        float top;
-        if (free >= 2 * dp(MIN_GAP_DP)) {
-            // Donde está la píldora, tapando los atajos.
-            coversShortcuts = true;
-            top = root.getHeight() - height - Math.min(dp(MARGIN_DP), free / 2f);
-        } else {
-            // No cabe debajo de la huella: encima. Apaisado puede no caber tampoco, y entonces
-            // mejor tapar algo de abajo que salirse por arriba.
-            int bottom = Math.min(hasIcon ? fingerprint.getTop() : root.getHeight(),
-                    isLow(start) ? start.getTop() : root.getHeight());
-            top = Math.max(dp(GAP_DP), bottom - dp(GAP_DP) - height);
-        }
-
-        // Crece desde la píldora, que al empezar tiene que caer dentro.
-        RectF from = pill.boundsInParent();
-        float first = Math.max(from.bottom - height, Math.min(from.top, top));
-        float y = first + (top - first) * progress;
-        card.setTranslationY(y - card.getTop());
-        from.offset(-card.getLeft(), -y);
-        card.setShape(progress, from, pill);
-        card.setAlpha(alpha * Math.min(1f, progress * SWAP));
+        card.setShape(progress.get(), pill.boundsInParent(), pill);
+        card.setAlpha(alpha * Math.min(1f, progress.get() * SWAP));
     }
 
-    /** Lo que queda de la píldora: el panel la releva nada más empezar a crecer. */
+    /** Lo que queda de la píldora: el reproductor la releva nada más empezar a crecer. */
     public float pillAlpha() {
-        return Math.max(0f, 1f - progress * SWAP);
+        return Math.max(0f, 1f - progress.get() * SWAP);
     }
 
-    /** El panel es translúcido, así que los atajos que tapa se tienen que ir. */
-    public float shortcutsAlpha() {
-        return coversShortcuts ? Math.max(0f, 1f - progress * 2f) : 1f;
-    }
-
-    private boolean isLow(View view) {
-        return view != null && view.getHeight() > 0 && view.getTop() >= root.getHeight() / 2;
+    /** Lo que queda del bloqueo: el reproductor es translúcido, así que se tiene que ir. */
+    public float behindAlpha() {
+        return Math.max(0f, 1f - progress.get() * 2f);
     }
 
     public void closeNow() {
-        if (animator != null) animator.cancel();
-        open = false;
-        progress = 0f;
+        progress.set(0f);
         card.setVisibility(View.GONE);
     }
 

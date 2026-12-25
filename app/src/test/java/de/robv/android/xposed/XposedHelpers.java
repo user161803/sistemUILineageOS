@@ -80,6 +80,14 @@ public final class XposedHelpers {
         }
     }
 
+    public static Object getStaticObjectField(Class<?> type, String name) {
+        try {
+            return findField(type, name).get(null);
+        } catch (IllegalAccessException e) {
+            throw new AssertionError(e);
+        }
+    }
+
     public static void setObjectField(Object target, String name, Object value) {
         try {
             findField(target.getClass(), name).set(target, value);

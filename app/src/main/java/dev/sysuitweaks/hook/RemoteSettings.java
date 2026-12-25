@@ -62,7 +62,8 @@ final class RemoteSettings {
             // Forzar la lectura aquí: el Bundle llega comprimido y se abre al primer acceso.
             String summary = Prefs.EXIT_STYLE.get(loaded) + ", " + Prefs.RIPPLE_STYLE.get(loaded) + ", "
                     + Prefs.BOUNCER_STYLE.get(loaded)
-                    + (Prefs.PILL_ENABLED.get(loaded) ? ", píldora" : "");
+                    + (Prefs.PILL_ENABLED.get(loaded) ? ", píldora" : "")
+                    + (Prefs.BUBBLE_ENABLED.get(loaded) ? ", burbuja" : "");
             current = loaded;
             Runnable changed = listener;
             if (changed != null) new Handler(Looper.getMainLooper()).post(changed);

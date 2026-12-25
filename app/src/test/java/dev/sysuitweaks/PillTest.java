@@ -159,7 +159,12 @@ public class PillTest {
         assertFalse(media.visible);
         assertTrue("el ajuste de SystemUI debe quedar como estaba",
                 media.allowMediaPlayerOnLockScreen);
-        assertEquals(1, hierarchy.calculateLocation());
+        assertEquals("donde ya estaba al bloquear", 1, hierarchy.calculateLocation());
+        hierarchy.qsExpansion = 0.01f;
+        assertEquals("se muda antes de que se vean", 0, hierarchy.calculateLocation());
+        assertFalse("sin cruzar la pantalla", hierarchy.shouldAnimateTransition(0, 1));
+        hierarchy.statusbarState = 0;
+        assertTrue("fuera del bloqueo, como siempre", hierarchy.shouldAnimateTransition(0, 1));
 
         play("Una canción con un título larguísimo que no cabe", "Artista",
                 PlaybackState.STATE_PLAYING);
@@ -221,7 +226,7 @@ public class PillTest {
     }
 
     @Test
-    public void coverOpensControls_textDoesNot() throws Exception {
+    public void longPressOpensFullPlayer_tapPauses() throws Exception {
         set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
         play("Canción", "Artista", PlaybackState.STATE_PLAYING);
         idle(400);
@@ -232,85 +237,62 @@ public class PillTest {
                 > window.indexOfChild(window.findViewById(SHARED)));
         assertTrue("detrás del PIN", window.indexOfChild(card) < window.getChildCount() - 1);
 
+        tap(pill.getLeft() + dp(20), centerY(pill));
         tap(pill.getRight() - dp(30), centerY(pill));
-        assertEquals("el texto no los abre", View.GONE, card.getVisibility());
+        assertEquals("tocarla no lo abre", View.GONE, card.getVisibility());
 
         // A medio camino: ni en el sitio de la píldora ni abierto del todo.
-        press(pill.getLeft() + dp(20), centerY(pill));
+        assertTrue(pill.performLongClick());
         for (int i = 0; i < 4; i++) {
-            idle(16);
+            idle(32);
             frame();
-            save("card_opening_" + i, 320);
+            save("player_opening_" + i, 891);
             assertTrue("la carátula se ve en el fotograma " + i, hasLightPixels(card));
         }
-        for (int i = 0; i < 3; i++) {
-            idle(200);
-            frame();
-        }
+        settle();
         assertEquals(1f, card.getAlpha(), 0f);
+        assertEquals("ocupa toda la pantalla", window.getWidth(), card.getWidth());
+        assertEquals(window.getHeight(), card.getHeight());
         assertEquals("la píldora deja paso", 0f, pill.getTransitionAlpha(), 0f);
-        Rect bounds = new Rect();
-        card.getHitRect(bounds);
-        assertTrue(bounds + " tapa la huella en " + fingerprint.getBottom(),
-                bounds.top >= fingerprint.getBottom());
-        assertTrue(bounds.top < start.getTop() && bounds.bottom > start.getBottom());
-        assertTrue(bounds.bottom < window.getHeight());
         assertEquals("los atajos no se transparentan", 0f, start.getTransitionAlpha(), 0f);
-        assertEquals(0f, end.getTransitionAlpha(), 0f);
-        assertTrue(bounds.height() > dp(120));
-        assertTrue(bounds.left >= dp(11) && bounds.right <= window.getWidth() - dp(11));
-        save("card", 320);
+        assertEquals(0f, window.findViewById(SHARED).getTransitionAlpha(), 0f);
+        assertEquals("se puede desbloquear", 1f, fingerprint.getTransitionAlpha(), 0f);
+        for (int i = 0; i < card.getChildCount(); i++) {
+            View child = card.getChildAt(i);
+            assertTrue("no tapa la huella", child.getBottom() <= fingerprint.getTop());
+            assertTrue(child.getHeight() > 0);
+        }
+        save("player", 891);
 
-        tap(bounds.centerX(), bounds.top + dp(8));
-        assertEquals("tocar dentro no los cierra", 1f, card.getAlpha(), 0f);
-        tap(bounds.centerX(), bounds.top - dp(60));
-        assertEquals("tocar fuera sí", View.GONE, card.getVisibility());
+        // Un arrastre corto lo devuelve; uno largo lo cierra.
+        drag(300, 300 + dp(60), 40);
+        assertEquals(View.VISIBLE, card.getVisibility());
+        assertEquals(1f, card.getAlpha(), 0f);
+        drag(300, 300 + dp(420), 40);
+        assertEquals(View.GONE, card.getVisibility());
         assertEquals(1f, pill.getTransitionAlpha(), 0f);
         assertEquals(1f, start.getTransitionAlpha(), 0f);
 
-        openControls();
-        card.getHitRect(bounds);
-        tap(bounds.left + dp(40), bounds.top + dp(40));
-        assertEquals("y tocar su carátula", View.GONE, card.getVisibility());
+        openPlayer();
+        tap(window.getWidth() / 2f, dp(200));
+        assertEquals("tocar la carátula lo cierra", View.GONE, card.getVisibility());
 
         // Al apagar la pantalla o pedir el PIN no debe quedarse abierto.
-        openControls();
+        openPlayer();
         start.setAlpha(0f);
         end.setAlpha(0f);
         frame();
         assertEquals(View.GONE, card.getVisibility());
-        assertEquals(1f, start.getTransitionAlpha(), 0f);
         start.setAlpha(1f);
         end.setAlpha(1f);
         frame();
-
-        // Con la huella muy abajo no cabe debajo: encima, y los atajos se quedan.
-        ViewGroup.MarginLayoutParams low =
-                (ViewGroup.MarginLayoutParams) fingerprint.getLayoutParams();
-        low.bottomMargin = dp(90);
-        fingerprint.setLayoutParams(low);
         frame();
-        openControls();
-        card.getHitRect(bounds);
-        assertTrue(bounds.bottom <= fingerprint.getTop());
         assertEquals(1f, start.getTransitionAlpha(), 0f);
-        tap(bounds.centerX(), bounds.top - dp(60));
-        assertEquals(View.GONE, card.getVisibility());
-        openControls();
-        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 0));
-        assertNull("quitarla abierta también quita el panel", card());
-        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
-        idle(400);
-        frame();
-        card = card();
-        pill = pill();
 
-        set(e -> e.putInt(Prefs.PILL_EXPAND.key(), 0));
-        frame();
-        tap(pill.getLeft() + dp(20), centerY(pill));
-        assertEquals("desactivado, es como el texto", View.GONE, card.getVisibility());
+        openPlayer();
         set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 0));
-        assertNull(card());
+        assertNull("quitarla abierta también quita el reproductor", card());
+        assertEquals(1f, start.getTransitionAlpha(), 0f);
         assertNoErrors();
     }
 
@@ -327,47 +309,34 @@ public class PillTest {
         return false;
     }
 
-    @Test
-    public void controlsFollowTheirSettings() throws Exception {
-        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
-        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
-        idle(400);
-        frame();
-        PlayerCard card = card();
-        openControls();
-        int width = card.getWidth();
-        int height = card.getHeight();
-        // Con los controles abiertos cambian al momento.
-        set(e -> e.putInt(Prefs.PILL_CARD_SIZE.key(), 70).putInt(Prefs.PILL_CARD_WIDTH.key(), 80)
-                .putInt(Prefs.PILL_CARD_CORNERS.key(), 0)
-                .putInt(Prefs.PILL_CARD_DURATION.key(), 1500));
-        frame();
-        frame();
-        assertEquals(0.8f * width, card.getWidth(), 1f);
-        assertEquals(0.7f * height, card.getHeight(), dp(4));
-        assertEquals(window.getWidth() / 2f, card.getX() + card.getWidth() / 2f, 1f);
-        save("small_card", 320);
-        tap(dp(5), dp(5));
-        assertEquals("600 ms no bastan para cerrarse", View.VISIBLE, card.getVisibility());
-        idle(1000);
-        frame();
-        assertEquals(View.GONE, card.getVisibility());
-
-        // Lo más grande no cabe debajo de la huella, pero sí entero encima.
-        set(e -> e.putInt(Prefs.PILL_CARD_SIZE.key(), 150).putInt(Prefs.PILL_CARD_WIDTH.key(), 70)
-                .putInt(Prefs.PILL_CARD_CORNERS.key(), 60)
-                .putInt(Prefs.PILL_CARD_DURATION.key(), 50));
-        openControls();
-        Rect bounds = new Rect();
-        card.getHitRect(bounds);
-        assertTrue(bounds.toString(), bounds.top > 0 && bounds.bottom <= fingerprint.getTop());
-        save("big_card", 600);
-        assertNoErrors();
+    private void openPlayer() {
+        assertTrue(pill().performLongClick());
+        settle();
+        assertEquals(View.VISIBLE, card().getVisibility());
     }
 
-    private void openControls() {
-        tap(pill().getLeft() + dp(20), centerY(pill()));
-        assertEquals(View.VISIBLE, card().getVisibility());
+    private void settle() {
+        for (int i = 0; i < 4; i++) {
+            idle(200);
+            frame();
+        }
+    }
+
+    /** Baja el dedo despacio, para que no cuente como impulso. */
+    private void drag(float fromY, float toY, int steps) {
+        float x = dp(12);
+        long now = SystemClock.uptimeMillis();
+        window.dispatchTouchEvent(
+                MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, fromY, 0));
+        for (int i = 1; i <= steps; i++) {
+            float y = fromY + (toY - fromY) * i / steps;
+            window.dispatchTouchEvent(
+                    MotionEvent.obtain(now, now + 40L * i, MotionEvent.ACTION_MOVE, x, y, 0));
+            frame();
+        }
+        window.dispatchTouchEvent(MotionEvent.obtain(
+                now, now + 40L * steps + 400, MotionEvent.ACTION_UP, x, toY, 0));
+        settle();
     }
 
     private static float centerY(View view) {
@@ -643,9 +612,9 @@ public class PillTest {
         window.draw(new Canvas(bitmap));
         File dir = new File("build/previews");
         dir.mkdirs();
-        int top = window.getHeight() - dp(heightDp);
+        int top = Math.max(0, window.getHeight() - dp(heightDp));
         try (FileOutputStream out = new FileOutputStream(new File(dir, name + ".png"))) {
-            Bitmap.createBitmap(bitmap, 0, top, bitmap.getWidth(), dp(heightDp))
+            Bitmap.createBitmap(bitmap, 0, top, bitmap.getWidth(), bitmap.getHeight() - top)
                     .compress(Bitmap.CompressFormat.PNG, 100, out);
         }
     }

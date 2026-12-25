@@ -16,8 +16,6 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewOutlineProvider;
-import android.view.accessibility.AccessibilityNodeInfo;
-import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -53,8 +51,6 @@ public final class PillView extends LinearLayout {
     private int maxWidth = Integer.MAX_VALUE;
     private int foreground;
     private float ambient;
-    private Runnable onExpand;
-    private float downX = -1f;
 
     public PillView(Context context) {
         super(context);
@@ -119,41 +115,6 @@ public final class PillView extends LinearLayout {
         if (this.maxWidth == maxWidth) return;
         this.maxWidth = maxWidth;
         requestLayout();
-    }
-
-    /**
-     * @param onTap al tocar el texto
-     * @param onExpand al tocar la carátula, o null para que haga lo mismo que el texto
-     */
-    public void setListeners(Runnable onTap, Runnable onExpand) {
-        this.onExpand = onExpand;
-        setOnClickListener(v -> {
-            boolean cover = onExpand != null && isOnIcon(downX);
-            downX = -1f; // Un lector de pantalla pulsa sin tocar.
-            (cover ? onExpand : onTap).run();
-        });
-    }
-
-    /** Cuenta todo el extremo, no solo el icono: es pequeño para acertar con el dedo. */
-    private boolean isOnIcon(float x) {
-        if (x < 0 || icon.getVisibility() == GONE) return false;
-        return getLayoutDirection() == LAYOUT_DIRECTION_RTL
-                ? x >= icon.getLeft() - dp(4) : x <= icon.getRight() + dp(4);
-    }
-
-    @Override
-    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
-        super.onInitializeAccessibilityNodeInfo(info);
-        if (onExpand != null) info.addAction(AccessibilityAction.ACTION_EXPAND);
-    }
-
-    @Override
-    public boolean performAccessibilityAction(int action, Bundle arguments) {
-        if (onExpand != null && action == AccessibilityAction.ACTION_EXPAND.getId()) {
-            onExpand.run();
-            return true;
-        }
-        return super.performAccessibilityAction(action, arguments);
     }
 
     /** Alto elegido, en px. */
@@ -231,7 +192,6 @@ public final class PillView extends LinearLayout {
         if (event.getActionMasked() == MotionEvent.ACTION_DOWN && alpha < TOUCHABLE_ALPHA) {
             return false;
         }
-        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) downX = event.getX();
         return super.dispatchTouchEvent(event);
     }
 
@@ -250,6 +210,11 @@ public final class PillView extends LinearLayout {
     RectF iconBounds() {
         return icon.getVisibility() == GONE ? null : new RectF(
                 icon.getLeft(), icon.getTop(), icon.getRight(), icon.getBottom());
+    }
+
+    /** Redondeo de la carátula, para que deje un borde parejo. */
+    float iconCorner() {
+        return Math.max(0f, radius() - (heightPx() - icon.getWidth()) / 2f);
     }
 
     float radius() {
@@ -300,8 +265,7 @@ public final class PillView extends LinearLayout {
             if (kind == Icon.EQUALIZER) {
                 equalizer(canvas, size);
             } else {
-                float corner = Math.max(0f, radius() - (heightPx() - size) / 2);
-                (kind == Icon.ART ? artwork : NOTE).draw(canvas, size, corner, paint);
+                (kind == Icon.ART ? artwork : NOTE).draw(canvas, size, iconCorner(), paint);
             }
         }
 
