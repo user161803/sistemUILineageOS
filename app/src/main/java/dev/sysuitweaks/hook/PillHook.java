@@ -215,11 +215,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         boolean expands = Prefs.PILL_EXPAND.get(settings);
         pill.setListeners(() -> perform(Prefs.PILL_TAP.get(settings)),
                 expands ? () -> perform(PillView.Action.EXPAND) : null);
-        ViewGroup.LayoutParams params = pill.getLayoutParams();
-        if (params.height != pill.heightPx()) {
-            params.height = pill.heightPx();
-            pill.setLayoutParams(params);
-        }
+        anchor();
         root.invalidate();
     }
 
@@ -233,19 +229,6 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         });
         root.addView(pill, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        // ConstraintLayout es el de SystemUI: el módulo no puede usar la clase directamente.
-        ViewGroup.MarginLayoutParams params =
-                (ViewGroup.MarginLayoutParams) pill.getLayoutParams();
-        int startId = id(root, "start_button");
-        int endId = id(root, "end_button");
-        XposedHelpers.setIntField(params, "leftToRight", startId);
-        XposedHelpers.setIntField(params, "rightToLeft", endId);
-        XposedHelpers.setIntField(params, "topToTop", startId);
-        XposedHelpers.setIntField(params, "bottomToBottom", startId);
-        XposedHelpers.setBooleanField(params, "constrainedWidth", true);
-        params.leftMargin = params.rightMargin = dp(GAP_DP);
-        pill.setLayoutParams(params);
 
         sheet = new PlayerSheet(root, root.getRootView().findViewById(
                 id(root, "shared_notification_container")), new PlayerCard.Listener() {
@@ -275,6 +258,41 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
             fadeTo(isWanted());
         }));
         nowPlaying.start();
+    }
+
+    /**
+     * Sujeta la píldora entre los atajos. Hay que repetirlo: cuando SystemUI recoloca el bloqueo
+     * (KeyguardBlueprintViewBinder) borra el sitio de todas las vistas y solo repone las suyas.
+     *
+     * @return si ha hecho falta cambiar algo
+     */
+    private boolean anchor() {
+        // ConstraintLayout es el de SystemUI: el módulo no puede usar la clase directamente.
+        ViewGroup.MarginLayoutParams params =
+                (ViewGroup.MarginLayoutParams) pill.getLayoutParams();
+        int startId = id(root, "start_button");
+        int endId = id(root, "end_button");
+        int gap = dp(GAP_DP);
+        if (params.width == ViewGroup.LayoutParams.WRAP_CONTENT
+                && params.height == pill.heightPx()
+                && params.leftMargin == gap && params.rightMargin == gap
+                && XposedHelpers.getIntField(params, "leftToRight") == startId
+                && XposedHelpers.getIntField(params, "rightToLeft") == endId
+                && XposedHelpers.getIntField(params, "topToTop") == startId
+                && XposedHelpers.getIntField(params, "bottomToBottom") == startId
+                && XposedHelpers.getBooleanField(params, "constrainedWidth")) {
+            return false;
+        }
+        params.width = ViewGroup.LayoutParams.WRAP_CONTENT;
+        params.height = pill.heightPx();
+        params.leftMargin = params.rightMargin = gap;
+        XposedHelpers.setIntField(params, "leftToRight", startId);
+        XposedHelpers.setIntField(params, "rightToLeft", endId);
+        XposedHelpers.setIntField(params, "topToTop", startId);
+        XposedHelpers.setIntField(params, "bottomToBottom", startId);
+        XposedHelpers.setBooleanField(params, "constrainedWidth", true);
+        pill.setLayoutParams(params);
+        return true;
     }
 
     private void perform(PillView.Action action) {
@@ -312,6 +330,11 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     /** Se ajusta a lo que SystemUI haya hecho en este fotograma. */
     private void follow() {
         if (pill == null) return;
+        if (anchor()) {
+            // Hasta el próximo fotograma no estará en su sitio.
+            pill.setTransitionAlpha(0f);
+            return;
+        }
         nowPlaying.checkExpired();
         findNeighbours();
         fadeTo(isWanted());

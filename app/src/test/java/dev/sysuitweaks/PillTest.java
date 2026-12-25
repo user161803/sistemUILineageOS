@@ -478,6 +478,35 @@ public class PillTest {
         assertNoErrors();
     }
 
+    /** Al recolocar el bloqueo, SystemUI borra el sitio de todo y solo repone el de lo suyo. */
+    @Test
+    public void returnsToItsPlaceWhenLockscreenIsLaidOutAgain() {
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
+        idle(400);
+        frame();
+        PillView pill = pill();
+        Rect before = new Rect();
+        pill.getHitRect(before);
+
+        // Como KeyguardBlueprintViewBinder.
+        ConstraintSet all = new ConstraintSet();
+        all.clone(root);
+        for (int id : all.getKnownIds()) {
+            all.getConstraint(id).layout.copyFrom(new ConstraintSet.Layout());
+        }
+        all.applyTo(root);
+        constrain();
+        frame();
+        assertEquals("no se ve fuera de su sitio", 0f, pill.getTransitionAlpha(), 0f);
+        frame();
+        Rect after = new Rect();
+        pill.getHitRect(after);
+        assertEquals(before, after);
+        assertEquals(1f, pill.getTransitionAlpha(), 0f);
+        assertNoErrors();
+    }
+
     private void linger(Linger linger) {
         set(e -> e.putString(Prefs.PILL_LINGER.key(), linger.name()));
     }
