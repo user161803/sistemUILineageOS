@@ -12,6 +12,7 @@ import dev.sysuitweaks.anim.BouncerEffect;
 import dev.sysuitweaks.anim.Curve;
 import dev.sysuitweaks.anim.ExitEffect;
 import dev.sysuitweaks.anim.RippleEffect;
+import dev.sysuitweaks.pill.Linger;
 import dev.sysuitweaks.pill.PillView;
 
 /**
@@ -180,6 +181,8 @@ public final class Prefs {
             new BoolPref("pill_border", R.string.pill_border, false);
     public static final BoolPref PILL_PROGRESS =
             new BoolPref("pill_progress", R.string.pill_progress, false);
+    public static final EnumPref<Linger> PILL_LINGER = new EnumPref<>(
+            "pill_linger", R.string.pill_linger, R.array.pill_linger_names, Linger.TEN);
     /** El texto de indicaciones ocupa el mismo sitio que la píldora. */
     public static final BoolPref PILL_YIELD =
             new BoolPref("pill_yield", R.string.pill_yield, true);
@@ -246,6 +249,7 @@ public final class Prefs {
                     new Row(PILL_EXPAND, false, PILL_ENABLED::get),
                     new Row(PILL_TAP, false, PILL_ENABLED::get),
                     new Row(PILL_LONG_PRESS, false, PILL_ENABLED::get),
+                    new Row(PILL_LINGER, false, PILL_ENABLED::get),
                     new Row(PILL_AOD, false, PILL_ENABLED::get),
                     new Row(PILL_CARD_SIZE, true, Prefs::opensControls),
                     new Row(PILL_CARD_WIDTH, true, Prefs::opensControls),

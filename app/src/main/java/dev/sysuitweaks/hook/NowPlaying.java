@@ -12,14 +12,12 @@ import android.os.SystemClock;
 import java.util.List;
 import java.util.function.Consumer;
 
+import dev.sysuitweaks.pill.Linger;
 import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.Track;
 
 /** Sigue lo que suena en el móvil. SystemUI ya tiene el permiso para verlo. Hilo principal. */
 final class NowPlaying {
-    /** Tras pausar se sigue mostrando un rato, para poder reanudar. */
-    private static final long PAUSED_MS = 10 * 60 * 1000;
-
     private final MediaSessionManager manager;
     private final Consumer<Track> onChange;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -39,10 +37,14 @@ final class NowPlaying {
     private List<MediaController> sessions = List.of();
     /** La última que sonó. */
     private MediaController current;
-    private long lastPlaying;
+    private boolean playing;
+    private long pausedAt;
+    /** Tras pausar se sigue mostrando un rato, para poder reanudar. */
+    private Linger linger;
 
     /** @param onChange recibe null cuando no hay nada que mostrar */
-    NowPlaying(Context context, Consumer<Track> onChange) {
+    NowPlaying(Context context, Linger linger, Consumer<Track> onChange) {
+        this.linger = linger;
         this.onChange = onChange;
         manager = context.getSystemService(MediaSessionManager.class);
     }
@@ -55,6 +57,22 @@ final class NowPlaying {
     void stop() {
         manager.removeOnActiveSessionsChangedListener(onSessions);
         watch(List.of());
+    }
+
+    void setLinger(Linger linger) {
+        if (this.linger == linger) return;
+        this.linger = linger;
+        update();
+    }
+
+    /** Con el móvil dormido los avisos programados se retrasan; se comprueba al dibujar. */
+    void checkExpired() {
+        if (current != null && !playing && timeLeft() <= 0) handler.post(update);
+    }
+
+    private long timeLeft() {
+        if (linger == Linger.ALWAYS) return Long.MAX_VALUE;
+        return pausedAt + linger.millis() - SystemClock.elapsedRealtime();
     }
 
     void perform(PillView.Action action) {
@@ -94,15 +112,28 @@ final class NowPlaying {
             }
             if (same) next = session;
         }
-        long now = SystemClock.elapsedRealtime();
+        // P. ej. tras reiniciar SystemUI con la música en pausa.
+        if (next == null && linger == Linger.ALWAYS) next = firstPaused();
         current = next;
         if (current != null && isPlaying(current)) {
-            lastPlaying = now;
-        } else if (current != null) {
-            long left = lastPlaying + PAUSED_MS - now;
-            if (left <= 0) current = null; else handler.postDelayed(update, left);
+            playing = true;
+        } else {
+            // Mientras suena no llega ningún aviso: cuenta desde que deja de sonar.
+            if (playing) pausedAt = SystemClock.elapsedRealtime();
+            playing = false;
+            long left = timeLeft();
+            if (left <= 0) current = null;
+            else if (current != null && linger != Linger.ALWAYS) handler.postDelayed(update, left);
         }
         onChange.accept(current == null ? null : track(current));
+    }
+
+    private MediaController firstPaused() {
+        for (MediaController session : sessions) {
+            PlaybackState state = session.getPlaybackState();
+            if (state != null && state.getState() == PlaybackState.STATE_PAUSED) return session;
+        }
+        return null;
     }
 
     private static boolean isPlaying(MediaController session) {

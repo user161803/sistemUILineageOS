@@ -57,6 +57,7 @@
     <string name="pill_card_corners">Redondeo del panel de controles: %1$d</string>
     <string name="pill_card_duration">Duración al abrir y cerrar el panel: %1$d ms</string>
     <string name="pill_card_opacity">Opacidad del panel de controles: %1$d %%</string>
+    <string name="pill_linger">Al pausar la música, quitarla</string>
     <string name="pill_aod">Mostrar también en la pantalla siempre activa</string>
     <string name="pill_text_color">Color del texto</string>
     <string name="pill_text_size">Tamaño del texto: %1$d</string>
@@ -166,6 +167,16 @@
         <item>Anterior</item>
         <item>Nada</item>
         <item>Abrir los controles</item>
+    </string-array>
+    <string-array name="pill_linger_names">
+        <item>Al momento</item>
+        <item>Después de 1 minuto</item>
+        <item>Después de 5 minutos</item>
+        <item>Después de 10 minutos</item>
+        <item>Después de 30 minutos</item>
+        <item>Después de 1 hora</item>
+        <item>Después de 2 horas</item>
+        <item>Al cerrar la app de música</item>
     </string-array>
     <string-array name="pill_text_color_names">
         <item>Automático</item>

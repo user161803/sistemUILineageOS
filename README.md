@@ -16,7 +16,7 @@ desenfoque. Todo tiene vista previa (también a cámara lenta) y se puede dejar 
 
 Desactivada por defecto. Muestra entre los dos accesos rápidos del bloqueo lo que reproduce el móvil
 (cualquier app con controles multimedia) y puede ocultar el reproductor grande. No reconoce la música
-del ambiente, como hace «Now Playing» en los Pixel. En pausa se queda 10 minutos.
+del ambiente, como hace «Now Playing» en los Pixel. En pausa se queda 10 minutos, o lo que se elija.
 
 Al tocar la carátula, la píldora crece hasta ser un panel con los controles completos. Queda debajo
 de la huella, en lugar de los accesos rápidos, o encima si no cabe. Se cierra al tocar fuera o en la

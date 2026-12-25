@@ -211,6 +211,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         if (pill == null) add();
         pill.setSettings(settings);
         sheet.setSettings(settings);
+        nowPlaying.setLinger(Prefs.PILL_LINGER.get(settings));
         boolean expands = Prefs.PILL_EXPAND.get(settings);
         pill.setListeners(() -> perform(Prefs.PILL_TAP.get(settings)),
                 expands ? () -> perform(PillView.Action.EXPAND) : null);
@@ -265,7 +266,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         });
 
         root.getViewTreeObserver().addOnPreDrawListener(this);
-        nowPlaying = new NowPlaying(root.getContext(), next -> guard(() -> {
+        nowPlaying = new NowPlaying(root.getContext(), Prefs.PILL_LINGER.get(settings), next -> guard(() -> {
             track = next;
             if (pill == null) return;
             pill.setTrack(next);
@@ -311,6 +312,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     /** Se ajusta a lo que SystemUI haya hecho en este fotograma. */
     private void follow() {
         if (pill == null) return;
+        nowPlaying.checkExpired();
         findNeighbours();
         fadeTo(isWanted());
 

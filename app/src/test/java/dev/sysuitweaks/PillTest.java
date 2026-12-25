@@ -59,6 +59,7 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 import dev.sysuitweaks.hook.Main;
+import dev.sysuitweaks.pill.Linger;
 import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.PlayerCard;
 
@@ -448,16 +449,50 @@ public class PillTest {
         set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
         play("Canción", "Artista", PlaybackState.STATE_PLAYING);
         idle(400);
-        Shadows.shadowOf(player).setPlaybackState(state(PlaybackState.STATE_PAUSED));
+        // Aunque llevara mucho sonando sin novedades, cuenta desde la pausa.
+        minutes(25);
+        change(PlaybackState.STATE_PAUSED);
+        assertEquals(View.VISIBLE, pill().getVisibility());
+        minutes(9);
+        assertEquals(View.VISIBLE, pill().getVisibility());
+        minutes(2);
+        assertEquals(View.GONE, pill().getVisibility());
+
+        linger(Linger.NONE);
+        change(PlaybackState.STATE_PLAYING);
+        assertEquals(View.VISIBLE, pill().getVisibility());
+        change(PlaybackState.STATE_PAUSED);
+        assertEquals(View.GONE, pill().getVisibility());
+
+        // Aunque ya se hubiera ido, vuelve, y se queda hasta que se cierre la app.
+        linger(Linger.ALWAYS);
+        idle(400);
+        assertEquals(View.VISIBLE, pill().getVisibility());
+        minutes(130);
+        assertEquals(View.VISIBLE, pill().getVisibility());
+        Shadows.shadowOf(activity.getSystemService(MediaSessionManager.class)).clearControllers();
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 0));
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        idle(400);
+        assertEquals(View.GONE, pill().getVisibility());
+        assertNoErrors();
+    }
+
+    private void linger(Linger linger) {
+        set(e -> e.putString(Prefs.PILL_LINGER.key(), linger.name()));
+    }
+
+    private void change(int state) {
+        Shadows.shadowOf(player).setPlaybackState(state(state));
         for (var callback : Shadows.shadowOf(player).getCallbacks()) {
             callback.onPlaybackStateChanged(player.getPlaybackState());
         }
         idle(400);
-        assertEquals(View.VISIBLE, pill().getVisibility());
-        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(11));
+    }
+
+    private static void minutes(int minutes) {
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMinutes(minutes));
         idle(400);
-        assertEquals(View.GONE, pill().getVisibility());
-        assertNoErrors();
     }
 
     private PillView pill() {
