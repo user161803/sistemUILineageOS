@@ -9,6 +9,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.util.Set;
 
 import de.robv.android.xposed.XC_MethodHook;
@@ -27,6 +29,8 @@ import dev.sysuitweaks.pill.Track;
 final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     private static final String WINDOW = "com.android.systemui.shade.NotificationShadeWindowView";
     private static final String MEDIA = "com.android.systemui.media.controls.ui.controller.";
+    private static final String PANEL =
+            "com.android.systemui.shade.NotificationPanelViewController";
     private static final String INDICATIONS =
             "com.android.systemui.keyguard.KeyguardIndicationRotateTextViewController";
     private static final int STATE_KEYGUARD = 1;
@@ -73,6 +77,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
             hideFrom(loader, "KeyguardMediaController", "refreshMediaPosition");
             hideFrom(loader, "MediaHierarchyManager", "calculateLocation");
         });
+        optional("mantener el reloj grande", () -> keepLargeClock(loader));
         optional("dejar paso a los avisos", () -> hookAll(loader, INDICATIONS, "updateIndication",
                 new XC_MethodHook() {
             @Override
@@ -111,7 +116,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
                 if (type.equals("KeyguardMediaController")) {
                     statusBar = Main.fieldOrNull(param.thisObject, "statusBarStateController");
                 }
-                if (pill == null || !Prefs.PILL_HIDE_PLAYER.get(settings)
+                if (!hidesPlayer()
                         || !XposedHelpers.getBooleanField(param.thisObject, allowed)) return;
                 XposedHelpers.setBooleanField(param.thisObject, allowed, false);
                 param.setObjectExtra("hidden", true);
@@ -122,6 +127,38 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
                 if (param.getObjectExtra("hidden") != null) {
                     XposedHelpers.setBooleanField(param.thisObject, allowed, true);
                 }
+            }
+        });
+    }
+
+    private boolean hidesPlayer() {
+        return pill != null && Prefs.PILL_HIDE_PLAYER.get(settings);
+    }
+
+    /**
+     * El panel encoge el reloj si hay música, aunque el reproductor esté oculto. Solo usa
+     * mMediaDataManager para eso, así que se le da uno que dice que no hay; el resto de SystemUI
+     * (p. ej. los ajustes rápidos) conserva el original.
+     */
+    private void keepLargeClock(ClassLoader loader) {
+        Class<?> panel = XposedHelpers.findClass(PANEL, loader);
+        Class<?> type = XposedHelpers.findField(panel, "mMediaDataManager").getType();
+        XposedHelpers.findMethodExact(type, "hasActiveMedia");
+        XposedBridge.hookAllConstructors(panel, new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                Object original = XposedHelpers.getObjectField(
+                        param.thisObject, "mMediaDataManager");
+                Object proxy = Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type},
+                        (self, method, args) -> {
+                    if (method.getName().equals("hasActiveMedia") && hidesPlayer()) return false;
+                    try {
+                        return method.invoke(original, args);
+                    } catch (InvocationTargetException e) {
+                        throw e.getCause();
+                    }
+                });
+                XposedHelpers.setObjectField(param.thisObject, "mMediaDataManager", proxy);
             }
         });
     }

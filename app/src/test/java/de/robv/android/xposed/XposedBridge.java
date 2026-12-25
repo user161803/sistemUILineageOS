@@ -44,6 +44,12 @@ public final class XposedBridge {
         return unhooks;
     }
 
+    public static Set<XC_MethodHook.Unhook> hookAllConstructors(
+            Class<?> type, XC_MethodHook callback) {
+        HOOKS.computeIfAbsent(type.getName() + "#<init>", k -> new ArrayList<>()).add(callback);
+        return new HashSet<>();
+    }
+
     public static Object call(Class<?> type, String method, Object self, Callable<Object> original,
             Object... args) {
         List<XC_MethodHook> hooks = HOOKS.getOrDefault(type.getName() + "#" + method, List.of());

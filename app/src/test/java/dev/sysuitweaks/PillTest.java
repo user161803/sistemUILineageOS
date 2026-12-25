@@ -18,6 +18,7 @@ import android.media.session.MediaController;
 import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
+import android.os.Bundle;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.view.MotionEvent;
@@ -28,8 +29,10 @@ import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.constraintlayout.widget.ConstraintSet;
 
 import com.android.systemui.keyguard.KeyguardIndicationRotateTextViewController;
+import com.android.systemui.media.controls.domain.pipeline.MediaDataManager;
 import com.android.systemui.media.controls.ui.controller.KeyguardMediaController;
 import com.android.systemui.media.controls.ui.controller.MediaHierarchyManager;
+import com.android.systemui.shade.NotificationPanelViewController;
 import com.android.systemui.shade.NotificationShadeWindowView;
 
 import org.junit.Before;
@@ -49,6 +52,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 import de.robv.android.xposed.XposedBridge;
+import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 import dev.sysuitweaks.hook.Main;
 import dev.sysuitweaks.pill.PillView;
@@ -176,6 +180,32 @@ public class PillTest {
     }
 
     @Test
+    public void musicShrinksClockOnlyIfPlayerIsShown() {
+        MediaDataManager music = new MediaDataManager() {
+            @Override
+            public boolean hasActiveMedia() {
+                return true;
+            }
+
+            @Override
+            public boolean hasAnyMedia() {
+                return true;
+            }
+        };
+        NotificationPanelViewController panel = new NotificationPanelViewController(music);
+        assertTrue("sin píldora, como siempre", panel.usesSmallClock());
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        assertFalse(panel.usesSmallClock());
+        assertTrue("lo demás no cambia", panel.hasAnyMedia());
+        panel.hasNotifications = true;
+        assertTrue("con notificaciones sí se encoge", panel.usesSmallClock());
+        panel.hasNotifications = false;
+        set(e -> e.putInt(Prefs.PILL_HIDE_PLAYER.key(), 0));
+        assertTrue("con el reproductor a la vista también", panel.usesSmallClock());
+        assertNoErrors();
+    }
+
+    @Test
     public void followsShortcutsAodAndWarnings() {
         set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
         play("Canción", "Artista", PlaybackState.STATE_PLAYING);
@@ -294,25 +324,44 @@ public class PillTest {
         return Math.round(value * activity.getResources().getDisplayMetrics().density);
     }
 
+    /** Cambia ajustes y espera a que SystemUI tenga justo esos, no una lectura anterior. */
     private void set(Consumer<SharedPreferences.Editor> change) {
-        XposedBridge.LOG.removeIf(l -> l.contains("ajustes leídos"));
-        SharedPreferences.Editor edit = SettingsProvider.prefs(activity).edit();
+        SharedPreferences prefs = SettingsProvider.prefs(activity);
+        int serial = prefs.getInt("serial", 0) + 1;
+        SharedPreferences.Editor edit = prefs.edit().putInt("serial", serial);
         change.accept(edit);
         edit.apply();
         SettingsProvider.notifyChanged(activity);
         for (int i = 0; i < 200; i++) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle();
-            if (XposedBridge.LOG.stream().anyMatch(l -> l.contains("ajustes leídos"))) {
-                Shadows.shadowOf(Looper.getMainLooper()).idle();
+            if (loadedSerial() == serial) {
+                // El aviso al hilo principal se envía justo después de guardarlos.
+                await();
                 return;
             }
-            try {
-                Thread.sleep(10);
-            } catch (InterruptedException e) {
-                throw new AssertionError(e);
-            }
+            await();
         }
         throw new AssertionError("no llegaron los ajustes: " + XposedBridge.LOG);
+    }
+
+    private static int loadedSerial() {
+        try {
+            var field = Main.class.getDeclaredField("settings");
+            field.setAccessible(true);
+            Bundle current = (Bundle) XposedHelpers.getObjectField(field.get(null), "current");
+            return current.getInt("serial");
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
+    private static void await() {
+        try {
+            Thread.sleep(20);
+        } catch (InterruptedException e) {
+            throw new AssertionError(e);
+        }
+        // Con un fotograma pendiente, los demás mensajes esperan a que pase.
+        idle(32);
     }
 
     private void frame() {
