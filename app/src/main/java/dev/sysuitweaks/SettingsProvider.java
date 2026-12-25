@@ -10,6 +10,8 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 
+import java.util.function.IntConsumer;
+
 /**
  * Entrega los ajustes a SystemUI. Es de solo lectura.
  *
@@ -21,8 +23,16 @@ public final class SettingsProvider extends ContentProvider {
     public static final String METHOD_GET = "get";
     private static final String SYSTEMUI = "com.android.systemui";
 
-    /** Se llama en el hilo principal cada vez que SystemUI lee los ajustes. */
-    static Runnable onSystemUiRead;
+    /** Al cambiar su valor, el módulo cierra SystemUI. Va con los ajustes para que solo la app pueda. */
+    public static final String RESTART_REQUEST = "restart_request";
+    /** Primera versión del módulo que atiende {@link #RESTART_REQUEST}. */
+    static final int FIRST_RESTARTABLE = 4;
+
+    /**
+     * Se llama en el hilo principal cada vez que SystemUI lee los ajustes, con la versión del
+     * módulo que tiene cargada (0 si es anterior a la que empezó a decirla).
+     */
+    static IntConsumer onSystemUiRead;
 
     /** Almacenamiento disponible también antes del primer desbloqueo tras reiniciar. */
     static SharedPreferences prefs(Context context) {
@@ -38,8 +48,9 @@ public final class SettingsProvider extends ContentProvider {
     public Bundle call(String method, String arg, Bundle extras) {
         if (!METHOD_GET.equals(method)) return null;
         if (SYSTEMUI.equals(getCallingPackage())) {
+            int version = arg == null ? 0 : Integer.parseInt(arg);
             new Handler(Looper.getMainLooper()).post(() -> {
-                if (onSystemUiRead != null) onSystemUiRead.run();
+                if (onSystemUiRead != null) onSystemUiRead.accept(version);
             });
         }
         return Prefs.toBundle(prefs(getContext()));

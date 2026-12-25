@@ -20,10 +20,14 @@ import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
 
+import java.io.File;
+import java.io.IOException;
+import java.util.UUID;
 import java.util.function.Consumer;
 
 public final class SettingsActivity extends Activity {
     private static final long ANSWER_TIMEOUT_MS = 2000;
+    private static final long RESTART_TIMEOUT_MS = 20000;
     private static final int SLOWDOWN = 5;
     /** En el orden de Prefs.SECTIONS. */
     private static final int[] TABS = {R.id.tab_exit, R.id.tab_ripple, R.id.tab_bouncer};
@@ -38,6 +42,8 @@ public final class SettingsActivity extends Activity {
     private TextView status;
     /** Muestra del color personalizado; null si no está a la vista. */
     private View swatch;
+    /** Versión del módulo cargada en SystemUI; 0 si no se sabe. */
+    private int loadedVersion;
     private boolean slow;
     private boolean advanced;
     private final Runnable noAnswer = () -> showStatus(R.string.inactive, true);
@@ -71,6 +77,9 @@ public final class SettingsActivity extends Activity {
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
         status = text(content, getString(R.string.checking));
+        LinearLayout restart = new LinearLayout(this);
+        button(restart, R.string.restart, this::restartSystemUi);
+        content.addView(restart);
 
         tabs = new RadioGroup(this);
         tabs.setOrientation(LinearLayout.HORIZONTAL);
@@ -110,9 +119,11 @@ public final class SettingsActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        SettingsProvider.onSystemUiRead = () -> {
+        SettingsProvider.onSystemUiRead = version -> {
             status.removeCallbacks(noAnswer);
-            showStatus(R.string.active, false);
+            loadedVersion = version;
+            boolean outdated = version != BuildConfig.VERSION_CODE;
+            showStatus(outdated ? R.string.outdated : R.string.active, outdated);
         };
         status.postDelayed(noAnswer, ANSWER_TIMEOUT_MS);
         SettingsProvider.notifyChanged(this);
@@ -123,6 +134,43 @@ public final class SettingsActivity extends Activity {
         super.onPause();
         SettingsProvider.onSystemUiRead = null;
         status.removeCallbacks(noAnswer);
+    }
+
+    /**
+     * Carga la versión nueva del módulo sin reiniciar el móvil. Lo hace el propio módulo; si el
+     * que está cargado no sabe o no hay ninguno, se recurre a root.
+     */
+    private void restartSystemUi() {
+        status.removeCallbacks(noAnswer);
+        showStatus(R.string.restarting, false);
+        if (loadedVersion >= SettingsProvider.FIRST_RESTARTABLE) {
+            loadedVersion = 0;
+            save(prefs.edit().putString(SettingsProvider.RESTART_REQUEST,
+                    UUID.randomUUID().toString()));
+            status.postDelayed(noAnswer, RESTART_TIMEOUT_MS);
+            return;
+        }
+        new Thread(() -> {
+            boolean done = killWithRoot();
+            runOnUiThread(() -> {
+                if (!done) showStatus(R.string.no_root, true);
+                else if (SettingsProvider.onSystemUiRead != null) {
+                    status.postDelayed(noAnswer, RESTART_TIMEOUT_MS);
+                }
+            });
+        }).start();
+    }
+
+    /** Puede tardar: el gestor de root pregunta al usuario. */
+    private static boolean killWithRoot() {
+        try {
+            return new ProcessBuilder("su", "-c", "kill $(pidof com.android.systemui)")
+                    .redirectErrorStream(true)
+                    .redirectOutput(new File("/dev/null"))
+                    .start().waitFor() == 0;
+        } catch (IOException | InterruptedException e) {
+            return false; // Sin root, o el gestor lo oculta a esta app.
+        }
     }
 
     private void showStatus(int message, boolean warning) {

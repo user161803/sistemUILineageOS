@@ -21,7 +21,11 @@ desenfoque. Todo tiene vista previa (también a cámara lenta) y se puede dejar 
 
 En el registro de Vector, cada parte escribe `SysuiTweaks: activo: …` o `NO disponible en esta
 versión: …`, y cada cambio de ajustes, `ajustes leídos: …`. La app indica arriba si SystemUI responde.
-Tras actualizar el módulo hay que reiniciar. Si SystemUI entrase en bucle de reinicios, desactiva el módulo en Vector o arranca en
+
+Tras actualizar el módulo no hace falta reiniciar el móvil: abre la app y pulsa **Reiniciar
+SystemUI**. Lo hace el propio módulo; si no está cargado o es anterior a 0.3.0, la app pide root.
+
+Si SystemUI entrase en bucle de reinicios, desactiva el módulo en Vector o arranca en
 modo seguro de Magisk/KernelSU.
 
 ## Cuándo se mantiene la animación original

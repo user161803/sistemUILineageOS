@@ -2,9 +2,13 @@
 <resources>
     <string name="app_name">SysUI Tweaks</string>
     <string name="module_description">Personaliza SystemUI de LineageOS 24: animaciones de desbloqueo</string>
-    <string name="inactive">SystemUI no responde: el módulo no está activo. Actívalo en Vector/LSPosed para «Interfaz del sistema», reinicia el móvil y vuelve a abrir esta app. Lo que cambies ahora no se verá al desbloquear.</string>
+    <string name="inactive">SystemUI no responde: el módulo no está activo. Actívalo en Vector/LSPosed para «Interfaz del sistema» y reinicia SystemUI o el móvil. Lo que cambies ahora no se verá al desbloquear.</string>
     <string name="checking">Comprobando si el módulo está activo…</string>
     <string name="active">Módulo activo y conectado. Los cambios se aplican en el siguiente desbloqueo.</string>
+    <string name="outdated">Has actualizado la app, pero SystemUI sigue con la versión anterior del módulo. Reinícialo para cargar la nueva.</string>
+    <string name="restart">Reiniciar SystemUI</string>
+    <string name="restarting">Reiniciando SystemUI… La pantalla parpadeará y puede que tengas que desbloquear el móvil.</string>
+    <string name="no_root">No se ha podido reiniciar SystemUI: falta el permiso de root. Concédeselo a esta app en Magisk/KernelSU, o reinicia el móvil.</string>
     <string name="exit_title">Bloqueo</string>
     <string name="ripple_title">Huella</string>
     <string name="bouncer_title">PIN/patrón</string>

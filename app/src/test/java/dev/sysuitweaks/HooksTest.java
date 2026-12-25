@@ -31,6 +31,7 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowChoreographer;
+import org.robolectric.shadows.ShadowProcess;
 import org.robolectric.Shadows;
 
 import java.time.Duration;
@@ -90,6 +91,30 @@ public class HooksTest {
         idle(50);
         controller = new KeyguardUnlockAnimationController();
         panel = new NotificationPanelViewController();
+    }
+
+    @Test
+    public void restart_onlyOnNewRequestFromTheApp() {
+        int pid = android.os.Process.myPid();
+        ShadowProcess.clearKilledProcesses();
+        set(Prefs.RIPPLE_STYLE.key(), "GLOW");
+        assertFalse(ShadowProcess.wasKilled(pid));
+
+        set(SettingsProvider.RESTART_REQUEST, "uno", "GLOW");
+        idle(50);
+        awaitLog("reiniciando SystemUI");
+        assertTrue(ShadowProcess.wasKilled(pid));
+
+        // Un SystemUI recién arrancado encuentra la petición ya hecha: no debe entrar en bucle.
+        ShadowProcess.clearKilledProcesses();
+        XposedBridge.LOG.clear();
+        XC_LoadPackage.LoadPackageParam lpp = new XC_LoadPackage.LoadPackageParam();
+        lpp.packageName = lpp.processName = "com.android.systemui";
+        lpp.classLoader = getClass().getClassLoader();
+        new Main().handleLoadPackage(lpp);
+        awaitSettings("GLOW");
+        set(Prefs.RIPPLE_STYLE.key(), "WAVE");
+        assertFalse(ShadowProcess.wasKilled(pid));
     }
 
     @Test
@@ -288,25 +313,33 @@ public class HooksTest {
 
     /** Cambia un ajuste como lo hace la app y espera a que llegue a los hooks. */
     private void set(String key, String style) {
+        set(key, style, style);
+    }
+
+    private void set(String key, String style, String expected) {
         XposedBridge.LOG.removeIf(l -> l.contains("ajustes leídos"));
         SettingsProvider.prefs(activity).edit().putString(key, style).apply();
         SettingsProvider.notifyChanged(activity);
-        awaitSettings(style);
+        awaitSettings(expected);
     }
 
     /** Los ajustes se leen en otro hilo, como en SystemUI. */
     private static void awaitSettings(String expected) {
+        awaitLog("ajustes leídos", expected);
+    }
+
+    private static void awaitLog(String... parts) {
         for (int i = 0; i < 200; i++) {
             Shadows.shadowOf(Looper.getMainLooper()).idle();
             if (XposedBridge.LOG.stream().anyMatch(
-                    l -> l.contains("ajustes leídos") && l.contains(expected))) return;
+                    l -> List.of(parts).stream().allMatch(l::contains))) return;
             try {
                 Thread.sleep(10);
             } catch (InterruptedException e) {
                 throw new AssertionError(e);
             }
         }
-        throw new AssertionError("no llegó " + expected + ": " + XposedBridge.LOG);
+        throw new AssertionError("no llegó " + List.of(parts) + ": " + XposedBridge.LOG);
     }
 
     private void draw() {
