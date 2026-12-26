@@ -11,6 +11,7 @@ import android.graphics.RectF;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -390,6 +391,8 @@ public final class PlayerCard extends LinearLayout {
         this.settings = settings;
         surface.setSettings(settings);
         lyrics.setSettings(settings);
+        setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
+        line.setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
         resize();
         update();
     }
@@ -624,7 +627,12 @@ public final class PlayerCard extends LinearLayout {
         float landing = Glide.landing(aside.get(), speed);
         boolean far = Math.abs(landing) > TURN * cover.getWidth()
                 && Math.signum(landing) == Math.signum(aside.get());
-        if (far) turn(landing < 0f ? -1 : 1, speed); else aside.throwTo(0f, speed, TURN_MS);
+        if (!far) {
+            aside.throwTo(0f, speed, TURN_MS);
+            return;
+        }
+        performHapticFeedback(HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE);
+        turn(landing < 0f ? -1 : 1, speed);
     }
 
     private TextView text() {

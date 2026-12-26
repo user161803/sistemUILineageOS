@@ -101,6 +101,7 @@ public final class PillView extends LinearLayout {
         text.setTextSize(Prefs.PILL_TEXT_SIZE.get(settings));
         text.setTypeface(Type.of(this, settings, 500));
         surface.setSettings(settings);
+        setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
         update();
     }
 

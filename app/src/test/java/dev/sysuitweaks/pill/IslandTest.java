@@ -20,6 +20,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -345,12 +346,15 @@ public class IslandTest {
     @Test
     public void tapOpensIt_holdGoesToTheApp() {
         show(music(true));
+        PlayerTest.felt(island);
         hold(540, 86);
         assertFalse("mantener no pasa por la tarjeta", island.isOpen());
+        assertEquals(HapticFeedbackConstants.LONG_PRESS, PlayerTest.felt(island));
         assertEquals("ni cuenta dos veces", 1, opened.size());
 
         tap(540, 86);
         assertTrue(island.isOpen());
+        assertEquals(HapticFeedbackConstants.CONTEXT_CLICK, PlayerTest.felt(island));
         assertEquals("tocarla no abre la app", 1, opened.size());
         tap(300, 230);
         assertFalse(island.isOpen());
@@ -409,8 +413,10 @@ public class IslandTest {
         tap(540, 86);
         assertTrue(touchable.contains(100, 300));
         assertFalse("la barra de estado sigue atendiendo", touchable.contains(100, 86));
+        PlayerTest.felt(island);
 
         drag(300, 330, 130);
+        assertEquals(HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE, PlayerTest.felt(island));
         assertFalse(island.isOpen());
         assertEquals(0f, glide("open"), 0.001f);
 

@@ -75,6 +75,12 @@ Es una ventana del propio SystemUI: no necesita permisos, ni servicio, ni una no
 y la forma de moverse vienen de Droidbubble, de [droidtools](https://github.com/Velocity081/droidtools): mismos
 tiempos y rebotes; el código es propio.
 
+## Vibración
+
+La píldora, la burbuja y la isla vibran un poco cuando pasa algo: al llegar al punto en que soltar ya abre o
+cierra, en las dos puntas de la barra de progreso, al cambiar de canción deslizando y al abrir la isla. Se
+puede apagar en las opciones avanzadas, y respeta el ajuste de vibración al tocar de Android.
+
 ## Instalar
 
 1. Hace falta root y [Vector](https://github.com/JingMatrix/Vector) 2.1 o posterior (el sucesor de

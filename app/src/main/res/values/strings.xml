@@ -73,6 +73,7 @@
     <string name="pill_progress">Línea de progreso</string>
     <string name="pill_yield">Dejar paso a los avisos importantes (huella, seguridad…)</string>
 
+    <string name="haptics">Vibrar en los gestos (píldora, burbuja e isla)</string>
     <string name="island_title">Isla</string>
     <string name="island_enabled">Isla alrededor de la cámara, con el móvil desbloqueado</string>
     <string name="island_music">Enseñar lo que suena</string>

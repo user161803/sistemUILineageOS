@@ -34,6 +34,7 @@ public final class PlayerSheet {
     private float grabbed;
     private Bundle settings = Bundle.EMPTY;
     private int slowdown = 1;
+    private final Pulse pulse;
 
     /** @param root lo que contiene la píldora; ocupa toda su ventana */
     public PlayerSheet(ViewGroup root, View notifications, PlayerCard.Listener listener) {
@@ -62,6 +63,7 @@ public final class PlayerSheet {
                 release(velocity);
             }
         });
+        pulse = new Pulse(card);
         View below = notifications != null && notifications.getParent() == window
                 ? notifications : root;
         window.addView(card, window.indexOfChild(below) + 1, new FrameLayout.LayoutParams(
@@ -118,6 +120,7 @@ public final class PlayerSheet {
     public void grab() {
         progress.stop();
         grabbed = Math.max(0f, progress.get());
+        pulse.start(grabbed > 0.5f);
     }
 
     /** @param down lo que ha bajado el dedo desde que lo cogió; negativo si ha subido */
@@ -125,6 +128,7 @@ public final class PlayerSheet {
         float next = Math.max(0f, Math.min(1f, grabbed - down / travel()));
         if (next > 0f) show();
         progress.set(next);
+        pulse.at(next > 0.5f);
     }
 
     /** @param velocity hacia abajo, en píxeles por segundo */

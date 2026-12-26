@@ -25,6 +25,7 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.service.notification.NotificationListenerService.Ranking;
 import android.service.notification.StatusBarNotification;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -248,6 +249,8 @@ public class BubbleTest {
         assertClosed();
 
         drag(bubble().boundsInParent().centerY(), 700);
+        assertEquals("avisa al pasar de la mitad", HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE,
+                Shadows.shadowOf(bubble()).lastHapticFeedbackPerformed());
         settleClock();
         assertEquals("al subir la burbuja se abre", TOP, rowTop(0), 0.5f);
         assertNoErrors();

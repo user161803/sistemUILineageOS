@@ -33,6 +33,7 @@ import dev.sysuitweaks.Prefs;
 import dev.sysuitweaks.pill.BubbleView;
 import dev.sysuitweaks.pill.Glide;
 import dev.sysuitweaks.pill.PillView;
+import dev.sysuitweaks.pill.Pulse;
 
 /**
  * Recoge las notificaciones del bloqueo en una burbuja. Al tocarla o subirla, la lista sale de detrás
@@ -94,6 +95,7 @@ final class BubbleHook {
     private View placeholder;
     private View ambientIcons;
     private BubbleView bubble;
+    private Pulse pulse;
     private Bundle settings = Bundle.EMPTY;
     private boolean onKeyguard;
     private boolean blocksFingerprint;
@@ -245,8 +247,10 @@ final class BubbleHook {
 
             @Override
             public void onDrag(float up) {
+                if (!dragging) pulse.start(false);
                 dragging = true;
                 list.set(stretch(up));
+                pulse.at(isPastHalf());
             }
 
             @Override
@@ -254,6 +258,7 @@ final class BubbleHook {
                 letGo(velocity);
             }
         });
+        pulse = new Pulse(bubble);
         bubble.setId(View.generateViewId());
         bubble.setVisibility(View.GONE);
         root.addView(bubble);
@@ -739,6 +744,7 @@ final class BubbleHook {
             case MotionEvent.ACTION_MOVE -> {
                 if (dragging) {
                     list.set(stretch(dragFrom + downY - event.getY()));
+                    pulse.at(isPastHalf());
                 } else if (down > slop && down > right) {
                     grab(event);
                     // Lo que estaba debajo del dedo tiene que olvidarse de él.
@@ -775,6 +781,12 @@ final class BubbleHook {
         dragging = true;
         dragFrom = list.get();
         downY = event.getY();
+        pulse.start(isPastHalf());
+    }
+
+    /** Si se quedaría abierta al soltarla despacio. */
+    private boolean isPastHalf() {
+        return list.get() > travel() / 2f;
     }
 
     private void stopWatching() {

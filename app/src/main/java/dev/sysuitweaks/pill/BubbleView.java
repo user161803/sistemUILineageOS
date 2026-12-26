@@ -83,6 +83,7 @@ public final class BubbleView extends View {
                 Prefs.PILL_TEXT_SIZE.get(settings), getResources().getDisplayMetrics()));
         text.setTypeface(Type.of(this, settings, 500));
         surface.setSettings(settings);
+        setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
         invalidate();
     }
 

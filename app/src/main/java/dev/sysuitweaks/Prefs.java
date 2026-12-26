@@ -208,6 +208,9 @@ public final class Prefs {
     public static final IntPref BUBBLE_DURATION =
             new IntPref("bubble_duration", R.string.bubble_duration, 450, 100, 1500, 50);
 
+    /** Lo comparten la píldora, la burbuja y la isla. */
+    public static final BoolPref HAPTICS = new BoolPref("haptics", R.string.haptics, true);
+
     public static final BoolPref ISLAND_ENABLED =
             new BoolPref("island_enabled", R.string.island_enabled, false);
     public static final BoolPref ISLAND_MUSIC =
@@ -300,6 +303,7 @@ public final class Prefs {
                     new Row(PLAYER_DIM, true, Prefs::opensControls),
                     new Row(PILL_TEXT_COLOR, true, PILL_ENABLED::get),
                     new Row(PILL_FONT, true, PILL_ENABLED::get),
+                    new Row(HAPTICS, true, PILL_ENABLED::get),
                     new Row(PILL_TEXT_SIZE, true, PILL_ENABLED::get),
                     new Row(PILL_HEIGHT, true, PILL_ENABLED::get),
                     new Row(PILL_WIDTH, true, PILL_ENABLED::get),
@@ -316,7 +320,8 @@ public final class Prefs {
                     new Row(BUBBLE_ANNOUNCE, false, BUBBLE_ENABLED::get),
                     new Row(BUBBLE_AOD, false, BUBBLE_ENABLED::get),
                     new Row(BUBBLE_HEIGHT, true, BUBBLE_ENABLED::get),
-                    new Row(BUBBLE_DURATION, true, BUBBLE_ENABLED::get))),
+                    new Row(BUBBLE_DURATION, true, BUBBLE_ENABLED::get),
+                    new Row(HAPTICS, true, BUBBLE_ENABLED::get))),
             // El borde y la tipografía son los de la píldora.
             new Section(R.string.island_title, null, List.of(
                     new Row(ISLAND_ENABLED, false, b -> true),
@@ -327,7 +332,8 @@ public final class Prefs {
                             b -> ISLAND_ENABLED.get(b) && ISLAND_MUSIC.get(b)),
                     new Row(ISLAND_CHIPS, true,
                             b -> ISLAND_ENABLED.get(b) && ISLAND_NOTES.get(b)),
-                    new Row(ISLAND_BRACKETS, true, ISLAND_ENABLED::get))));
+                    new Row(ISLAND_BRACKETS, true, ISLAND_ENABLED::get),
+                    new Row(HAPTICS, true, ISLAND_ENABLED::get))));
 
     private Prefs() {}
 

@@ -12,6 +12,7 @@ import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -131,6 +132,50 @@ public class PlayerTest {
         run(60);
         touch(view, MotionEvent.ACTION_UP, x, y);
         run(60);
+    }
+
+    /** @return la última vibración desde que se preguntó, o -1 */
+    static int felt(View view) {
+        int last = Shadows.shadowOf(view).lastHapticFeedbackPerformed();
+        ReflectionHelpers.setField(Shadows.shadowOf(view), "hapticFeedbackPerformed", -1);
+        return last;
+    }
+
+    /** Una por cosa que pasa, y ninguna por mover el dedo. */
+    @Test
+    public void vibratesOnlyWhenSomethingCounts() {
+        sheet.setTrack(track("Canción", SurfaceTest.art(0), true, 80_000));
+        felt(card);
+        sheet.grab();
+        sheet.drag(-200);
+        assertEquals("aún no se abriría", -1, felt(card));
+        sheet.drag(-1200);
+        assertEquals(HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE, felt(card));
+        sheet.drag(-1300);
+        assertEquals("solo al pasar", -1, felt(card));
+        sheet.drag(-900);
+        assertEquals("se arrepiente", HapticFeedbackConstants.GESTURE_THRESHOLD_DEACTIVATE,
+                felt(card));
+        sheet.drag(-1300);
+        sheet.release(0);
+        run(1500);
+        felt(card);
+
+        View line = field(card, "line");
+        touch(line, MotionEvent.ACTION_DOWN, line.getWidth() / 2f, 20);
+        touch(line, MotionEvent.ACTION_MOVE, line.getWidth() * 0.9f, 20);
+        assertEquals(-1, felt(line));
+        touch(line, MotionEvent.ACTION_MOVE, line.getWidth() + 30, 20);
+        assertEquals("la punta", HapticFeedbackConstants.SEGMENT_TICK, felt(line));
+        touch(line, MotionEvent.ACTION_MOVE, line.getWidth() + 60, 20);
+        assertEquals(-1, felt(line));
+        touch(line, MotionEvent.ACTION_CANCEL, 0, 20);
+
+        assertTrue(card.isHapticFeedbackEnabled() && line.isHapticFeedbackEnabled());
+        Bundle off = new Bundle();
+        off.putInt(Prefs.HAPTICS.key(), 0);
+        sheet.setSettings(off);
+        assertFalse(card.isHapticFeedbackEnabled() || line.isHapticFeedbackEnabled());
     }
 
     private static Lyrics song() {

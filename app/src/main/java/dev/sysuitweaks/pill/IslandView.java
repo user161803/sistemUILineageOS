@@ -27,6 +27,7 @@ import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
@@ -165,6 +166,7 @@ public final class IslandView extends FrameLayout {
     private final RenderNode hazed = new RenderNode("isla");
     private final RenderNode misted = new RenderNode("tarjeta");
     private final Finger finger = new Finger();
+    private final Pulse pulse = new Pulse(this);
     private final Artwork artwork = new Artwork(this, this::recolor);
     private final Equalizer equalizer = new Equalizer(this, BEAT_MS);
 
@@ -306,6 +308,8 @@ public final class IslandView extends FrameLayout {
         this.settings = settings;
         brackets = Prefs.ISLAND_BRACKETS.get(settings);
         surface.setSettings(settings);
+        setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
+        line.setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
         words.setTypeface(Type.of(this, settings, 600));
         style(title, 17, 700, 1f);
         style(text, 14, 500, PlayerCard.SOFT);
@@ -1131,6 +1135,7 @@ public final class IslandView extends FrameLayout {
             float at = down > 0f ? 1f + 0.06f * Math.min(1f, down) : Math.max(0f, 1f + down);
             open.set(at);
             drop.set(at);
+            pulse.at(open.get() > STAYS);
         } else if (touched != null
                 && Math.hypot(finger.right(), finger.down()) > slop()) {
             boolean down = finger.down() > Math.abs(finger.right());
@@ -1152,6 +1157,7 @@ public final class IslandView extends FrameLayout {
         removeCallbacks(bloom);
         open.stop();
         drop.stop();
+        pulse.start(true);
     }
 
     private void end(MotionEvent event) {
@@ -1195,6 +1201,7 @@ public final class IslandView extends FrameLayout {
         Happening what = touched;
         letGo();
         if (what == null || !wanted()) return;
+        performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         go(what);
     }
 
@@ -1205,6 +1212,7 @@ public final class IslandView extends FrameLayout {
 
     private void expand(Happening what) {
         if (!wanted()) return;
+        performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
         if (!what.isSameAs(main)) {
             chosen = what.key();
             arrange(true);

@@ -9,6 +9,7 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.os.SystemClock;
 import android.text.format.DateUtils;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.TextView;
@@ -37,6 +38,8 @@ final class SeekLine extends View {
     private Track track;
     private float value;
     private boolean dragging;
+    /** Si el dedo ha llegado a una de las dos puntas. */
+    private boolean atEnd;
 
     /** @param onSeek recibe el momento elegido, en ms */
     SeekLine(Context context, TextView elapsed, TextView total, LongConsumer onSeek) {
@@ -112,6 +115,10 @@ final class SeekLine extends View {
         canvas.restoreToCount(save);
     }
 
+    private static boolean isEnd(float value) {
+        return value <= 0f || value >= 1f;
+    }
+
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(MotionEvent event) {
@@ -121,11 +128,18 @@ final class SeekLine extends View {
             case MotionEvent.ACTION_DOWN -> {
                 show(touched); // Hasta el dedo se desliza; después va pegada a él.
                 dragging = true;
+                atEnd = isEnd(touched);
                 held.springTo(1f, HOLD_MS);
                 // Que SystemUI no confunda el arrastre con abrir el panel o desbloquear.
                 getParent().requestDisallowInterceptTouchEvent(true);
             }
-            case MotionEvent.ACTION_MOVE -> value = touched;
+            case MotionEvent.ACTION_MOVE -> {
+                value = touched;
+                if (isEnd(touched) && !atEnd) {
+                    performHapticFeedback(HapticFeedbackConstants.SEGMENT_TICK);
+                }
+                atEnd = isEnd(touched);
+            }
             case MotionEvent.ACTION_UP -> {
                 dragging = false;
                 held.springTo(0f, HOLD_MS);
