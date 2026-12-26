@@ -184,6 +184,39 @@ public final class PreviewView extends FrameLayout {
         else playBouncer(settings, slowdown);
     }
 
+    /**
+     * Una notificación de esa app: cómo cae de la isla y, después, cómo la anuncia la burbuja. Cada
+     * cosa solo si está encendida y la app puede salir allí.
+     */
+    void playApp(String app, String name, Drawable icon, Bundle settings) {
+        stop();
+        AppRule.Where where = AppRule.of(settings, app).where();
+        String who = getContext().getString(R.string.sample_message);
+        unlocked(settings, 1);
+        boolean drops = where.unlocked() && Prefs.ISLAND_ENABLED.get(settings)
+                && Prefs.ISLAND_BANNERS.get(settings);
+        if (drops) {
+            Happening note = new Happening(Happening.Kind.NOTE, app, app, who,
+                    getContext().getString(R.string.sample_text), icon, null, -1f, null,
+                    List.of(), null);
+            later(500, () -> island.setItems(List.of(note)));
+            later(3200, () -> island.setItems(List.of()));
+        }
+        // Si solo hay algo que ver en el bloqueo, directamente allí.
+        later(drops || !where.locked() ? 4000 : 0, () -> {
+            stop();
+            boolean gathers = Prefs.BUBBLE_ENABLED.get(settings);
+            boolean tells = where.locked();
+            Bundle quiet = new Bundle(settings);
+            quiet.putInt(Prefs.PILL_ENABLED.key(), 0);
+            showPill(Prefs.section("pill"), quiet, 1);
+            if (!gathers) notifications.setVisibility(tells ? VISIBLE : INVISIBLE);
+            if (!gathers || !tells) return;
+            later(700, () -> bubble.announce(new BubbleView.Item(
+                    name, who, icon, AppRule.of(settings, app).color())));
+        });
+    }
+
     private void showPill(Prefs.Section section, Bundle settings, int slowdown) {
         shortcuts.setVisibility(VISIBLE);
         pill.setVisibility(Prefs.PILL_ENABLED.get(settings) ? VISIBLE : INVISIBLE);
@@ -218,8 +251,8 @@ public final class PreviewView extends FrameLayout {
                 80_000, SystemClock.elapsedRealtime(), 1f, 200_000, true);
     }
 
-    /** Aparece, se abre, se cierra y avisa de la carga; con lo que esté activado. */
-    private void showIsland(Bundle settings, int slowdown) {
+    /** El móvil en uso, con la isla sin nada que contar. */
+    private void unlocked(Bundle settings, int slowdown) {
         shortcuts.setVisibility(VISIBLE);
         pill.setVisibility(INVISIBLE);
         bubble.setVisibility(INVISIBLE);
@@ -233,6 +266,11 @@ public final class PreviewView extends FrameLayout {
                 middle + dp(CAMERA_DP) / 2f, dp(CAMERA_TOP_DP + CAMERA_DP)));
         island.setSettings(settings);
         island.setSlowdown(slowdown);
+    }
+
+    /** Aparece, se abre, se cierra y avisa de la carga; con lo que esté activado. */
+    private void showIsland(Bundle settings, int slowdown) {
+        unlocked(settings, slowdown);
         if (!Prefs.ISLAND_ENABLED.get(settings)) return;
         track = sampleTrack();
         boolean music = Prefs.ISLAND_MUSIC.get(settings);
@@ -306,7 +344,7 @@ public final class PreviewView extends FrameLayout {
 
     private void announce() {
         bubble.announce(new BubbleView.Item(getContext().getString(R.string.sample_app),
-                getContext().getString(R.string.sample_message), dot(0xFF25D366)));
+                getContext().getString(R.string.sample_message), dot(0xFF25D366), 0));
     }
 
     /** @param wallpaper el del móvil, o null si no se sabe: entonces lleva uno inventado */

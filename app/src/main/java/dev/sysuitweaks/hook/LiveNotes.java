@@ -41,6 +41,13 @@ final class LiveNotes {
 
     private LiveNotes() {}
 
+    /** Llamadas y alarmas: salen siempre, se haya elegido lo que se haya elegido para su app. */
+    static boolean insists(Notification note) {
+        return note.fullScreenIntent != null || Notification.CATEGORY_CALL.equals(note.category)
+                || Notification.CATEGORY_ALARM.equals(note.category)
+                || note.extras != null && note.extras.containsKey(CALL_TYPE);
+    }
+
     /** @return null si no es algo en curso, o si no se sabe enseñar */
     static Happening read(Context context, StatusBarNotification sbn) {
         Notification note = sbn.getNotification();

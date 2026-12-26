@@ -31,6 +31,25 @@ imported file go through the same limits as the controls, and anything that isn'
 With automatic text color, backgrounds get darker if the wallpaper is too bright. With a live wallpaper there is
 no way to know what is behind them, so they look plain, with the edge and the shadow.
 
+## Apps
+
+In **Apps**, choose where each one shows up: everywhere, only while the phone is unlocked, only on the lock
+screen, or only in the notification panel. While unlocked that covers the island and Android's own banners; on
+the lock screen, the bubble, the list and the always-on display. The music it plays follows the same rule, in the
+island and in the pill. Nothing is ever taken out of the panel, and sounds stay as set in Android.
+
+Calls and alarms always come through, whatever the rule. If you tap a notification's chip in the status bar, it
+opens too.
+
+Each app can also have its own color, for its card in the island and for the bubble while it announces it. It
+wins over the color of the style.
+
+Apps with a rule come first in the list, then the ones that notified you last. The module tells the app which
+ones they are; it's kept in memory only and never leaves the phone. Rules aren't part of the styles you export.
+
+The lock screen part goes through the same check SystemUI already uses to hide notifications there
+(`KeyguardNotificationVisibilityProvider`). If a future version changes it, everything shows as usual.
+
 ## Music pill
 
 Off by default. It sits between the two lock screen shortcuts and shows what the phone is playing (any app

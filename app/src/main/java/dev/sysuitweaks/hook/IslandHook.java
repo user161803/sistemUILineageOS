@@ -49,6 +49,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
+import dev.sysuitweaks.AppRule;
 import dev.sysuitweaks.Prefs;
 import dev.sysuitweaks.pill.Happening;
 import dev.sysuitweaks.pill.IslandView;
@@ -228,6 +229,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
     }
 
     private void read(StatusBarNotification sbn, RankingMap ranks) {
+        RecentApps.saw(sbn);
         onMain(() -> {
             Context reader = context;
             if (reader == null) reader = AndroidAppHelper.currentApplication();
@@ -282,17 +284,19 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
 
     /** Ante la duda, false: así no se pierde ninguno. */
     private boolean takes(Object coordinator, Object posted) {
-        if (broken || island == null || locked || asleep || !Looper.getMainLooper().isCurrentThread()
-                || !Prefs.ISLAND_BANNERS.get(settings) || camera().isEmpty()) return false;
         // Lo ha pedido el usuario tocando el aviso de la barra de estado.
-        if (XposedHelpers.getBooleanField(posted, "isFromUserAction")) return false;
+        if (locked || asleep || XposedHelpers.getBooleanField(posted, "isFromUserAction")) return false;
+        Object entry = XposedHelpers.getObjectField(posted, "entry");
+        StatusBarNotification sbn = (StatusBarNotification) XposedHelpers.getObjectField(entry, "mSbn");
+        // De esta app no quiere que le interrumpan: ni la isla ni Android. En el panel está igual.
+        if (!isWanted(sbn.getPackageName()) && !LiveNotes.insists(sbn.getNotification())) return true;
+        if (broken || island == null || !Looper.getMainLooper().isCurrentThread()
+                || !Prefs.ISLAND_BANNERS.get(settings) || camera().isEmpty()) return false;
         // Con el panel abierto ya se ve en la lista.
         Object banners = XposedHelpers.getObjectField(coordinator, "mHeadsUpManager");
         if (XposedHelpers.getBooleanField(banners, "mIsShadeOrQsExpanded")) return false;
         // Android tapa en los suyos lo que no se debe ver al compartir pantalla.
         if (isSharing()) return false;
-        Object entry = XposedHelpers.getObjectField(posted, "entry");
-        StatusBarNotification sbn = (StatusBarNotification) XposedHelpers.getObjectField(entry, "mSbn");
         Happening found;
         try {
             found = LiveNotes.arriving(context, sbn);
@@ -303,6 +307,11 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         if (found == null) return false;
         guard(() -> arrive(found));
         return !broken;
+    }
+
+    /** Si esa app puede salir con el móvil en uso. */
+    private boolean isWanted(String app) {
+        return AppRule.of(settings, app).where().unlocked();
     }
 
     private boolean isSharing() {
@@ -443,6 +452,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         remove();
         statusBar = window;
         context = window.getContext();
+        locked = context.getSystemService(KeyguardManager.class).isKeyguardLocked();
         apply();
     }
 
@@ -462,7 +472,6 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
     }
 
     private void add() {
-        locked = context.getSystemService(KeyguardManager.class).isKeyguardLocked();
         island = new IslandView(context, new IslandView.Listener() {
             @Override
             public void onOpen(Happening what) {
@@ -535,7 +544,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         filter.addAction(Intent.ACTION_SCREEN_OFF);
         filter.addAction(Intent.ACTION_SCREEN_ON);
         context.registerReceiver(events, filter, Context.RECEIVER_NOT_EXPORTED);
-        nowPlaying = new NowPlaying(context, Prefs.ISLAND_LINGER.get(settings),
+        nowPlaying = new NowPlaying(context, Prefs.ISLAND_LINGER.get(settings), this::isWanted,
                 next -> guard(() -> {
             track = next;
             show();
@@ -660,8 +669,11 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
             items.add(Happening.music(nowPlaying.app(), track, nowPlaying.opens()));
         }
         if (Prefs.ISLAND_NOTES.get(settings)) {
-            // Lo que ya se tiene delante no hace falta contarlo.
-            for (Happening note : notes.values()) if (!note.app().equals(front)) items.add(note);
+            for (Happening note : notes.values()) {
+                // Lo que ya se tiene delante no hace falta contarlo.
+                if (note.app().equals(front)) continue;
+                if (note.kind() == Happening.Kind.CALL || isWanted(note.app())) items.add(note);
+            }
         }
         items.sort(order(items));
         RectF camera = camera();

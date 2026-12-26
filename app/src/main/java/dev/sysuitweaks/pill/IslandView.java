@@ -45,8 +45,10 @@ import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
+import dev.sysuitweaks.AppRule;
 import dev.sysuitweaks.Prefs;
 import dev.sysuitweaks.anim.Motion;
 
@@ -310,6 +312,7 @@ public final class IslandView extends FrameLayout {
     private int rim;
     private boolean outlined;
     private Tint tinted = Tint.CONTENT;
+    private Map<String, AppRule> rules = Map.of();
     /** 0..1, lo redondeadas que van la tarjeta y lo de dentro. La isla lo va siempre, como la cámara. */
     private float roundness = 1f;
     private boolean fast;
@@ -455,6 +458,7 @@ public final class IslandView extends FrameLayout {
         tinted = Prefs.ISLAND_TINT.get(settings);
         roundness = Prefs.PILL_CORNERS.percent(settings);
         motion = Prefs.MOTION.get(settings);
+        rules = AppRule.all(settings);
         setSlowdown(slowdown);
         surface.setSettings(settings);
         setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
@@ -861,7 +865,7 @@ public final class IslandView extends FrameLayout {
         boolean levels = card.kind() == Happening.Kind.TORCH && card.progress() >= 0f;
         level.setVisibility(levels ? VISIBLE : GONE);
         if (levels) {
-            level.setColor(card.color());
+            level.setColor(color(card));
             level.setLevel(card.progress());
         }
         if (card.deeds().equals(deeds.getTag())) return;
@@ -1197,12 +1201,20 @@ public final class IslandView extends FrameLayout {
         view.setTextColor(PillView.withAlpha(Color.WHITE, alpha));
     }
 
+    /** @return el que ha elegido el usuario para su app, o 0. La música lleva el de su carátula. */
+    private int chosen(Happening item) {
+        return item.kind() == Happening.Kind.MUSIC ? 0
+                : rules.getOrDefault(item.app(), AppRule.NONE).color();
+    }
+
     private int color(Happening item) {
-        return item.kind() == Happening.Kind.MUSIC ? artwork.palette.main() : item.color();
+        if (item.kind() == Happening.Kind.MUSIC) return artwork.palette.main();
+        return chosen(item) != 0 ? chosen(item) : item.color();
     }
 
     /** El que da color a su tarjeta y a su borde. */
     private int tintOf(Happening item) {
+        if (chosen(item) != 0) return chosen(item);
         return switch (tinted) {
             case CONTENT -> color(item);
             case ACCENT -> getContext().getColor(android.R.color.system_accent1_300);
@@ -1211,7 +1223,8 @@ public final class IslandView extends FrameLayout {
     }
 
     private int outlineOf(Happening item) {
-        return tinted == Tint.BLACK ? Color.GRAY : Tone.lighten(tintOf(item), OUTLINE_LUMINANCE);
+        return tinted == Tint.BLACK && chosen(item) == 0 ? Color.GRAY
+                : Tone.lighten(tintOf(item), OUTLINE_LUMINANCE);
     }
 
     private void drawOutline(Canvas canvas, RectF shape, float corner, int color, float alpha) {
@@ -1534,7 +1547,7 @@ public final class IslandView extends FrameLayout {
         glyph.set(right - size, y - size / 2f, right, y + size / 2f);
         if (item.track() != null) drawBeat(canvas, item, alpha);
         else if (item.progress() >= 0f) drawRing(canvas, item, alpha, 0f);
-        else drawDot(canvas, item.color(), glyph.centerX(), y, size / 5f,
+        else drawDot(canvas, color(item), glyph.centerX(), y, size / 5f,
                     item.kind() == Happening.Kind.RINGING, alpha);
     }
 
@@ -1578,7 +1591,7 @@ public final class IslandView extends FrameLayout {
     private void drawSide(Canvas canvas, Happening item, String side, float right, float y, int size,
             float alpha) {
         words.setTextSize(Type.fit(this, size, LARGEST * size * density()));
-        words.setColor(PillView.withAlpha(item.color(), alpha));
+        words.setColor(PillView.withAlpha(color(item), alpha));
         canvas.drawText(side, right, y - (words.ascent() + words.descent()) / 2f, words);
     }
 
@@ -1596,9 +1609,9 @@ public final class IslandView extends FrameLayout {
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(stroke);
         paint.setStrokeCap(Paint.Cap.ROUND);
-        paint.setColor(PillView.withAlpha(item.color(), 0.28f * alpha));
+        paint.setColor(PillView.withAlpha(color(item), 0.28f * alpha));
         canvas.drawOval(glyph, paint);
-        paint.setColor(PillView.withAlpha(item.color(), alpha));
+        paint.setColor(PillView.withAlpha(color(item), alpha));
         canvas.drawArc(glyph, -90f, 360f * clamp(item.progress()), false, paint);
         paint.setStyle(Paint.Style.FILL);
         if (now <= 0f) return;
@@ -1628,7 +1641,7 @@ public final class IslandView extends FrameLayout {
     /** Lo que lo identifica: la carátula, el icono de la app o su silueta. */
     private void drawLeft(Canvas canvas, Happening item, float corner, float alpha) {
         if (alpha <= 0f) return;
-        int color = item.color();
+        int color = color(item);
         float size = glyph.width();
         canvas.save();
         canvas.translate(glyph.left, glyph.top);

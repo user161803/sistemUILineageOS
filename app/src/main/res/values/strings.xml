@@ -44,6 +44,57 @@
     <string name="style_delete">Delete “%1$s”…</string>
     <string name="style_delete_title">Delete “%1$s”?</string>
     <string name="style_delete_help">Everything stays as it looks now, but you won\'t be able to go back to this style later.</string>
+    <string name="apps_title">Apps</string>
+    <string name="apps_help">Choose where each app shows up, and its color. This goes for its notifications and for the music it plays.</string>
+    <string name="apps_none">Where each one shows up, and its color</string>
+    <plurals name="apps_count">
+        <item quantity="one">%1$d with its own rules</item>
+        <item quantity="other">%1$d with their own rules</item>
+    </plurals>
+    <string name="apps_own">With their own rules</string>
+    <string name="apps_recent">Recent notifications</string>
+    <string name="apps_rest">Other apps</string>
+    <string name="app_where">Where it shows up</string>
+    <string-array name="app_where_names">
+        <item>Everywhere</item>
+        <item>Only while unlocked</item>
+        <item>Only on the lock screen</item>
+        <item>Only in the notification panel</item>
+    </string-array>
+    <string-array name="app_where_details">
+        <item>As set for the island and the lock screen</item>
+        <item>Never on the lock or always-on screen</item>
+        <item>Never in the island, and no banners</item>
+        <item>Never interrupts: it\'s there when you look</item>
+    </string-array>
+    <string name="app_where_help">Calls and alarms always come through. Sounds stay as you have them in Android.</string>
+    <string name="app_color_help">For its card in the island, and for the bubble while it announces it. Music keeps the colors of its cover.</string>
+    <string name="app_android">Its notifications in Android Settings</string>
+    <!-- Los colores del sistema de iOS, en oscuro. El primero es el que diga la app. -->
+    <integer-array name="app_colors">
+        <item>0</item>
+        <item>0xFFFF453A</item>
+        <item>0xFFFF9F0A</item>
+        <item>0xFFFFD60A</item>
+        <item>0xFF30D158</item>
+        <item>0xFF64D2FF</item>
+        <item>0xFF0A84FF</item>
+        <item>0xFF5E5CE6</item>
+        <item>0xFFBF5AF2</item>
+        <item>0xFFFF375F</item>
+    </integer-array>
+    <string-array name="app_color_names">
+        <item>Automatic</item>
+        <item>Red</item>
+        <item>Orange</item>
+        <item>Yellow</item>
+        <item>Green</item>
+        <item>Light blue</item>
+        <item>Blue</item>
+        <item>Indigo</item>
+        <item>Purple</item>
+        <item>Pink</item>
+    </string-array>
     <string name="save">Save</string>
     <string name="delete">Delete</string>
     <string name="motion">Motion</string>
@@ -139,6 +190,7 @@
     <string name="sample_artist">An artist</string>
     <string name="sample_app">Messages</string>
     <string name="sample_message">Anna</string>
+    <string name="sample_text">On my way!</string>
 
     <string-array name="xposed_scope">
         <item>com.android.systemui</item>

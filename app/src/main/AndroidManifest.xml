@@ -5,6 +5,14 @@
     <!-- Solo para buscar la letra de lo que suena. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Para poner una regla a cada app hay que poder enseñarlas: las que se abren desde el lanzador. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
@@ -28,6 +36,13 @@
         </activity>
         <activity
             android:name=".SectionActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".AppsActivity"
+            android:exported="false" />
+        <activity
+            android:name=".AppActivity"
             android:exported="false" />
 
         <!-- Las entradas de los Ajustes de Android. Los nombres y los valores son los que esperan

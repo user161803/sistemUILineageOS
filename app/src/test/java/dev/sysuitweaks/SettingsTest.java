@@ -11,8 +11,12 @@ import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -25,6 +29,7 @@ import android.os.SystemClock;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.RadioButton;
 import android.widget.TextView;
 
 import com.google.android.material.slider.Slider;
@@ -51,6 +56,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import dev.sysuitweaks.anim.Curve;
 import dev.sysuitweaks.anim.ExitEffect;
@@ -323,6 +329,128 @@ public class SettingsTest {
         if (type.isInstance(view)) into.add(type.cast(view));
         if (!(view instanceof ViewGroup group)) return;
         for (int i = 0; i < group.getChildCount(); i++) views(group.getChildAt(i), type, into);
+    }
+
+    @Test
+    public void appRules_travelWithTheSettings() {
+        SharedPreferences prefs = SettingsProvider.prefs(RuntimeEnvironment.getApplication());
+        AppRule rule = new AppRule(AppRule.Where.LOCKED, 0xFF30D158);
+        var edit = prefs.edit();
+        rule.put(edit, "a.b");
+        new AppRule(AppRule.Where.EVERYWHERE, 0xFFFF453A).put(edit, "solo.color");
+        edit.putString("app:rara", "OTRA zz").putString("app:vacia", "").putString("app:x", "PANEL q")
+                .commit();
+        Bundle b = Prefs.toBundle(prefs);
+        assertEquals(rule, AppRule.of(b, "a.b"));
+        assertEquals(AppRule.NONE, AppRule.of(b, "a"));
+        assertEquals("de otra versión", AppRule.NONE, AppRule.of(b, "rara"));
+        assertEquals(Map.of("a.b", rule, "solo.color",
+                new AppRule(AppRule.Where.EVERYWHERE, 0xFFFF453A)), AppRule.all(b));
+        edit = prefs.edit();
+        AppRule.NONE.put(edit, "a.b");
+        edit.commit();
+        assertFalse("sin regla no queda nada", prefs.contains("app:a.b"));
+        // Un estilo se puede pasar a otra persona: no puede contar qué apps hay.
+        assertFalse(Styles.write(new Styles.Style("Mío", b)).contains("app:"));
+    }
+
+    /** Arriba las que ya tienen regla, luego las que han avisado hace poco, y después el resto. */
+    @Test
+    public void appsPage_putsFirstWhatMatters() throws Exception {
+        Context context = RuntimeEnvironment.getApplication();
+        for (String label : List.of("Correo", "Banco", "Ávila", "Dibujo")) install(context, label);
+        var edit = SettingsProvider.prefs(context).edit();
+        new AppRule(AppRule.Where.PANEL, 0xFF0A84FF).put(edit, "t.dibujo");
+        edit.commit();
+        SettingsProvider.recentApps = List.of("no.se.ve", "t.correo", "t.dibujo");
+        AppsActivity page = Robolectric.buildActivity(AppsActivity.class).setup().get();
+        SettingsProvider.onSystemUiRead.accept(BuildConfig.VERSION_CODE);
+        for (int i = 0; i < 100 && !texts(page).contains("Banco"); i++) {
+            Thread.sleep(20);
+            idle(32);
+        }
+        List<String> texts = texts(page);
+        assertEquals(texts.toString(), List.of("With their own rules", "Dibujo",
+                "Only in the notification panel", "Recent notifications", "Correo", "Other apps",
+                "Ávila", "Banco"), texts.subList(texts.indexOf("With their own rules"), texts.size()));
+        save(page.getWindow().getDecorView(), "apps_list");
+        assertTrue(texts(Robolectric.buildActivity(SettingsActivity.class).setup().get())
+                .contains("1 with its own rules"));
+        SettingsProvider.recentApps = List.of();
+    }
+
+    @Test
+    public void appPage_changesItsRule() throws Exception {
+        ShadowChoreographer.setPaused(true);
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
+        Context context = RuntimeEnvironment.getApplication();
+        install(context, "Correo");
+        SharedPreferences prefs = SettingsProvider.prefs(context);
+        prefs.edit().putInt(Prefs.ISLAND_ENABLED.key(), 1).putInt(Prefs.BUBBLE_ENABLED.key(), 1)
+                .commit();
+        AppActivity page = Robolectric.buildActivity(AppActivity.class,
+                new Intent().putExtra(AppActivity.APP, "t.correo")).setup().get();
+        SettingsProvider.onSystemUiRead.accept(BuildConfig.VERSION_CODE);
+        assertEquals("Correo", page.getTitle().toString());
+        List<RadioButton> places = views(page, RadioButton.class);
+        assertEquals(AppRule.Where.values().length, places.size());
+        assertTrue(places.get(0).isChecked());
+        for (AppRule.Where where : AppRule.Where.values()) {
+            places.get(where.ordinal()).performClick();
+            assertEquals(where, AppRule.of(Prefs.toBundle(prefs), "t.correo").where());
+            assertEquals(1, places.stream().filter(RadioButton::isChecked).count());
+        }
+        Resources res = page.getResources();
+        int[] colors = res.getIntArray(R.array.app_colors);
+        String[] names = res.getStringArray(R.array.app_color_names);
+        assertEquals(colors.length, names.length);
+        assertEquals(AppRule.Where.values().length, res.getStringArray(R.array.app_where_names).length);
+        assertEquals(AppRule.Where.values().length,
+                res.getStringArray(R.array.app_where_details).length);
+        for (int i = 0; i < colors.length; i++) {
+            View swatch = described(page, names[i]);
+            swatch.performClick();
+            assertTrue(names[i], swatch.isSelected());
+            assertEquals("lo demás se queda", new AppRule(AppRule.Where.PANEL, colors[i]),
+                    AppRule.of(Prefs.toBundle(prefs), "t.correo"));
+        }
+        described(page, "Green").performClick();
+        places.get(0).performClick();
+        idle(1500);
+        save(page.getWindow().getDecorView(), "app_island");
+        idle(4300);
+        save(page.getWindow().getDecorView(), "app_bubble");
+        places.get(3).performClick();
+        idle(1500);
+        save(page.getWindow().getDecorView(), "app_panel");
+
+        page.reset();
+        assertFalse(prefs.contains("app:t.correo"));
+        assertTrue(views(page, RadioButton.class).get(0).isChecked());
+    }
+
+    private static void install(Context context, String label) {
+        ApplicationInfo app = new ApplicationInfo();
+        app.packageName = "t." + label.toLowerCase(java.util.Locale.ROOT);
+        app.nonLocalizedLabel = label;
+        PackageInfo info = new PackageInfo();
+        info.packageName = app.packageName;
+        info.applicationInfo = app;
+        var packages = Shadows.shadowOf(context.getPackageManager());
+        packages.installPackage(info);
+        ResolveInfo opens = new ResolveInfo();
+        opens.activityInfo = new ActivityInfo();
+        opens.activityInfo.packageName = app.packageName;
+        opens.activityInfo.name = "Main";
+        opens.activityInfo.applicationInfo = app;
+        packages.addResolveInfoForIntent(new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER), opens);
+    }
+
+    private static View described(Activity page, String description) {
+        return views(page, View.class).stream()
+                .filter(view -> description.contentEquals(String.valueOf(view.getContentDescription())))
+                .findFirst().orElseThrow();
     }
 
     /** Solo SystemUI puede dar el fondo de pantalla, y la petición se cierra al llegar. */

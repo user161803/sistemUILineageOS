@@ -3,14 +3,23 @@ package dev.sysuitweaks;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.TextAppearanceSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
 import android.widget.TextView;
 
 import com.google.android.material.chip.Chip;
@@ -18,9 +27,13 @@ import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.materialswitch.MaterialSwitch;
+import com.google.android.material.radiobutton.MaterialRadioButton;
 import com.google.android.material.slider.LabelFormatter;
 import com.google.android.material.slider.Slider;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.IntConsumer;
 
@@ -42,6 +55,7 @@ final class Controls {
     /** De los bordes de una fila a lo que lleva dentro. */
     private static final int EDGE_DP = 16;
     private static final int ROW_DP = 72;
+    private static final int COLORS_A_LINE = 5;
 
     private final Context context;
 
@@ -80,6 +94,54 @@ final class Controls {
     }
 
     /**
+     * Una app, que abre su página.
+     *
+     * @param detail o null
+     * @param color el que tiene elegido, o 0
+     */
+    void app(LinearLayout parent, Drawable icon, CharSequence name, CharSequence detail, int color,
+            Runnable onOpen) {
+        LinearLayout row = new LinearLayout(context);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(ROW_DP));
+        row.setPadding(dp(EDGE_DP), 0, dp(EDGE_DP), 0);
+        row.setOnClickListener(v -> onOpen.run());
+        ImageView image = new ImageView(context);
+        image.setImageDrawable(icon);
+        row.addView(image, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        row.addView(texts(name, detail), new LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        if (color != 0) {
+            View dot = new View(context);
+            dot.setBackground(oval(color));
+            row.addView(dot, new LinearLayout.LayoutParams(dp(16), dp(16)));
+        }
+        parent.addView(row, wide());
+    }
+
+    /** El nombre de la fila y, debajo, cómo está. */
+    private LinearLayout texts(CharSequence title, CharSequence detail) {
+        LinearLayout texts = new LinearLayout(context);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        texts.setPaddingRelative(dp(12), dp(16), dp(12), dp(16));
+        TextView name = text(TITLE, STRONG);
+        name.setText(title);
+        texts.addView(name);
+        if (detail == null) return texts;
+        TextView state = text(DETAIL, SOFT);
+        state.setText(detail);
+        texts.addView(state);
+        return texts;
+    }
+
+    private static GradientDrawable oval(int color) {
+        GradientDrawable oval = new GradientDrawable();
+        oval.setShape(GradientDrawable.OVAL);
+        oval.setColor(color);
+        return oval;
+    }
+
+    /**
      * Abre otra página.
      *
      * @param front color del dibujo, y {@code back} el del círculo donde va
@@ -97,21 +159,11 @@ final class Controls {
         image.setImageResource(icon);
         image.setImageTintList(ColorStateList.valueOf(context.getColor(front)));
         image.setPadding(dp(8), dp(8), dp(8), dp(8));
-        GradientDrawable circle = new GradientDrawable();
-        circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(context.getColor(back));
-        image.setBackground(circle);
+        image.setBackground(oval(context.getColor(back)));
         row.addView(image, new LinearLayout.LayoutParams(dp(40), dp(40)));
 
-        LinearLayout texts = new LinearLayout(context);
-        texts.setOrientation(LinearLayout.VERTICAL);
-        texts.setPaddingRelative(dp(12), dp(16), dp(12), dp(16));
-        TextView name = text(TITLE, STRONG);
-        name.setText(title);
-        TextView state = text(DETAIL, SOFT);
-        state.setText(summary);
-        texts.addView(name);
-        texts.addView(state);
+        LinearLayout texts = texts(context.getString(title), summary);
+        TextView state = (TextView) texts.getChildAt(1);
         row.addView(texts, new LinearLayout.LayoutParams(
                 0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
@@ -259,6 +311,101 @@ final class Controls {
                 })
                 .show());
     }
+
+    /** Una opción por fila, con lo que hace cada una debajo. */
+    void options(LinearLayout parent, String[] names, String[] details, int selected,
+            IntConsumer onChange) {
+        MaterialRadioButton[] all = new MaterialRadioButton[names.length];
+        for (int i = 0; i < names.length; i++) {
+            // Toda la fila responde, y TalkBack la lee como un solo botón.
+            MaterialRadioButton row = all[i] = new MaterialRadioButton(context);
+            SpannableStringBuilder words = new SpannableStringBuilder(names[i]).append('\n');
+            int start = words.length();
+            words.append(details[i]);
+            words.setSpan(new TextAppearanceSpan(context, style(DETAIL)), start, words.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            words.setSpan(new ForegroundColorSpan(color(SOFT)), start, words.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            row.setTextAppearance(style(TITLE));
+            row.setTextColor(color(STRONG));
+            row.setText(words);
+            row.setChecked(i == selected);
+            row.setMinHeight(dp(ROW_DP));
+            // El suyo va siempre pegado al borde; así respeta el margen de la fila.
+            Drawable button = Objects.requireNonNull(row.getButtonDrawable()).mutate();
+            row.setButtonDrawable(null);
+            button.setTintList(states(ACCENT, SOFT));
+            row.setCompoundDrawablesRelativeWithIntrinsicBounds(button, null, null, null);
+            row.setCompoundDrawablePadding(dp(12));
+            row.setPaddingRelative(dp(EDGE_DP), dp(12), dp(EDGE_DP), dp(12));
+            int which = i;
+            row.setOnClickListener(v -> {
+                for (MaterialRadioButton one : all) one.setChecked(one == row);
+                onChange.accept(which);
+            });
+            parent.addView(row, wide());
+        }
+    }
+
+    /**
+     * Una paleta donde elegir.
+     *
+     * @param colors el primero es 0: automático
+     * @param names lo que dice de cada uno TalkBack
+     */
+    void colors(LinearLayout parent, int[] colors, String[] names, int selected,
+            IntConsumer onChange) {
+        LinearLayout row = row(parent);
+        List<ImageView> all = new ArrayList<>();
+        LinearLayout line = null;
+        for (int i = 0; i < colors.length; i++) {
+            if (i % COLORS_A_LINE == 0) {
+                line = new LinearLayout(context);
+                row.addView(line, wide());
+            }
+            FrameLayout cell = new FrameLayout(context);
+            ImageView one = new ImageView(context);
+            one.setTag(colors[i]);
+            one.setContentDescription(names[i]);
+            one.setPadding(dp(14), dp(14), dp(14), dp(14));
+            if (colors[i] == 0) one.setImageResource(R.drawable.ic_style);
+            one.setImageTintList(ColorStateList.valueOf(color(SOFT)));
+            one.setAccessibilityDelegate(RADIO);
+            one.setOnClickListener(v -> {
+                mark(all, (int) one.getTag());
+                onChange.accept((int) one.getTag());
+            });
+            all.add(one);
+            cell.addView(one, new FrameLayout.LayoutParams(dp(52), dp(52), Gravity.CENTER));
+            line.addView(cell, new LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        }
+        mark(all, selected);
+    }
+
+    private void mark(List<ImageView> all, int selected) {
+        for (ImageView one : all) {
+            int color = (int) one.getTag();
+            boolean chosen = color == selected;
+            GradientDrawable ring = oval(Color.TRANSPARENT);
+            ring.setStroke(dp(3), chosen ? color(ACCENT) : Color.TRANSPARENT);
+            LayerDrawable shape = new LayerDrawable(new Drawable[] {ring, oval(color != 0 ? color
+                    : color(com.google.android.material.R.attr.colorSurfaceContainerHighest))});
+            shape.setLayerInset(1, dp(6), dp(6), dp(6), dp(6));
+            one.setBackground(shape);
+            one.setSelected(chosen);
+        }
+    }
+
+    private static final View.AccessibilityDelegate RADIO = new View.AccessibilityDelegate() {
+        @Override
+        public void onInitializeAccessibilityNodeInfo(View host, AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(host, info);
+            info.setClassName(RadioButton.class.getName());
+            info.setCheckable(true);
+            info.setChecked(host.isSelected());
+        }
+    };
 
     /**
      * Todas las opciones a la vista.

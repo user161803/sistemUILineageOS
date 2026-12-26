@@ -691,6 +691,23 @@ public class IslandTest {
         assertTrue(Color.red(gray) > 60);
     }
 
+    /** El color que se le ha puesto a una app manda sobre el suyo y sobre el del estilo. */
+    @Test
+    public void anAppCanHaveItsOwnColor() {
+        Bundle settings = new Bundle();
+        settings.putInt(Prefs.ISLAND_OUTLINE.key(), 1);
+        settings.putString("app:" + timer(60_000).app(), "EVERYWHERE ff0a84ff");
+        for (IslandView.Tint tint : IslandView.Tint.values()) {
+            settings.putString(Prefs.ISLAND_TINT.key(), tint.name());
+            island.setSettings(settings);
+            show(timer(60_000));
+            RectF at = shape();
+            int edge = draw().getPixel(Math.round(at.centerX()), Math.round(at.bottom) - 2);
+            assertTrue(tint + ": " + Integer.toHexString(edge),
+                    Color.blue(edge) > Color.red(edge) + 60);
+        }
+    }
+
     /** Ni pasándose sale de la pantalla, con cualquier carácter; y acaba en el mismo sitio. */
     @Test
     public void everyMotion_endsInTheSamePlace() {

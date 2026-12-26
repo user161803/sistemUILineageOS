@@ -15,6 +15,7 @@ import java.util.Set;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
+import dev.sysuitweaks.AppRule;
 import dev.sysuitweaks.Prefs;
 import dev.sysuitweaks.pill.BubbleView;
 import dev.sysuitweaks.pill.Glide;
@@ -345,7 +346,8 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         sheet.setSpokenTitle("Player");
         root.getViewTreeObserver().addOnPreDrawListener(this);
         Linger linger = Prefs.PILL_LINGER.get(settings);
-        nowPlaying = new NowPlaying(root.getContext(), linger, next -> guard(() -> {
+        nowPlaying = new NowPlaying(root.getContext(), linger,
+                app -> AppRule.of(settings, app).where().locked(), next -> guard(() -> {
             track = next;
             if (pill == null) return;
             pill.setTrack(next);

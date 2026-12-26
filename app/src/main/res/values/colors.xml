@@ -5,6 +5,8 @@
     <!-- Los de los iconos de la portada de Ajustes. -->
     <color name="yellow_back">#FFE07C</color>
     <color name="yellow_front">#5C4300</color>
+    <color name="red_back">#FFDAD6</color>
+    <color name="red_front">#8C1D18</color>
     <color name="orange_back">#FFDCC3</color>
     <color name="orange_front">#753403</color>
     <color name="pink_back">#FFD8EF</color>

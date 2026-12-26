@@ -5,10 +5,8 @@ import android.content.pm.PackageManager;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.transition.TransitionManager;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
 import java.util.List;
@@ -21,12 +19,8 @@ public final class SectionActivity extends PageActivity {
     /** Qué parte enseñar; los alias lo dicen en el manifiesto. */
     static final String SECTION = "section";
     private static final int SLOWDOWN = 5;
-    /** La vista previa ocupa esta parte del alto, sin pasarse. */
-    private static final float PREVIEW_PART = 0.4f;
-    private static final int PREVIEW_MOST_DP = 380;
 
     private Prefs.Section section;
-    private PreviewView preview;
     /** Solo en la página de estilo. */
     private StylePicker picker;
     private LinearLayout sections;
@@ -89,19 +83,7 @@ public final class SectionActivity extends PageActivity {
 
     @Override
     View stage(boolean sideways) {
-        float screen = getResources().getConfiguration().screenHeightDp;
-        float height = Math.min(PREVIEW_MOST_DP, screen * (sideways ? 0.6f : PREVIEW_PART));
-        float zoom = height / PreviewView.HEIGHT_DP;
-        preview = new PreviewView(this, zoom);
-        preview.setWallpaper(SettingsProvider.wallpaper);
-        preview.setContentDescription(getString(R.string.play));
-        preview.setOnClickListener(v -> play());
-        FrameLayout frame = new FrameLayout(this);
-        frame.addView(preview, new FrameLayout.LayoutParams(
-                make.dp(Math.round(PreviewView.WIDTH_DP * zoom)), make.dp(Math.round(height)),
-                Gravity.CENTER_HORIZONTAL));
-        frame.setPadding(0, make.dp(4), 0, make.dp(8));
-        return frame;
+        return preview(sideways);
     }
 
     @Override
@@ -120,12 +102,7 @@ public final class SectionActivity extends PageActivity {
     }
 
     @Override
-    void onWallpaper() {
-        preview.setWallpaper(SettingsProvider.wallpaper);
-        play();
-    }
-
-    private void play() {
+    void play() {
         preview.play(section, current(), slow ? SLOWDOWN : 1);
     }
 

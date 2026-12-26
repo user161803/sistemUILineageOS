@@ -62,9 +62,11 @@ final class RemoteSettings {
                 });
                 observing = true;
             }
+            Bundle told = new Bundle();
+            told.putStringArrayList(SettingsProvider.RECENT_APPS, RecentApps.list());
             Bundle loaded = context.getContentResolver().call(
                     SettingsProvider.URI, SettingsProvider.METHOD_GET,
-                    String.valueOf(BuildConfig.VERSION_CODE), null);
+                    String.valueOf(BuildConfig.VERSION_CODE), told);
             if (loaded == null) throw new IllegalStateException("the app isn't responding");
             // Forzar la lectura aquí: el Bundle llega comprimido y se abre al primer acceso.
             String summary = Prefs.EXIT_STYLE.get(loaded) + ", " + Prefs.RIPPLE_STYLE.get(loaded) + ", "

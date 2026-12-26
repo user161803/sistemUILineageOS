@@ -30,8 +30,11 @@ import dev.sysuitweaks.anim.Motion;
  */
 @SuppressLint("ViewConstructor")
 public final class BubbleView extends View {
-    /** @param text lo que se puede enseñar en el bloqueo */
-    public record Item(String app, String text, Drawable icon) {}
+    /**
+     * @param text lo que se puede enseñar en el bloqueo
+     * @param color el que toma la burbuja mientras lo dice, o 0 para dejarla como está
+     */
+    public record Item(String app, String text, Drawable icon, int color) {}
 
     public interface Listener {
         void onTap();
@@ -44,6 +47,8 @@ public final class BubbleView extends View {
     }
 
     private static final int CHANGE_MS = 300;
+    /** Con el color de una app, para que se lea encima. */
+    private static final float TINT_LUMINANCE = 0.12f;
     /** Por debajo de esto se está yendo y no debe recibir toques. */
     private static final float TOUCHABLE_ALPHA = 0.9f;
 
@@ -219,6 +224,9 @@ public final class BubbleView extends View {
         capsule.set((getWidth() - now) / 2f, 0f, (getWidth() + now) / 2f, height);
 
         int base = PillView.baseColor(getContext(), settings, artColor);
+        if (announced != null && announced.color() != 0) {
+            base = Tone.mix(base, Tone.darken(announced.color(), TINT_LUMINANCE), say);
+        }
         float corner = height / 2f * Prefs.PILL_CORNERS.percent(settings);
         ink = Ink.on(settings, base, surface.behind(), ambient);
         surface.draw(canvas, capsule, corner, base, ink.opacity(), 1f - ambient);

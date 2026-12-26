@@ -29,6 +29,7 @@ import java.util.Map;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
+import dev.sysuitweaks.AppRule;
 import dev.sysuitweaks.Prefs;
 import dev.sysuitweaks.pill.BubbleView;
 import dev.sysuitweaks.pill.Glide;
@@ -634,7 +635,8 @@ final class BubbleHook {
             if (!recent || quiet || old != null && old == sbn.getPostTime()) continue;
             View row = byKey.get(sbn.getKey());
             if (!alerts(row)) continue;
-            bubble.announce(new BubbleView.Item(appName(sbn), summary(row, sbn), icon(sbn)));
+            bubble.announce(new BubbleView.Item(appName(sbn), summary(row, sbn), icon(sbn),
+                    AppRule.of(settings, sbn.getPackageName()).color()));
             return;
         }
     }
