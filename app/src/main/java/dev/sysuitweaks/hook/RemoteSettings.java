@@ -1,14 +1,17 @@
 package dev.sysuitweaks.hook;
 
 import android.app.AndroidAppHelper;
+import android.app.WallpaperManager;
 import android.content.Context;
 import android.database.ContentObserver;
+import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.Process;
 
+import java.io.IOException;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -22,6 +25,7 @@ import dev.sysuitweaks.SettingsProvider;
  */
 final class RemoteSettings {
     private static final long RETRY_MS = 5000;
+    private static final int PREVIEW_WIDTH = 540;
 
     private volatile Bundle current = Bundle.EMPTY;
     /** Se llaman en el hilo principal. */
@@ -72,6 +76,7 @@ final class RemoteSettings {
             Handler main = new Handler(Looper.getMainLooper());
             for (Runnable listener : listeners) main.post(listener);
             Main.log("ajustes leídos: " + summary);
+            if (loaded.getString(SettingsProvider.WALLPAPER_REQUEST) != null) sendWallpaper(context);
             // La petición que ya estaba al arrancar es la que causó este arranque, o una antigua.
             String request = loaded.getString(SettingsProvider.RESTART_REQUEST);
             boolean restart = !firstLoad && request != null && !request.equals(restartRequest);
@@ -85,6 +90,24 @@ final class RemoteSettings {
             // Normal durante el arranque o mientras se actualiza la app.
             Main.log("no se pudieron leer los ajustes, se reintenta: " + t);
             worker.postDelayed(this::load, RETRY_MS);
+        }
+    }
+
+    /** La app lo pide al abrirse, para que la vista previa se parezca a este móvil. */
+    private static void sendWallpaper(Context context) {
+        Bundle answer = new Bundle();
+        try {
+            Bitmap image = WallpaperReader.image(
+                    WallpaperManager.getInstance(context), PREVIEW_WIDTH);
+            if (image != null && image.getWidth() > PREVIEW_WIDTH) {
+                image = Bitmap.createScaledBitmap(image, PREVIEW_WIDTH,
+                        Math.max(1, image.getHeight() * PREVIEW_WIDTH / image.getWidth()), true);
+            }
+            answer.putParcelable(SettingsProvider.IMAGE, image);
+            context.getContentResolver().call(
+                    SettingsProvider.URI, SettingsProvider.METHOD_WALLPAPER, null, answer);
+        } catch (IOException | RuntimeException e) {
+            Main.log("sin fondo de pantalla para la vista previa: " + e);
         }
     }
 }

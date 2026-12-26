@@ -3,20 +3,22 @@ package dev.sysuitweaks;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Outline;
-import android.app.PendingIntent;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Region;
 import android.graphics.Shader;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -46,6 +48,8 @@ import dev.sysuitweaks.pill.Track;
 
 /** Móvil en miniatura que reproduce los efectos con el mismo código que usa SystemUI. */
 public final class PreviewView extends FrameLayout {
+    static final int WIDTH_DP = 170;
+    static final int HEIGHT_DP = 260;
     private static final long RESET_DELAY_MS = 500;
     /** Escala de los accesos rápidos: a tamaño real no cabría la píldora. */
     private static final float SHORTCUTS_SCALE = 0.6f;
@@ -57,6 +61,8 @@ public final class PreviewView extends FrameLayout {
     private static final int CAMERA_TOP_DP = 14;
     private static final int ACCENT = 0xFF9CE5E8;
 
+    private final float zoom;
+    private Bitmap wallpaper;
     private final View home;
     private final View clock;
     private final View notifications;
@@ -76,7 +82,7 @@ public final class PreviewView extends FrameLayout {
     private final Runnable open = () -> setOpen(true);
     private final Runnable close = () -> setOpen(false);
     private final Runnable announce = this::announce;
-    private final View camera = shape(0xFF000000, CAMERA_DP / 2);
+    private final View camera = shape(0xFF000000, dp(CAMERA_DP / 2));
     private final IslandView island;
     private final Runnable openIsland;
     private final Runnable closeIsland;
@@ -87,14 +93,14 @@ public final class PreviewView extends FrameLayout {
     private Scenery scenery;
     private Animator running;
 
-    public PreviewView(Context context) {
+    /** @param zoom 1 para {@link #WIDTH_DP} x {@link #HEIGHT_DP} */
+    public PreviewView(Context context, float zoom) {
         super(context);
-        setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] {0xFF123B4A, 0xFF1F6F68}));
+        this.zoom = zoom;
         setOutlineProvider(new ViewOutlineProvider() {
             @Override
             public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(20));
+                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), mini(20));
             }
         });
         setClipToOutline(true);
@@ -271,7 +277,7 @@ public final class PreviewView extends FrameLayout {
                     Gravity.BOTTOM | (i == 0 ? Gravity.LEFT : Gravity.RIGHT));
             params.leftMargin = params.rightMargin = dp(16);
             params.bottomMargin = dp(SHORTCUTS_BOTTOM_DP);
-            sides[i] = shape(0x59FFFFFF, 24);
+            sides[i] = shape(0x59FFFFFF, dp(24));
             row.addView(sides[i], params);
         }
         row.addView(pill);
@@ -286,8 +292,8 @@ public final class PreviewView extends FrameLayout {
                 LayoutParams.MATCH_PARENT, dp(IslandView.HEIGHT_DP)));
         screen.setPivotX(0f);
         screen.setPivotY(0f);
-        screen.setScaleX(SHORTCUTS_SCALE);
-        screen.setScaleY(SHORTCUTS_SCALE);
+        screen.setScaleX(SHORTCUTS_SCALE * zoom);
+        screen.setScaleY(SHORTCUTS_SCALE * zoom);
         return screen;
     }
 
@@ -296,14 +302,39 @@ public final class PreviewView extends FrameLayout {
                 getContext().getString(R.string.sample_message), dot(0xFF25D366)));
     }
 
-    /** El fondo de pantalla de verdad solo lo puede leer SystemUI: aquí hace de fondo el propio. */
+    /** @param wallpaper el del móvil, o null si no se sabe: entonces lleva uno inventado */
+    void setWallpaper(Bitmap wallpaper) {
+        this.wallpaper = wallpaper;
+        paintBackground();
+    }
+
     @Override
     protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
         super.onSizeChanged(width, height, oldWidth, oldHeight);
+        paintBackground();
+    }
+
+    private void paintBackground() {
+        int width = getWidth();
+        int height = getHeight();
         if (width == 0 || height == 0) return;
         Bitmap image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        getBackground().setBounds(0, 0, width, height);
-        getBackground().draw(new Canvas(image));
+        Canvas canvas = new Canvas(image);
+        if (wallpaper == null) {
+            Paint paint = new Paint();
+            paint.setShader(new LinearGradient(0, 0, 0, height, 0xFF123B4A, 0xFF1F6F68,
+                    Shader.TileMode.CLAMP));
+            canvas.drawPaint(paint);
+        } else {
+            // Llena la pantalla y se recorta lo que sobra, como hace Android.
+            float scale = Math.max((float) width / wallpaper.getWidth(),
+                    (float) height / wallpaper.getHeight());
+            canvas.translate((width - scale * wallpaper.getWidth()) / 2f,
+                    (height - scale * wallpaper.getHeight()) / 2f);
+            canvas.scale(scale, scale);
+            canvas.drawBitmap(wallpaper, 0f, 0f, new Paint(Paint.FILTER_BITMAP_FLAG));
+        }
+        setBackground(new BitmapDrawable(getResources(), image));
         scenery = Scenery.of(image, width, height);
         pill.setScenery(scenery);
         bubble.setScenery(scenery);
@@ -322,6 +353,8 @@ public final class PreviewView extends FrameLayout {
         pill.setTransitionAlpha(sheet.pillAlpha());
         for (View side : sides) side.setTransitionAlpha(sheet.behindAlpha());
         bubble.setTransitionAlpha(sheet.behindAlpha());
+        clock.setTransitionAlpha(sheet.behindAlpha());
+        notifications.setTransitionAlpha(sheet.behindAlpha());
         return true;
     }
 
@@ -442,6 +475,8 @@ public final class PreviewView extends FrameLayout {
     private void showLockscreen() {
         clockBase.restore();
         notificationsBase.restore();
+        clock.setTransitionAlpha(1f);
+        notifications.setTransitionAlpha(1f);
         clock.setVisibility(VISIBLE);
         notifications.setVisibility(VISIBLE);
         keypad.setVisibility(INVISIBLE);
@@ -455,21 +490,21 @@ public final class PreviewView extends FrameLayout {
         TextView view = new TextView(getContext());
         view.setText("12:45");
         view.setTextColor(0xFFFFFFFF);
-        view.setTextSize(44);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_PX, mini(44)); // No crece con la letra del sistema.
         view.setGravity(Gravity.CENTER_HORIZONTAL);
-        view.setPadding(0, dp(28), 0, 0);
+        view.setPadding(0, mini(28), 0, 0);
         return view;
     }
 
     private View notifications() {
         LinearLayout list = new LinearLayout(getContext());
         list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(dp(14), dp(120), dp(14), 0);
+        list.setPadding(mini(14), mini(120), mini(14), 0);
         for (int i = 0; i < 2; i++) {
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, dp(40));
-            params.bottomMargin = dp(6);
-            list.addView(shape(0x59FFFFFF, 12), params);
+                    LinearLayout.LayoutParams.MATCH_PARENT, mini(40));
+            params.bottomMargin = mini(6);
+            list.addView(shape(0x59FFFFFF, mini(12)), params);
         }
         return list;
     }
@@ -479,23 +514,23 @@ public final class PreviewView extends FrameLayout {
         grid.setRowCount(rows);
         grid.setColumnCount(columns);
         for (int i = 0; i < rows * columns; i++) {
-            View cell = shape(color, sizeDp / 2);
+            View cell = shape(color, mini(sizeDp / 2));
             // BouncerEffect reconoce las teclas por ser pulsables, igual que en SystemUI.
             cell.setClickable(keys);
             cell.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
             GridLayout.LayoutParams params = new GridLayout.LayoutParams();
-            params.width = params.height = dp(sizeDp);
-            params.setMargins(dp(6), dp(6), dp(6), dp(6));
+            params.width = params.height = mini(sizeDp);
+            params.setMargins(mini(6), mini(6), mini(6), mini(6));
             grid.addView(cell, params);
         }
         return grid;
     }
 
-    private View shape(int color, int radiusDp) {
+    private View shape(int color, int radius) {
         View view = new View(getContext());
         GradientDrawable background = new GradientDrawable();
         background.setColor(color);
-        background.setCornerRadius(dp(radiusDp));
+        background.setCornerRadius(radius);
         view.setBackground(background);
         return view;
     }
@@ -507,6 +542,11 @@ public final class PreviewView extends FrameLayout {
     private static LayoutParams centered() {
         return new LayoutParams(
                 LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+    }
+
+    /** Medidas del móvil en miniatura, que crecen con él. */
+    private int mini(int value) {
+        return Math.round(value * zoom * getResources().getDisplayMetrics().density);
     }
 
     private int dp(int value) {

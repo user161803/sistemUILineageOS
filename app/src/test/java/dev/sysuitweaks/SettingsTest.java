@@ -1,10 +1,15 @@
 package dev.sysuitweaks;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.os.Bundle;
 import android.os.Looper;
 import android.view.View;
@@ -13,10 +18,13 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowChoreographer;
+import org.robolectric.shadows.ShadowContentProvider;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -85,6 +93,66 @@ public class SettingsTest {
         }
     }
 
+    /** Cada estilo listo se reconoce al ponerlo, y retocarlo lo deja sin marcar. */
+    @Test
+    public void looks_applyAndAreRecognised() {
+        SettingsActivity activity = Robolectric.buildActivity(SettingsActivity.class).get();
+        assertTrue("de serie es el primero", Prefs.LOOKS.get(0).isOn(new Bundle()));
+        for (Prefs.Look look : Prefs.LOOKS) {
+            var edit = SettingsProvider.prefs(activity).edit();
+            look.put(edit);
+            edit.commit();
+            Bundle now = Prefs.toBundle(SettingsProvider.prefs(activity));
+            for (Prefs.Look other : Prefs.LOOKS) assertEquals(other == look, other.isOn(now));
+            now.putInt(Prefs.PILL_OPACITY.key(), 85);
+            assertFalse(look.isOn(now));
+        }
+    }
+
+    /** Un valor que otra versión guardó entre dos pasos no puede cerrar la app. */
+    @Test
+    public void oddValuesDoNotBreakTheSliders() {
+        SettingsActivity activity = Robolectric.buildActivity(SettingsActivity.class).get();
+        SettingsProvider.prefs(activity).edit().putInt(Prefs.PILL_ENABLED.key(), 1)
+                .putInt(Prefs.PILL_OPACITY.key(), 37).putInt(Prefs.PILL_HEIGHT.key(), 9999).commit();
+        Bundle state = new Bundle();
+        state.putInt("tab", 3);
+        state.putBoolean("advanced", true);
+        SettingsActivity shown = Robolectric.buildActivity(SettingsActivity.class)
+                .setup(state).get();
+        idle(50);
+        View window = shown.getWindow().getDecorView();
+        window.draw(new Canvas(Bitmap.createBitmap(
+                window.getWidth(), window.getHeight(), Bitmap.Config.ARGB_8888)));
+    }
+
+    /** Solo SystemUI puede dar el fondo de pantalla, y la petición se cierra al llegar. */
+    @Test
+    public void wallpaperComesOnlyFromSystemUi() {
+        SettingsActivity activity = Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        assertNotNull(SettingsProvider.prefs(activity)
+                .getString(SettingsProvider.WALLPAPER_REQUEST, null));
+        ShadowContentProvider provider = Shadow.extract(activity.getContentResolver()
+                .acquireContentProviderClient(SettingsProvider.URI).getLocalContentProvider());
+        Bundle answer = new Bundle();
+        answer.putParcelable(SettingsProvider.IMAGE,
+                Bitmap.createBitmap(54, 120, Bitmap.Config.ARGB_8888));
+        SettingsProvider.wallpaper = null;
+        provider.setCallingPackage("otra.app");
+        activity.getContentResolver().call(
+                SettingsProvider.URI, SettingsProvider.METHOD_WALLPAPER, null, answer);
+        idle(50);
+        assertNull(SettingsProvider.wallpaper);
+        provider.setCallingPackage("com.android.systemui");
+        activity.getContentResolver().call(
+                SettingsProvider.URI, SettingsProvider.METHOD_WALLPAPER, null, answer);
+        idle(50);
+        assertEquals(54, SettingsProvider.wallpaper.getWidth());
+        assertNull(SettingsProvider.prefs(activity)
+                .getString(SettingsProvider.WALLPAPER_REQUEST, null));
+        SettingsProvider.wallpaper = null;
+    }
+
     /** Deja capturas en app/build/previews para revisar los efectos a ojo. */
     @Test
     public void renderPreviews() throws Exception {
@@ -97,6 +165,7 @@ public class SettingsTest {
         SettingsProvider.prefs(activity).edit()
                 .putString(Prefs.EXIT_STYLE.key(), "CUSTOM")
                 .putString(Prefs.RIPPLE_COLOR.key(), "CUSTOM")
+                .putInt(Prefs.ISLAND_ENABLED.key(), 1)
                 .putInt(Prefs.PILL_ENABLED.key(), 1).apply();
         for (int tab = 0; tab < Prefs.SECTIONS.size(); tab++) {
             Bundle state = new Bundle();
@@ -104,11 +173,25 @@ public class SettingsTest {
             state.putBoolean("advanced", true);
             SettingsActivity shown = Robolectric.buildActivity(SettingsActivity.class)
                     .setup(state).get();
-            idle(50);
+            SettingsProvider.onSystemUiRead.accept(tab == 1 ? 3 : BuildConfig.VERSION_CODE);
+            idle(400);
             save(shown.getWindow().getDecorView(), "settings" + (tab + 1));
         }
 
-        PreviewView preview = new PreviewView(activity);
+        // De noche y con el fondo de pantalla del móvil.
+        RuntimeEnvironment.setQualifiers("+night");
+        SettingsProvider.wallpaper = wallpaper();
+        Bundle state = new Bundle();
+        state.putInt("tab", 3);
+        SettingsActivity night = Robolectric.buildActivity(SettingsActivity.class)
+                .setup(state).get();
+        SettingsProvider.onSystemUiRead.accept(BuildConfig.VERSION_CODE);
+        idle(400);
+        save(night.getWindow().getDecorView(), "settings_night");
+        SettingsProvider.wallpaper = null;
+        RuntimeEnvironment.setQualifiers("+notnight");
+
+        PreviewView preview = new PreviewView(activity, 1f);
         activity.setContentView(preview, new android.view.ViewGroup.LayoutParams(380, 580));
         idle(50);
         for (Prefs.Section section : Prefs.SECTIONS) {
@@ -147,6 +230,18 @@ public class SettingsTest {
                 save(preview, section.style().key().split("_")[0] + "_" + style.name());
             }
         }
+    }
+
+    private static Bitmap wallpaper() {
+        Bitmap image = Bitmap.createBitmap(540, 1200, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(image);
+        canvas.drawColor(0xFF7A3B2E);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        for (int i = 0; i < 12; i++) {
+            paint.setColor(i % 2 == 0 ? 0xFFF2B25C : 0xFF2E4A7A);
+            canvas.drawCircle(i * 137 % 540, i * 263 % 1200, 60 + i * 7, paint);
+        }
+        return image;
     }
 
     private static void idle(long millis) {

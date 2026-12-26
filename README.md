@@ -75,6 +75,14 @@ Es una ventana del propio SystemUI: no necesita permisos, ni servicio, ni una no
 y la forma de moverse vienen de Droidbubble, de [droidtools](https://github.com/Velocity081/droidtools): mismos
 tiempos y rebotes; el código es propio.
 
+## App de ajustes
+
+Cada parte tiene su pestaña, con una vista previa que usa el mismo código que SystemUI; tocarla la repite. La
+píldora tiene tres aspectos listos (Sobrio, Cristal y Vivo), que después se pueden retocar.
+
+La vista previa lleva el fondo de pantalla del bloqueo. Como la app no puede leerlo, se lo entrega el módulo
+mientras está abierta. No se guarda ni sale del móvil.
+
 ## Vibración
 
 La píldora, la burbuja y la isla vibran un poco cuando pasa algo: al llegar al punto en que soltar ya abre o
@@ -114,6 +122,10 @@ Requiere JDK 17+ y el SDK de Android 36.
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
 ./gradlew testDebugUnitTest    # deja capturas de los efectos en app/build/previews
 ```
+
+El APK pasa por R8 para quitar de Material lo que no se usa, porque SystemUI carga todo su código en memoria.
+Lo de `dev.sysuitweaks` se queda como está (`app/proguard-rules.pro`). Las pruebas no pasan por R8: tras
+cambiar algo de la app de ajustes, ábrela en un móvil o en el emulador.
 
 ## Para añadir un ajuste
 

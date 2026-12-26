@@ -56,7 +56,7 @@ final class WallpaperReader implements WallpaperManager.OnColorsChangedListener 
     private void read() {
         Scenery scenery = null;
         try {
-            Bitmap image = image();
+            Bitmap image = image(manager, ENOUGH_WIDTH);
             Rect screen = context.getSystemService(WindowManager.class)
                     .getMaximumWindowMetrics().getBounds();
             if (image != null) scenery = Scenery.of(image, screen.width(), screen.height());
@@ -71,7 +71,8 @@ final class WallpaperReader implements WallpaperManager.OnColorsChangedListener 
         });
     }
 
-    private Bitmap image() throws IOException {
+    /** @return el fondo del bloqueo, con al menos ese ancho, o null si no es una imagen */
+    static Bitmap image(WallpaperManager manager, int enoughWidth) throws IOException {
         // Sin fondo propio, el bloqueo usa el de inicio.
         int which = manager.getWallpaperId(WallpaperManager.FLAG_LOCK) < 0
                 ? WallpaperManager.FLAG_SYSTEM : WallpaperManager.FLAG_LOCK;
@@ -82,7 +83,7 @@ final class WallpaperReader implements WallpaperManager.OnColorsChangedListener 
             options.inJustDecodeBounds = true;
             BitmapFactory.decodeFileDescriptor(file.getFileDescriptor(), null, options);
             options.inJustDecodeBounds = false;
-            options.inSampleSize = Math.max(1, options.outWidth / ENOUGH_WIDTH);
+            options.inSampleSize = Math.max(1, options.outWidth / enoughWidth);
             return BitmapFactory.decodeFileDescriptor(file.getFileDescriptor(), null, options);
         }
     }

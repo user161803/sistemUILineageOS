@@ -227,6 +227,42 @@ public final class Prefs {
     public static final EnumPref<Linger> ISLAND_LINGER = new EnumPref<>(
             "island_linger", R.string.pill_linger, R.array.pill_linger_names, Linger.ONE);
 
+    /** Un aspecto completo para la píldora, la burbuja y el reproductor. */
+    public record Look(int name, Map<Setting, Object> values) {
+        boolean isOn(Bundle b) {
+            return values.entrySet().stream().allMatch(e -> e.getValue().equals(valueOf(e.getKey(), b)));
+        }
+
+        void put(SharedPreferences.Editor edit) {
+            values.forEach((setting, value) -> {
+                if (value instanceof Integer number) edit.putInt(setting.key(), number);
+                if (value instanceof Boolean on) edit.putInt(setting.key(), on ? 1 : 0);
+                if (value instanceof Enum<?> option) edit.putString(setting.key(), option.name());
+            });
+        }
+
+        private static Object valueOf(Setting setting, Bundle b) {
+            if (setting instanceof IntPref pref) return pref.get(b);
+            if (setting instanceof BoolPref pref) return pref.get(b);
+            return ((EnumPref<?>) setting).get(b);
+        }
+    }
+
+    public static final List<Look> LOOKS = List.of(
+            new Look(R.string.look_sober, look(Material.FROSTED, PillView.Background.DARK, 35, 30, 50,
+                    false)),
+            new Look(R.string.look_glass, look(Material.GLASS, PillView.Background.DARK, 15, 20, 35,
+                    false)),
+            new Look(R.string.look_vivid, look(Material.FROSTED, PillView.Background.ART, 60, 45, 40,
+                    true)));
+
+    private static Map<Setting, Object> look(Material material, PillView.Background background,
+            int opacity, int blur, int dim, boolean progress) {
+        return Map.of(PILL_MATERIAL, material, PILL_BACKGROUND, background, PILL_OPACITY, opacity,
+                PLAYER_BLUR, blur, PLAYER_DIM, dim, PILL_PROGRESS, progress,
+                PILL_TEXT_COLOR, PillView.TextColor.AUTO, PLAYER_TINT, true);
+    }
+
     private static final Predicate<Bundle> EXIT_MOVES =
             b -> not(EXIT_STYLE.get(b), ExitEffect.STOCK, ExitEffect.INSTANT);
     private static final Predicate<Bundle> EXIT_CUSTOM =

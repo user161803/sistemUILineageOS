@@ -5,6 +5,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -31,6 +32,11 @@ public final class SettingsProvider extends ContentProvider {
     public static final String ARTIST = "artist";
     public static final String DURATION = "duration";
     public static final String LRC = "lrc";
+    /** SystemUI entrega el fondo del bloqueo, para la vista previa: la app no puede leerlo. */
+    public static final String METHOD_WALLPAPER = "wallpaper";
+    public static final String IMAGE = "image";
+    /** Si está, la app espera el fondo de pantalla. */
+    public static final String WALLPAPER_REQUEST = "wallpaper_request";
     private static final String SYSTEMUI = "com.android.systemui";
 
     /** Al cambiar su valor, el módulo cierra SystemUI. Va con los ajustes para que solo la app pueda. */
@@ -43,6 +49,10 @@ public final class SettingsProvider extends ContentProvider {
      * módulo que tiene cargada (0 si es anterior a la que empezó a decirla).
      */
     static IntConsumer onSystemUiRead;
+    /** Solo en memoria, mientras la app esté abierta; null si no ha llegado. */
+    static Bitmap wallpaper;
+    /** Se llama en el hilo principal al llegar {@link #wallpaper}. */
+    static Runnable onWallpaper;
 
     /** Almacenamiento disponible también antes del primer desbloqueo tras reiniciar. */
     static SharedPreferences prefs(Context context) {
@@ -57,6 +67,7 @@ public final class SettingsProvider extends ContentProvider {
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
         if (METHOD_LYRICS.equals(method)) return lyrics(extras);
+        if (METHOD_WALLPAPER.equals(method)) receiveWallpaper(extras);
         if (!METHOD_GET.equals(method)) return null;
         if (SYSTEMUI.equals(getCallingPackage())) {
             int version = arg == null ? 0 : Integer.parseInt(arg);
@@ -65,6 +76,16 @@ public final class SettingsProvider extends ContentProvider {
             });
         }
         return Prefs.toBundle(prefs(getContext()));
+    }
+
+    private void receiveWallpaper(Bundle extras) {
+        if (!SYSTEMUI.equals(getCallingPackage())) return;
+        prefs(getContext()).edit().remove(WALLPAPER_REQUEST).apply();
+        Bitmap image = extras.getParcelable(IMAGE, Bitmap.class);
+        new Handler(Looper.getMainLooper()).post(() -> {
+            wallpaper = image;
+            if (onWallpaper != null) onWallpaper.run();
+        });
     }
 
     /** @return null si no se ha podido buscar */
