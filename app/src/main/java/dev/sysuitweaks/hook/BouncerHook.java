@@ -37,7 +37,7 @@ final class BouncerHook {
                 try {
                     if (animate(param.thisObject, (Runnable) param.args[0])) param.setResult(true);
                 } catch (Throwable t) {
-                    Main.log("fallo en PIN/patrón, se usa la animación original", t);
+                    Main.log("PIN/pattern failed, using the original animation", t);
                 }
             }
         });
@@ -61,7 +61,7 @@ final class BouncerHook {
                 try {
                     XposedHelpers.callMethod(pattern, "clearPattern");
                 } catch (Throwable t) {
-                    Main.log("no se pudo borrar el patrón", t);
+                    Main.log("couldn't clear the pattern", t);
                 }
             }
             if (onFinish != null) onFinish.run();

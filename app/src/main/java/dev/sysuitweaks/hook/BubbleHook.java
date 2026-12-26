@@ -162,7 +162,7 @@ final class BubbleHook {
                 throw new NoSuchMethodError(STACK + "." + method);
             }
         }
-        PillHook.optional("mantener el reloj grande con notificaciones", () ->
+        PillHook.optional("keep the large clock with notifications", () ->
                 XposedBridge.hookAllConstructors(XposedHelpers.findClass(PANEL, loader),
                         new XC_MethodHook() {
             @Override
@@ -170,8 +170,8 @@ final class BubbleHook {
                 panel = param.thisObject;
             }
         }));
-        PillHook.optional("pasar la lista al panel de una pieza", () -> moveTogether(loader));
-        PillHook.optional("huella con la lista abierta", () ->
+        PillHook.optional("move the list to the panel in one piece", () -> moveTogether(loader));
+        PillHook.optional("fingerprint with the list open", () ->
                 XposedBridge.hookAllConstructors(XposedHelpers.findClass(FINGERPRINT, loader),
                         new XC_MethodHook() {
             @Override
@@ -263,7 +263,7 @@ final class BubbleHook {
         bubble.setVisibility(View.GONE);
         root.addView(bubble);
         if (clock == null && panel != null) {
-            PillHook.optional("mantener el reloj grande con notificaciones", () -> {
+            PillHook.optional("keep the large clock with notifications", () -> {
                 try {
                     clock = new ClockSwitch(panel);
                 } catch (ReflectiveOperationException e) {
@@ -668,7 +668,7 @@ final class BubbleHook {
         }
         Notification visible = secret
                 ? sbn.getNotification().publicVersion : sbn.getNotification();
-        String fallback = "Notificación nueva";
+        String fallback = "New notification";
         if (visible == null || visible.extras == null) return fallback;
         for (String key : new String[] {Notification.EXTRA_TITLE, Notification.EXTRA_TEXT}) {
             CharSequence value = visible.extras.getCharSequence(key);

@@ -98,7 +98,7 @@ public final class SettingsProvider extends ContentProvider {
                     query.getString(ARTIST, ""), query.getLong(DURATION)));
             return answer;
         } catch (IOException | JSONException e) {
-            Log.w("SysuiTweaks", "Sin letra", e);
+            Log.w("SysuiTweaks", "No lyrics", e);
             return null;
         }
     }

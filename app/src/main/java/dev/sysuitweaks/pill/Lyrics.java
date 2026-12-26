@@ -18,9 +18,9 @@ public record Lyrics(List<Line> lines, String notice) {
     /** Aún no se sabe, o no se quiere. */
     public static final Lyrics NONE = new Lyrics(List.of(), "");
     public static final Lyrics MISSING =
-            new Lyrics(List.of(), "Esta canción no tiene letra sincronizada");
+            new Lyrics(List.of(), "No synced lyrics for this song");
     public static final Lyrics UNREACHABLE =
-            new Lyrics(List.of(), "Ahora no se puede buscar la letra. ¿Hay conexión?");
+            new Lyrics(List.of(), "Can't look up the lyrics right now. Are you online?");
     private static final String MUSIC = "♪";
     /** Un silencio más corto no merece una línea. */
     private static final long SHORTEST_BREAK_MS = 3000;

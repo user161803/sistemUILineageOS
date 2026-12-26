@@ -250,7 +250,7 @@ public class IslandHookTest {
         enable();
         send(Intent.ACTION_POWER_CONNECTED);
         assertShown(true);
-        assertTrue(described(), described().startsWith("Cargando"));
+        assertTrue(described(), described().startsWith("Charging"));
         idle(4000);
         assertShown(false);
         set(e -> e.putInt(Prefs.ISLAND_CHARGING.key(), 0));
@@ -382,7 +382,7 @@ public class IslandHookTest {
         ReflectionHelpers.setField(coordinator, "mHeadsUpManager", null);
         assertTrue("si algo no cuadra, tampoco se pierde", bannerFor(note));
         assertTrue(XposedBridge.LOG.toString(), XposedBridge.LOG.stream()
-                .anyMatch(l -> l.contains("los avisos vuelven a Android")));
+                .anyMatch(l -> l.contains("banners go back to Android")));
         assertNotNull("y la isla sigue", island());
     }
 
@@ -395,14 +395,14 @@ public class IslandHookTest {
         StatusBarNotification ringing = sbn("telefono", 30, call);
         assertFalse("la enseña la isla: " + XposedBridge.LOG, bannerFor(ringing));
         assertTrue(island().isOpen());
-        assertTrue(described(), described().contains("Llamada entrante"));
+        assertTrue(described(), described().contains("Incoming call"));
         idle(20_000);
         assertTrue("no se cansa de esperar", island().isOpen());
         assertFalse(bannerFor(message("a", 31, "Hola")));
-        assertTrue("un mensaje no la tapa", described().contains("Llamada entrante"));
+        assertTrue("un mensaje no la tapa", described().contains("Incoming call"));
 
         ArrayList<View> found = new ArrayList<>();
-        island().findViewsWithText(found, "Contestar", View.FIND_VIEWS_WITH_TEXT);
+        island().findViewsWithText(found, "Answer", View.FIND_VIEWS_WITH_TEXT);
         found.get(0).performClick();
         idle(500);
         assertEquals("si", Shadows.shadowOf(activity.getApplication())
@@ -447,9 +447,9 @@ public class IslandHookTest {
         tell(new Intent(AudioManager.RINGER_MODE_CHANGED_ACTION)
                 .putExtra(AudioManager.EXTRA_RINGER_MODE, AudioManager.RINGER_MODE_VIBRATE));
         assertShown(true);
-        assertEquals("Timbre, Vibración", described());
+        assertEquals("Ringer, Vibrate", described());
         tell(new Intent(Intent.ACTION_AIRPLANE_MODE_CHANGED).putExtra("state", true));
-        assertEquals("Modo avión, Activado", described());
+        assertEquals("Airplane mode, On", described());
         idle(4000);
         assertShown(false);
         tell(new Intent(AudioManager.RINGER_MODE_CHANGED_ACTION)
@@ -464,7 +464,7 @@ public class IslandHookTest {
         tell(new Intent(link).putExtra(BluetoothProfile.EXTRA_STATE, BluetoothProfile.STATE_CONNECTING));
         assertShown(false);
         tell(new Intent(link).putExtra(BluetoothProfile.EXTRA_STATE, BluetoothProfile.STATE_CONNECTED));
-        assertEquals("Cascos, Conectado", described());
+        assertEquals("Cascos, Connected", described());
         idle(4000);
         set(e -> e.putInt(Prefs.ISLAND_NOTICES.key(), 0));
         assertFalse("desactivado ni escucha", tell(
@@ -482,11 +482,11 @@ public class IslandHookTest {
         cameras.setTorchMode("0", true);
         idle(5000);
         assertShown(true);
-        assertEquals("Linterna, Encendida", described());
+        assertEquals("Flashlight, On", described());
         island().performClick();
         idle(1000);
         ArrayList<View> found = new ArrayList<>();
-        island().findViewsWithText(found, "Apagar", View.FIND_VIEWS_WITH_TEXT);
+        island().findViewsWithText(found, "Turn off", View.FIND_VIEWS_WITH_TEXT);
         found.get(0).performClick();
         for (int i = 0; i < 100 && Shadows.shadowOf(cameras).getTorchMode("0"); i++) await();
         assertFalse(Shadows.shadowOf(cameras).getTorchMode("0"));
@@ -565,7 +565,7 @@ public class IslandHookTest {
         ReflectionHelpers.setField(View.class, space, "mLayoutParams", own);
         assertNull("aunque también falle al recoger", island());
         assertTrue(XposedBridge.LOG.toString(), XposedBridge.LOG.stream()
-                .anyMatch(l -> l.contains("la isla ha fallado")));
+                .anyMatch(l -> l.contains("the island has failed")));
         front("otra", true);
         play();
         idle(1500);
@@ -682,7 +682,7 @@ public class IslandHookTest {
 
     private static void assertNoErrors() {
         assertTrue(XposedBridge.LOG.toString(), XposedBridge.LOG.stream().allMatch(
-                l -> l.contains(": activo: ") || l.contains("ajustes leídos")));
+                l -> l.contains(": active: ") || l.contains("settings read")));
     }
 
     /** Resuelve los ids de SystemUI, que no existen en los recursos del módulo. */

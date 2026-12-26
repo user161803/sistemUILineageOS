@@ -81,10 +81,10 @@ final class LiveNotes {
             PendingIntent decline = extras.getParcelable(DECLINE, PendingIntent.class);
             if (answer == null || decline == null) return null;
             return new Happening(Kind.RINGING, sbn.getKey(), app,
-                    title.isEmpty() ? name(context, app) : title, "Llamada entrante",
+                    title.isEmpty() ? name(context, app) : title, "Incoming call",
                     icon(context, sbn, Kind.RINGING), null, -1f, note.contentIntent,
-                    List.of(new Deed("Rechazar", decline, true),
-                            new Deed("Contestar", answer, false, true, null, null)), null);
+                    List.of(new Deed("Decline", decline, true),
+                            new Deed("Answer", answer, false, true, null, null)), null);
         }
         // Las alarmas y las llamadas que no dicen cómo se contestan, tal como las enseñe su app.
         if (call != -1 || note.fullScreenIntent != null
@@ -201,7 +201,7 @@ final class LiveNotes {
     private static List<Deed> deeds(Notification note) {
         List<Deed> deeds = new ArrayList<>();
         PendingIntent hangUp = note.extras.getParcelable(HANG_UP, PendingIntent.class);
-        if (hangUp != null) deeds.add(new Deed("Colgar", hangUp, true));
+        if (hangUp != null) deeds.add(new Deed("Hang up", hangUp, true));
         if (note.actions == null) return deeds;
         for (Notification.Action action : note.actions) {
             // Las que piden escribir algo no caben aquí.

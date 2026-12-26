@@ -66,7 +66,7 @@ final class ExitHook {
                             param.thisObject, "launcherUnlockController", null);
                 } catch (Throwable t) {
                     abort();
-                    Main.log("fallo al preparar la salida, se usa la original", t);
+                    Main.log("couldn't prepare the exit, using the original", t);
                 }
             }
 
@@ -85,7 +85,7 @@ final class ExitHook {
         try {
             hookShadeCollapse(loader);
         } catch (Throwable t) {
-            Main.log("las notificaciones desaparecerán antes que el reloj", t);
+            Main.log("notifications will disappear before the clock", t);
         }
     }
 

@@ -214,7 +214,7 @@ public class IslandTest {
     }
 
     private Happening ringing() {
-        return new Happening(Kind.RINGING, "call", "telefono", "Ana", "Llamada entrante",
+        return new Happening(Kind.RINGING, "call", "telefono", "Ana", "Incoming call",
                 icon(Color.WHITE), null, -1f, null, List.of(deed("Rechazar", true),
                 new Deed("Contestar", deed("Contestar", false).intent(), false, true, null, null)),
                 null);
@@ -355,6 +355,98 @@ public class IslandTest {
 
         show(music(true));
         assertEquals("ya no hay segunda", 0f, glide("apart"), 0f);
+    }
+
+    private void swipe(float by) {
+        touch(MotionEvent.ACTION_DOWN, 540, 86);
+        for (int i = 1; i <= 8; i++) {
+            run(FRAME_MS);
+            touch(MotionEvent.ACTION_MOVE, 540 + by * i / 8f, 88);
+        }
+        touch(MotionEvent.ACTION_UP, 540 + by, 88);
+    }
+
+    private String told() {
+        return island.getContentDescription().toString().split(",")[0].split(" ")[0];
+    }
+
+    @Test
+    public void swipingSideways_bringsTheNextOneForward() {
+        show(timer(300_000), music(true), download(0.5f));
+        assertEquals("Pasta", told());
+        int taken = width;
+        PlayerTest.felt(island);
+        swipe(-140);
+        assertEquals(HapticFeedbackConstants.CONTEXT_CLICK, PlayerTest.felt(island));
+        assertTrue("sigue al dedo", glide("tug") < -5f);
+        run(200);
+        assertTrue("la segunda se mete: " + glide("apart"), glide("apart") < 0.05f);
+        assertEquals("y solo entonces cambia", "Pasta", told());
+        run(1500);
+        assertEquals("Una", told());
+        assertEquals("vuelve a haber dos", 1f, glide("apart"), 0f);
+        assertEquals(0f, glide("tug"), 0f);
+        assertNotEquals("la barra de estado se ajusta a lo nuevo", taken, width);
+        assertTrue("no abre nada", !island.isOpen() && opened.isEmpty() && pulled.isEmpty());
+
+        swipe(-140);
+        run(1500);
+        assertEquals("Descargando", told());
+        swipe(-140);
+        run(1500);
+        assertEquals("da la vuelta", "Pasta", told());
+        swipe(140);
+        run(1500);
+        assertEquals("y hacia atrás", "Descargando", told());
+        swipe(30);
+        run(1500);
+        assertEquals("un roce no cambia nada", "Descargando", told());
+    }
+
+    @Test
+    public void whatWasSwipedStays_untilSomethingMoreImportant() {
+        show(timer(300_000), music(true));
+        swipe(-140);
+        run(1500);
+        show(timer(290_000), music(true));
+        assertEquals("sigue aunque cambien los datos", "Una", told());
+        show(Happening.notice("Ringer", "Vibrate", icon(Color.WHITE), 0), timer(280_000), music(true));
+        assertEquals("un aviso se ve igual", "Ringer", told());
+        show(timer(280_000), music(true));
+        assertEquals("y al irse vuelve", "Una", told());
+
+        // Se toca la segunda, se cierra, y sigue mandando la elegida.
+        island.setOpen(true);
+        run(1500);
+        assertEquals("Una", told());
+        island.setOpen(false);
+        run(1500);
+        assertEquals("Una", told());
+
+        show(call(), timer(280_000), music(true));
+        assertEquals("una llamada pasa delante", "Ana", told());
+        swipe(140);
+        run(1500);
+        assertEquals("pero también se puede apartar", "Una", told());
+        show(timer(280_000));
+        assertEquals("si se acaba, la que quede", "Pasta", told());
+    }
+
+    @Test
+    public void swipingWithNothingElse_justBouncesBack() {
+        show(music(true));
+        PlayerTest.felt(island);
+        swipe(-140);
+        run(1500);
+        assertEquals("Una", told());
+        assertEquals(0f, glide("tug"), 0f);
+        assertNotEquals("ni vibra", HapticFeedbackConstants.CONTEXT_CLICK, PlayerTest.felt(island));
+        show(timer(300_000), music(true));
+        touch(MotionEvent.ACTION_DOWN, 540, 86);
+        touch(MotionEvent.ACTION_MOVE, 400, 86);
+        touch(MotionEvent.ACTION_CANCEL, 400, 86);
+        run(1500);
+        assertEquals("si Android se queda el gesto, no cuenta", "Pasta", told());
     }
 
     @Test
@@ -507,7 +599,7 @@ public class IslandTest {
         assertFalse("al cambiar de una a otra se cierra", island.isOpen());
         tap(540, 86);
         found.clear();
-        island.findViewsWithText(found, "Pausar o reanudar",
+        island.findViewsWithText(found, "Play or pause",
                 View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
         found.get(0).performClick();
         assertEquals(List.of(PillView.Action.PLAY_PAUSE), actions);
@@ -584,13 +676,13 @@ public class IslandTest {
         EditText field = ReflectionHelpers.getField(island, "field");
         assertTrue(field.isShown());
         assertEquals("Mensaje", field.getHint().toString());
-        find("Enviar").performClick();
+        find("Send").performClick();
         assertTrue("vacía no se manda", replies.isEmpty());
         field.setText(" Ya voy ");
         island.setItems(List.of(note("a", "¿Vienes ya?")));
         assertEquals("un mensaje nuevo no borra lo escrito", " Ya voy ", field.getText().toString());
         assertNull(find("Marcar como leído"));
-        find("Enviar").performClick();
+        find("Send").performClick();
         assertEquals(List.of("a: Ya voy"), replies);
         assertEquals("devuelve el teclado", List.of(true, false), writing);
         assertFalse(island.isWriting());
@@ -627,20 +719,20 @@ public class IslandTest {
     @Test
     public void aNoticeIsReadInTheIsland() {
         show(music(true));
-        Happening bell = Happening.notice("Timbre", "Vibración", icon(Color.WHITE), 0xFFFFFFFF);
+        Happening bell = Happening.notice("Ringer", "Vibrate", icon(Color.WHITE), 0xFFFFFFFF);
         island.setItems(List.of(bell, music(true)));
         run(3 * FRAME_MS);
         assertNotEquals("el icono se menea", 0f, glide("shake"), 0f);
         run(1500);
         assertEquals(0f, glide("shake"), 0f);
         assertFalse(island.isOpen());
-        assertEquals("Timbre, Vibración", island.getContentDescription());
+        assertEquals("Ringer, Vibrate", island.getContentDescription());
     }
 
     /** Lo que se va a ver en el móvil, para revisarlo a ojo en app/build/previews. */
     @Test
     public void renderArrivals() throws Exception {
-        Happening off = Happening.notice("No molestar", "Desactivado", icon(Color.WHITE), 0xFFB4B4BA);
+        Happening off = Happening.notice("Do Not Disturb", "Off", icon(Color.WHITE), 0xFFB4B4BA);
         String talk = "¿Al final quedamos a las nueve en la puerta del cine o prefieres que pase yo "
                 + "a buscarte un poco antes? Dímelo con tiempo, que tengo que aparcar.";
         Runnable[] states = {() -> show(note("a", "¿Vienes?")), () -> show(note("b", talk)),
@@ -657,9 +749,9 @@ public class IslandTest {
                     show(torch(0.6f));
                     island.setOpen(true);
                 },
-                () -> show(Happening.notice("Timbre", "Vibración", icon(Color.WHITE), 0xFFFFFFFF),
+                () -> show(Happening.notice("Ringer", "Vibrate", icon(Color.WHITE), 0xFFFFFFFF),
                         music(true)),
-                () -> show(Happening.notice("Auriculares", "Conectado", icon(Color.WHITE), 0xFF5AA9FF)),
+                () -> show(Happening.notice("Headphones", "Connected", icon(Color.WHITE), 0xFF5AA9FF)),
                 () -> show(off)};
         int tall = height();
         Bitmap sheet = Bitmap.createBitmap(
@@ -685,7 +777,7 @@ public class IslandTest {
     public void renderStates() throws Exception {
         Happening[][] states = {{music(true)}, {timer(272_000), music(true)}, {call()},
                 {recording(), timer(4_000_000)}, {download(0.63f)},
-                {Happening.charging(0.83f, "Batería al 83 %")}};
+                {Happening.charging(0.83f, "Battery at 83%")}};
         int rows = states.length;
         int tall = height();
         Bitmap sheet = Bitmap.createBitmap(2 * WIDTH, rows * tall, Bitmap.Config.ARGB_8888);
@@ -726,5 +818,23 @@ public class IslandTest {
             }
         }
         SurfaceTest.save(path, "island_opening");
+
+        // Deslizar hacia la izquierda, fotograma a fotograma.
+        island.setOpen(false);
+        run(1500);
+        int strip = Math.round(HOLE.bottom + 50);
+        Bitmap swipe = Bitmap.createBitmap(WIDTH, 16 * strip, Bitmap.Config.ARGB_8888);
+        canvas = new Canvas(swipe);
+        canvas.drawColor(0xFFE9E4DC);
+        swipe(-140);
+        for (int i = 0; i < 16; i++) {
+            canvas.save();
+            canvas.clipRect(0, i * strip, WIDTH, (i + 1) * strip);
+            canvas.drawOval(HOLE.left, i * strip + HOLE.top, HOLE.right, i * strip + HOLE.bottom, black);
+            canvas.drawBitmap(draw(), 0, i * strip, null);
+            canvas.restore();
+            run(3 * FRAME_MS);
+        }
+        SurfaceTest.save(swipe, "island_swipe");
     }
 }

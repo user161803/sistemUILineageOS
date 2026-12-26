@@ -22,11 +22,11 @@ public final class Main implements IXposedHookLoadPackage {
         settings = new RemoteSettings();
         settings.start();
         // Por separado: si una versión de SystemUI rompe uno, los demás siguen funcionando.
-        install("salida del bloqueo", () -> new ExitHook().install(lpp.classLoader));
-        install("huella y rostro", () -> new RippleHook().install(lpp.classLoader));
-        install("PIN y patrón", () -> new BouncerHook().install(lpp.classLoader));
-        install("píldora", () -> new PillHook().install(lpp.classLoader));
-        install("isla", () -> new IslandHook().install(lpp.classLoader));
+        install("lock screen exit", () -> new ExitHook().install(lpp.classLoader));
+        install("fingerprint and face", () -> new RippleHook().install(lpp.classLoader));
+        install("PIN and pattern", () -> new BouncerHook().install(lpp.classLoader));
+        install("pill", () -> new PillHook().install(lpp.classLoader));
+        install("island", () -> new IslandHook().install(lpp.classLoader));
     }
 
     private static boolean hasClass(ClassLoader loader, String name) {
@@ -41,9 +41,9 @@ public final class Main implements IXposedHookLoadPackage {
     private static void install(String name, Runnable hook) {
         try {
             hook.run();
-            log("activo: " + name);
+            log("active: " + name);
         } catch (Throwable t) {
-            log("NO disponible en esta versión: " + name, t);
+            log("NOT available on this version: " + name, t);
         }
     }
 

@@ -75,7 +75,7 @@ final class LyricsFinder {
                 if (song.equals(wanted)) onChange.accept(lyrics);
             });
         } catch (Throwable t) {
-            Main.log("no se pudo buscar la letra, se reintenta: " + t);
+            Main.log("couldn't look up the lyrics, retrying: " + t);
             main.post(() -> {
                 if (song.equals(wanted)) onChange.accept(Lyrics.UNREACHABLE);
             });
@@ -94,7 +94,7 @@ final class LyricsFinder {
             Bundle answer = app == null ? null
                     : app.call(SettingsProvider.METHOD_LYRICS, null, query);
             String lrc = answer == null ? null : answer.getString(SettingsProvider.LRC);
-            if (lrc == null) throw new IllegalStateException("la app no ha podido");
+            if (lrc == null) throw new IllegalStateException("the app couldn't");
             Lyrics lyrics = Lyrics.parse(lrc);
             return lyrics.lines().isEmpty() ? Lyrics.MISSING : lyrics;
         }

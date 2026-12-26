@@ -34,7 +34,7 @@ final class LevelBar extends View {
     LevelBar(Context context, Consumer<Float> onLevel) {
         super(context);
         this.onLevel = onLevel;
-        setContentDescription("Intensidad");
+        setContentDescription("Brightness");
     }
 
     void setColor(int color) {

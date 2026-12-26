@@ -40,6 +40,7 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -48,7 +49,7 @@ import dev.sysuitweaks.Prefs;
 /**
  * Isla alrededor de la cámara: en reposo es el propio agujero, y cuando pasa algo se ensancha para
  * contarlo. Al tocarla se mete en la cámara y de ella cae una tarjeta, que se abre debajo; las
- * notificaciones y las llamadas caen solas. Ocupa todo el ancho de su ventana, pero solo atiende al dedo
+ * notificaciones y las llamadas caen solas. Deslizándola a los lados se cambia lo que cuenta. Ocupa todo el ancho de su ventana, pero solo atiende al dedo
  * donde se ve.
  *
  * <p>Los tiempos y los rebotes son los de Droidbubble con su velocidad de serie.
@@ -114,6 +115,14 @@ public final class IslandView extends FrameLayout {
     private static final float RECOIL_DP = 7.5f;
     private static final int UNRECOIL_MS = 433;
     private static final float UNRECOIL_BOUNCE = 0.54f;
+    /** Al deslizarla, la segunda se mete, cambia lo de dentro y vuelve a separarse. */
+    private static final int MERGE_MS = 200;
+    private static final int TRADE_WAIT_MS = 214;
+    private static final int TRADE_MS = 200;
+    private static final int TRADE_DP = 14;
+    /** Lo más que sigue al dedo, y lo que hay que deslizar para que cambie. */
+    private static final int TUG_DP = 14;
+    private static final int SWIPE_DP = 20;
     /** Los paréntesis salen despedidos cuando la isla ya casi ha salido. */
     private static final int FLARE_WAIT_MS = 100;
     private static final int FLARE_MS = 557;
@@ -185,7 +194,7 @@ public final class IslandView extends FrameLayout {
     private final Path bracket = new Path();
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Camera camera = new Camera();
-    private final RenderNode hazed = new RenderNode("isla");
+    private final RenderNode hazed = new RenderNode("island");
     private final RenderNode misted = new RenderNode("tarjeta");
     private final Finger finger = new Finger();
     private final Pulse pulse = new Pulse(this);
@@ -217,6 +226,13 @@ public final class IslandView extends FrameLayout {
     private Happening leaving;
     /** La que ha abierto el usuario, aunque no sea la más importante. */
     private String chosen;
+    /** La que el usuario ha puesto delante deslizando, hasta que llegue algo más importante. */
+    private Happening preferred;
+    /** La que va a ponerse delante en cuanto la segunda se haya metido, o null. */
+    private Happening upcoming;
+    private boolean trading;
+    /** Hacia dónde se va lo que había: 1 a la izquierda, -1 a la derecha, 0 se funde en el sitio. */
+    private int way;
     /** La última que ha caído sola: si el usuario la recoge, no vuelve a caer. */
     private String fallen;
     /** El botón de responder que se ha pulsado, mientras se escribe. */
@@ -240,6 +256,8 @@ public final class IslandView extends FrameLayout {
     /** Lo que se aparta la isla a un lado y lo que salen los paréntesis, en px. */
     private final Glide recoil = new Glide(this::changed, 1f);
     private final Glide flare = new Glide(this::changed, 1f);
+    /** Lo que tira de ella el dedo hacia un lado, en px. */
+    private final Glide tug = new Glide(this::changed, 1f);
     /** Lo desenfocado que está lo de dentro de la isla y de la tarjeta. */
     private final Glide haze = Glide.fraction(this::changed);
     private final Glide mist = Glide.fraction(this::changed);
@@ -248,7 +266,7 @@ public final class IslandView extends FrameLayout {
     /** Lo ladeado que está el icono de un aviso, en grados. */
     private final Glide shake = new Glide(this::changed, 0.1f);
     private final Glide[] all = {
-            grown, drop, open, apart, swap, side, recoil, flare, haze, mist, flip, shake};
+            grown, drop, open, apart, swap, side, recoil, flare, tug, haze, mist, flip, shake};
     private boolean both;
     /** Lo que ocupaba la isla en la barra de estado antes de la notificación. */
     private int claimed;
@@ -264,10 +282,13 @@ public final class IslandView extends FrameLayout {
     private final Runnable lean = () -> recoil.easeTo(-RECOIL_DP * density(), RECOIL_MS * slowdown, SMOOTH);
     private final Runnable split = this::split;
     private final Runnable hold = this::hold;
+    private final Runnable trade = this::trade;
+    private final Runnable traded = this::traded;
     private Happening touched;
     private MotionEvent began;
     private boolean pulling;
     private boolean dragging;
+    private boolean swiping;
 
     public IslandView(Context context, Listener listener) {
         super(context);
@@ -332,7 +353,7 @@ public final class IslandView extends FrameLayout {
         field.setPadding(dp(16), 0, dp(16), 0);
         field.setBackground(round(PillView.withAlpha(Color.WHITE, 0.14f)));
         sender = new DeedButton(context);
-        sender.setText("Enviar");
+        sender.setText("Send");
         sender.setGravity(Gravity.CENTER);
         sender.setPadding(dp(16), 0, dp(16), 0);
         sender.setBackground(ripple(round(Happening.Kind.RINGING.color)));
@@ -422,6 +443,11 @@ public final class IslandView extends FrameLayout {
 
     /** @param items de más a menos importante */
     public void setItems(List<Happening> items) {
+        for (Happening item : items) {
+            boolean isNew = find(this.items, item) < 0;
+            if (preferred != null && isNew && !item.kind().isBrief()
+                    && item.kind().compareTo(preferred.kind()) < 0) preferred = null;
+        }
         this.items = List.copyOf(items);
         boolean still = false;
         for (Happening item : items) still |= item.key().equals(fallen);
@@ -459,6 +485,18 @@ public final class IslandView extends FrameLayout {
         return !tucked && !items.isEmpty() && !hole.isEmpty();
     }
 
+    private static int find(List<Happening> items, Happening wanted) {
+        for (int i = 0; i < items.size(); i++) if (items.get(i).isSameAs(wanted)) return i;
+        return -1;
+    }
+
+    /** Las que se quedan: entre ellas se cambia deslizando. */
+    private List<Happening> lasting() {
+        List<Happening> lasting = new ArrayList<>();
+        for (Happening item : items) if (!item.kind().isBrief()) lasting.add(item);
+        return lasting;
+    }
+
     /** Decide qué se ve y pone en marcha lo que tenga que moverse. */
     private void arrange(boolean moves) {
         boolean wanted = wanted();
@@ -472,12 +510,18 @@ public final class IslandView extends FrameLayout {
                 fallen = next.key();
                 chosen = fallen;
             }
-            for (Happening item : items) if (item.key().equals(chosen)) next = item;
-            for (Happening item : items) {
-                if (item.isSameAs(next) || item.kind().isBrief()) continue;
-                rest = item;
-                break;
+            List<Happening> lasting = lasting();
+            int home = Math.max(0, find(lasting, preferred));
+            // Lo pasajero se ve aunque haya otra elegida.
+            for (int i = items.size() - 1; i >= 0 && preferred != null; i--) {
+                if (items.get(i).kind().isBrief()) next = items.get(i);
             }
+            if (!next.kind().isBrief()) next = lasting.get(home);
+            for (Happening item : items) if (item.key().equals(chosen)) next = item;
+            int at = find(lasting, next);
+            // La segunda es la que saldría al deslizar hacia la izquierda.
+            if (at < 0 && !lasting.isEmpty()) rest = lasting.get(home);
+            else if (lasting.size() > 1) rest = lasting.get((at + 1) % lasting.size());
         }
         if (next == null) return;
         if (wanted) setVisibility(VISIBLE);
@@ -485,7 +529,7 @@ public final class IslandView extends FrameLayout {
         if (other && main != null && isShown() && isOut()) {
             leaving = main;
             swap.set(0f);
-            swap.springTo(1f, SWAP_MS * slowdown);
+            swap.springTo(1f, (way == 0 ? SWAP_MS : TRADE_MS) * slowdown);
         } else if (other) {
             leaving = null;
             swap.set(1f);
@@ -521,7 +565,7 @@ public final class IslandView extends FrameLayout {
         else side.set(wide);
         // Abierta, la isla y la segunda se quedan dentro de la cámara. Una notificación solo es tarjeta.
         grow(wanted && !isOpen && next.kind() != Happening.Kind.NOTE ? 1f : 0f, moves);
-        part(rest != null && !isOpen, moves);
+        part(rest != null && !isOpen && !trading, moves);
         claim(wanted, rest != null && !isOpen);
         setContentDescription(describe(next));
         tick();
@@ -557,10 +601,40 @@ public final class IslandView extends FrameLayout {
         } else if (parts) {
             postDelayed(lean, RECOIL_WAIT_MS * (long) slowdown);
             postDelayed(split, (RECOIL_WAIT_MS + RECOIL_MS) * (long) slowdown);
+        } else if (trading) {
+            apart.easeTo(0f, MERGE_MS * slowdown, SMOOTH);
+            recoil.easeTo(0f, MERGE_MS * slowdown, SMOOTH);
         } else {
             apart.springTo(0f, TUCK_MS * slowdown);
             recoil.springTo(0f, TUCK_MS * slowdown);
         }
+    }
+
+    /** @param step 1 para poner delante la siguiente, -1 para la anterior */
+    private void cycle(int step) {
+        List<Happening> lasting = lasting();
+        int at = find(lasting, main);
+        if (trading || at < 0 || lasting.size() < 2) return;
+        performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+        upcoming = lasting.get(Math.floorMod(at + step, lasting.size()));
+        trading = true;
+        way = step;
+        part(false, true);
+        postDelayed(trade, TRADE_WAIT_MS * (long) slowdown);
+    }
+
+    /** Con la segunda ya dentro, nadie ve que cambia. */
+    private void trade() {
+        preferred = upcoming;
+        upcoming = null;
+        arrange(true);
+        postDelayed(traded, TRADE_MS * (long) slowdown);
+    }
+
+    private void traded() {
+        trading = false;
+        way = 0;
+        arrange(true);
     }
 
     private void split() {
@@ -663,7 +737,7 @@ public final class IslandView extends FrameLayout {
     }
 
     private static String percent(Happening item) {
-        return Math.round(100 * item.progress()) + " %";
+        return Math.round(100 * item.progress()) + "%";
     }
 
     private static String describe(Happening item) {
@@ -958,7 +1032,7 @@ public final class IslandView extends FrameLayout {
         // De alto llega enseguida; el rebote es a lo ancho.
         float height = lerp(hole.height() - 2f, thickness(), clamp(3f * out)) / 2f * swell;
         float width = lerp(hole.width() - 2f, hole.width() + 2f * side.get(), out) / 2f * swell;
-        float x = hole.centerX() + recoil.get() * clamp(out);
+        float x = hole.centerX() + (recoil.get() + tug.get()) * clamp(out);
         compact.set(x - width, hole.centerY() - height, x + width, hole.centerY() + height);
 
         opened.set(dp(MARGIN_DP), openTop(), getWidth() - dp(MARGIN_DP), openBottom());
@@ -992,8 +1066,17 @@ public final class IslandView extends FrameLayout {
         int save = clipTo(canvas, compact, corner);
         blurred(canvas, hazed, compact, dp(HAZE_DP) * haze.get(), inside -> {
             float swapped = leaving == null ? 1f : clamp(swap.get());
-            if (leaving != null) drawInside(inside, leaving, alpha * (1f - swapped));
+            float far = way * dp(TRADE_DP);
+            if (leaving != null) {
+                inside.save();
+                inside.translate(-far * swapped, 0f);
+                drawInside(inside, leaving, alpha * (1f - swapped));
+                inside.restore();
+            }
+            inside.save();
+            inside.translate(far * (1f - swapped), 0f);
             drawInside(inside, main, alpha * swapped);
+            inside.restore();
         });
         canvas.restoreToCount(save);
     }
@@ -1070,7 +1153,8 @@ public final class IslandView extends FrameLayout {
         if (second == null || now <= 0f || alpha <= 0f) return;
         float radius = thickness() / 2f;
         float rest = hole.width() / 2f + side.get() + dp(GAP_DP) + radius;
-        float x = hole.centerX() + rest * now;
+        // Al tirar de la isla, la segunda va detrás como atada con una goma.
+        float x = hole.centerX() + rest * now + 0.5f * tug.get();
         float y = hole.centerY();
         other.set(x - radius, y - radius, x + radius, y + radius);
         paint.setColor(PillView.withAlpha(Color.BLACK, alpha));
@@ -1339,7 +1423,7 @@ public final class IslandView extends FrameLayout {
     }
 
     private void begin(MotionEvent event) {
-        pulling = dragging = false;
+        pulling = dragging = swiping = false;
         if (!isOpen && !isOnIsland(event)) return;
         touched = !isOpen && second != null && event.getX() > hole.centerX() + hole.width() / 2f
                 + sideOf(main) + dp(GAP_DP) / 2f ? second : main;
@@ -1364,9 +1448,12 @@ public final class IslandView extends FrameLayout {
             open.set(at);
             drop.set(at);
             pulse.at(open.get() > STAYS);
+        } else if (swiping) {
+            tug.set(stretch(finger.right()));
         } else if (touched != null
                 && Math.hypot(finger.right(), finger.down()) > slop()) {
             boolean down = finger.down() > Math.abs(finger.right());
+            boolean aside = Math.abs(finger.right()) > Math.abs(finger.down());
             letGo();
             if (isOpen) {
                 if (!down) grab();
@@ -1374,8 +1461,24 @@ public final class IslandView extends FrameLayout {
                 pulling = true;
                 listener.onPull(began);
                 listener.onPull(event);
+            } else if (aside) {
+                swiping = true;
             }
         }
+    }
+
+    /** Cuanto más se tira, más se resiste. */
+    private float stretch(float right) {
+        float most = dp(TUG_DP);
+        return Math.signum(right) * most * (1f - (float) Math.exp(-Math.abs(right) / (3f * most)));
+    }
+
+    private void swiped(boolean up) {
+        float right = finger.right();
+        float speed = up ? finger.speedRight() : 0f;
+        boolean flung = Math.abs(speed) > dp(FLING_DP) && speed * right > 0f;
+        tug.bounceTo(0f, UNRECOIL_MS * slowdown, UNRECOIL_BOUNCE);
+        if (up && (flung || Math.abs(right) > dp(SWIPE_DP))) cycle(right < 0f ? 1 : -1);
     }
 
     private void grab() {
@@ -1392,6 +1495,8 @@ public final class IslandView extends FrameLayout {
         boolean up = event.getActionMasked() == MotionEvent.ACTION_UP;
         if (pulling) {
             listener.onPull(event);
+        } else if (swiping) {
+            swiped(up);
         } else if (dragging) {
             float speed = up ? finger.speedDown() : 0f;
             boolean closes = Math.abs(speed) > dp(FLING_DP) ? speed < 0f : open.get() <= STAYS;
@@ -1415,7 +1520,7 @@ public final class IslandView extends FrameLayout {
         letGo();
         if (began != null) began.recycle();
         began = null;
-        pulling = dragging = false;
+        pulling = dragging = swiping = false;
         finger.lift();
     }
 

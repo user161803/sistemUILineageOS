@@ -65,7 +65,7 @@ final class ExitSession implements ViewTreeObserver.OnPreDrawListener {
         View notifications = find(root, "shared_notification_container");
         View stack = find(root, "notification_stack_scroller");
         if (clock == null || notifications == null) {
-            Main.log("no se encuentran las vistas del bloqueo; se usa la animación original");
+            Main.log("lock screen views not found; using the original animation");
             return null;
         }
         if (!clock.isShown() || clock.getAlpha() < 0.1f) return null;

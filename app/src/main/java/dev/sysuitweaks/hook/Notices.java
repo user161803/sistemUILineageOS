@@ -60,7 +60,7 @@ final class Notices extends BroadcastReceiver {
             Happening notice = read(intent);
             if (notice != null) onNotice.accept(notice);
         } catch (RuntimeException e) {
-            Main.log("isla: no se entiende el aviso " + intent.getAction(), e);
+            Main.log("island: can't read the notice " + intent.getAction(), e);
         }
     }
 
@@ -71,7 +71,7 @@ final class Notices extends BroadcastReceiver {
             case NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED -> quiet();
             case Intent.ACTION_AIRPLANE_MODE_CHANGED -> {
                 boolean on = intent.getBooleanExtra("state", false);
-                yield notice("Modo avión", on ? "Activado" : "Desactivado", "ic_qs_airplane",
+                yield notice("Airplane mode", on ? "On" : "Off", "ic_qs_airplane",
                         on ? ORANGE : OFF);
             }
             case BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED,
@@ -87,10 +87,10 @@ final class Notices extends BroadcastReceiver {
         if (isQuiet()) return null;
         return switch (next) {
             case AudioManager.RINGER_MODE_SILENT ->
-                    notice("Timbre", "Silencio", "ic_audio_ring_notif_mute", RED);
+                    notice("Ringer", "Silent", "ic_audio_ring_notif_mute", RED);
             case AudioManager.RINGER_MODE_VIBRATE ->
-                    notice("Timbre", "Vibración", "ic_audio_ring_notif_vibrate", WHITE);
-            default -> notice("Timbre", "Sonido", "ic_audio_ring_notif", WHITE);
+                    notice("Ringer", "Vibrate", "ic_audio_ring_notif_vibrate", WHITE);
+            default -> notice("Ringer", "Ring", "ic_audio_ring_notif", WHITE);
         };
     }
 
@@ -103,7 +103,7 @@ final class Notices extends BroadcastReceiver {
         boolean next = isQuiet();
         if (next == quiet) return null;
         quiet = next;
-        return notice("No molestar", next ? "Activado" : "Desactivado", "ic_qs_dnd",
+        return notice("Do Not Disturb", next ? "On" : "Off", "ic_qs_dnd",
                 next ? PURPLE : OFF);
     }
 
@@ -120,7 +120,7 @@ final class Notices extends BroadcastReceiver {
                 && before != BluetoothProfile.STATE_CONNECTING;
         if (device == null || !on && !off) return null;
         String name = device.getAlias();
-        return notice(name == null ? "Bluetooth" : name, on ? "Conectado" : "Desconectado",
+        return notice(name == null ? "Bluetooth" : name, on ? "Connected" : "Disconnected",
                 "ic_qs_bluetooth", on ? BLUE : OFF);
     }
 

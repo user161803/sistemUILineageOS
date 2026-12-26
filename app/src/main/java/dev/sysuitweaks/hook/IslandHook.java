@@ -163,19 +163,19 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         Main.onSettingsChanged(() -> guard(this::apply));
 
         // Sin lo que sigue funciona, pero con menos cosas que enseñar.
-        optional("llamadas, temporizadores y descargas", () -> {
+        optional("calls, timers and downloads", () -> {
             readNotifications(loader);
             // Sin lo anterior no se sabría cuándo se han ido.
-            optional("notificaciones que caen de la isla", () -> catchBanners(loader));
+            optional("notifications dropping from the island", () -> catchBanners(loader));
         });
-        optional("quitar los avisos repetidos", () -> dropChips(loader));
+        optional("remove repeated chips", () -> dropChips(loader));
     }
 
     private static void optional(String name, Runnable hook) {
         try {
             hook.run();
         } catch (Throwable t) {
-            Main.log("isla sin: " + name, t);
+            Main.log("island without: " + name, t);
         }
     }
 
@@ -235,7 +235,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
                     found = LiveNotes.read(reader, sbn);
                 } catch (Throwable t) {
                     // Una notificación rara no debe llevarse por delante la isla.
-                    Main.log("isla: no se entiende la notificación de " + sbn.getPackageName(), t);
+                    Main.log("island: can't read the notification from " + sbn.getPackageName(), t);
                 }
             }
             if (note(sbn.getKey(), found) | refresh(reader, sbn)) show();
@@ -270,7 +270,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
                     if (takes(param.thisObject, param.args[0])) param.setResult(null);
                 } catch (Throwable t) {
                     works = false;
-                    Main.log("isla: los avisos vuelven a Android", t);
+                    Main.log("island: banners go back to Android", t);
                 }
             }
         };
@@ -294,7 +294,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         try {
             found = LiveNotes.arriving(context, sbn);
         } catch (Throwable t) {
-            Main.log("isla: no se entiende el aviso de " + sbn.getPackageName(), t);
+            Main.log("island: can't read the banner from " + sbn.getPackageName(), t);
             return false;
         }
         if (found == null) return false;
@@ -388,7 +388,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
                     param.args[0] = withoutRepeated(chips, param.args[0]);
                 } catch (Throwable t) {
                     hidesChips = false;
-                    Main.log("isla: no se pueden quitar los avisos repetidos", t);
+                    Main.log("island: can't remove repeated chips", t);
                 }
             }
         });
@@ -423,7 +423,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         } catch (Throwable t) {
             broken = true;
             hidesChips = false;
-            Main.log("la isla ha fallado y se desactiva", t);
+            Main.log("the island has failed and is now off", t);
             try {
                 remove();
             } catch (Throwable ignored) {
@@ -548,7 +548,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
                 show();
             }));
             Torch started = torch;
-            optional("linterna", () -> started.start(handler));
+            optional("flashlight", () -> started.start(handler));
         } else if (!lights && torch != null) {
             unlight();
         }
@@ -560,7 +560,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
                 handler.postDelayed(noticed, NOTICE_MS);
                 show();
             }));
-            optional("avisos de cambios", notices::start);
+            optional("change notices", notices::start);
         } else if (!tells && notices != null) {
             quiet();
         }
@@ -756,7 +756,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
             XposedHelpers.callMethod(service, "onNotificationClick", key, seen);
         } catch (Throwable t) {
             // La app se abre igual; solo se queda en la lista.
-            Main.log("isla: no se puede quitar la notificación abierta", t);
+            Main.log("island: can't clear the opened notification", t);
         }
     }
 
@@ -783,7 +783,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
                     ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle();
             intent.send(context, 0, filled, null, null, null, options);
         } catch (PendingIntent.CanceledException e) {
-            Main.log("isla: la app ya no atiende: " + e);
+            Main.log("island: the app no longer responds: " + e);
         }
     }
 
@@ -799,7 +799,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
                 if (!Prefs.ISLAND_CHARGING.get(settings)) return;
                 int level = context.getSystemService(BatteryManager.class)
                         .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-                charging = Happening.charging(level / 100f, "Batería al " + level + " %");
+                charging = Happening.charging(level / 100f, "Battery at " + level + "%");
                 handler.removeCallbacks(charged);
                 handler.postDelayed(charged, CHARGING_MS);
             }

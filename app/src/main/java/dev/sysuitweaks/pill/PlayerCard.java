@@ -156,7 +156,7 @@ public final class PlayerCard extends LinearLayout {
         artwork = new Artwork(cover, this::tint);
         awake.set(1f);
         naming.set(1f);
-        cover.setContentDescription("Cerrar el reproductor");
+        cover.setContentDescription("Close the player");
         cover.setOnClickListener(v -> listener.onClose());
         title = text();
         artist = text();

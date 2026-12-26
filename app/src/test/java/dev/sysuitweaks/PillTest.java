@@ -1007,7 +1007,7 @@ public class PillTest {
 
     private static void assertNoErrors() {
         assertTrue(XposedBridge.LOG.toString(), XposedBridge.LOG.stream().allMatch(
-                l -> l.contains(": activo: ") || l.contains("ajustes leídos")));
+                l -> l.contains(": active: ") || l.contains("settings read")));
     }
 
     /** Resuelve los ids de SystemUI, que no existen en los recursos del módulo. */

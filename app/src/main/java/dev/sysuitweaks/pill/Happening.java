@@ -44,9 +44,9 @@ public record Happening(Kind kind, String key, String app, String title, String 
             return this == RINGING || this == NOTE;
         }
 
-        /** Si se va solo enseguida: no merece quedarse de segunda. */
+        /** Si se va solo enseguida: ni se queda de segunda ni se elige deslizando. */
         boolean isBrief() {
-            return pops() || this == CHARGING || this == NOTICE;
+            return this == NOTE || this == CHARGING || this == NOTICE;
         }
     }
 
@@ -103,7 +103,7 @@ public record Happening(Kind kind, String key, String app, String title, String 
 
     /** @param level 0..1 */
     public static Happening charging(float level, String text) {
-        return new Happening(Kind.CHARGING, "charging", "", "Cargando", text, null, null, level,
+        return new Happening(Kind.CHARGING, "charging", "", "Charging", text, null, null, level,
                 null, List.of(), null);
     }
 
@@ -115,8 +115,8 @@ public record Happening(Kind kind, String key, String app, String title, String 
 
     /** @param level 0..1, o -1 si solo se puede encender y apagar */
     public static Happening torch(float level, Drawable icon, Runnable off) {
-        return new Happening(Kind.TORCH, "torch", "", "Linterna", "Encendida", icon, null, level,
-                null, List.of(new Deed("Apagar", null, false, false, null, off)), null);
+        return new Happening(Kind.TORCH, "torch", "", "Flashlight", "On", icon, null, level,
+                null, List.of(new Deed("Turn off", null, false, false, null, off)), null);
     }
 
     boolean isSameAs(Happening other) {

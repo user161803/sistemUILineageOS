@@ -123,7 +123,7 @@ public final class BubbleView extends View {
             swap.set(0f);
             swap.springTo(1f, CHANGE_MS);
         }
-        setContentDescription(total == 1 ? "1 notificación" : total + " notificaciones");
+        setContentDescription(total == 1 ? "1 notification" : total + " notifications");
         invalidate();
     }
 

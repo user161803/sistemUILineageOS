@@ -55,9 +55,9 @@ final class RoundButton extends View {
         pen.setStrokeWidth(1.6f);
         pen.setColor(Color.WHITE);
         setContentDescription(switch (action) {
-            case PREVIOUS -> "Anterior";
-            case NEXT -> "Siguiente";
-            default -> "Pausar o reanudar";
+            case PREVIOUS -> "Previous";
+            case NEXT -> "Next";
+            default -> "Play or pause";
         });
         setOnClickListener(v -> onClick.accept(action));
     }

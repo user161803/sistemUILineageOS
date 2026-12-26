@@ -156,7 +156,7 @@ public class BubbleTest {
         settle();
         BubbleView bubble = bubble();
         assertEquals(1f, bubble.getTransitionAlpha(), 0f);
-        assertEquals("3 notificaciones", bubble.getContentDescription());
+        assertEquals("3 notifications", bubble.getContentDescription());
         assertEquals("la lista se esconde", 0f, stack.getTransitionAlpha(), 0f);
         assertFalse("el reloj sigue grande", panel.smallClock);
         assertTrue(sensor.handles);
@@ -164,7 +164,7 @@ public class BubbleTest {
         group.mIsSummaryWithChildren = true;
         group.mChildrenContainer.mAttachedChildren.addAll(List.of(1, 2, 3));
         frame();
-        assertEquals("un grupo cuenta por todas", "5 notificaciones",
+        assertEquals("un grupo cuenta por todas", "5 notifications",
                 bubble.getContentDescription());
         assertEquals("la barra de estado, en el mismo contenedor, no se mueve", 0f,
                 statusBar.getY() + ((View) statusBar.getParent()).getY(), 0f);
@@ -439,7 +439,7 @@ public class BubbleTest {
         settle();
         BubbleView.Item said = (BubbleView.Item) XposedHelpers.getObjectField(
                 bubble(), "announced");
-        assertEquals("Notificación nueva", said.text());
+        assertEquals("New notification", said.text());
         draw();
         assertTrue("se ensancha", bubble().boundsInParent().width() > 2 * compact);
         save("bubble_announcing");
@@ -693,7 +693,7 @@ public class BubbleTest {
 
     private static void assertNoErrors() {
         assertTrue(XposedBridge.LOG.toString(), XposedBridge.LOG.stream().allMatch(
-                l -> l.contains(": activo: ") || l.contains("ajustes leídos")));
+                l -> l.contains(": active: ") || l.contains("settings read")));
     }
 
     private static final class SystemUiContext extends ContextWrapper {

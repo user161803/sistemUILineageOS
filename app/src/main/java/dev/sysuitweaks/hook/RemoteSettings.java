@@ -65,17 +65,17 @@ final class RemoteSettings {
             Bundle loaded = context.getContentResolver().call(
                     SettingsProvider.URI, SettingsProvider.METHOD_GET,
                     String.valueOf(BuildConfig.VERSION_CODE), null);
-            if (loaded == null) throw new IllegalStateException("la app no responde");
+            if (loaded == null) throw new IllegalStateException("the app isn't responding");
             // Forzar la lectura aquí: el Bundle llega comprimido y se abre al primer acceso.
             String summary = Prefs.EXIT_STYLE.get(loaded) + ", " + Prefs.RIPPLE_STYLE.get(loaded) + ", "
                     + Prefs.BOUNCER_STYLE.get(loaded)
-                    + (Prefs.PILL_ENABLED.get(loaded) ? ", píldora" : "")
-                    + (Prefs.BUBBLE_ENABLED.get(loaded) ? ", burbuja" : "")
-                    + (Prefs.ISLAND_ENABLED.get(loaded) ? ", isla" : "");
+                    + (Prefs.PILL_ENABLED.get(loaded) ? ", pill" : "")
+                    + (Prefs.BUBBLE_ENABLED.get(loaded) ? ", bubble" : "")
+                    + (Prefs.ISLAND_ENABLED.get(loaded) ? ", island" : "");
             current = loaded;
             Handler main = new Handler(Looper.getMainLooper());
             for (Runnable listener : listeners) main.post(listener);
-            Main.log("ajustes leídos: " + summary);
+            Main.log("settings read: " + summary);
             if (loaded.getString(SettingsProvider.WALLPAPER_REQUEST) != null) sendWallpaper(context);
             // La petición que ya estaba al arrancar es la que causó este arranque, o una antigua.
             String request = loaded.getString(SettingsProvider.RESTART_REQUEST);
@@ -83,12 +83,12 @@ final class RemoteSettings {
             firstLoad = false;
             restartRequest = request;
             if (restart) {
-                Main.log("reiniciando SystemUI a petición de la app");
+                Main.log("restarting SystemUI as the app asked");
                 Process.killProcess(Process.myPid()); // El sistema lo vuelve a abrir enseguida.
             }
         } catch (Throwable t) {
             // Normal durante el arranque o mientras se actualiza la app.
-            Main.log("no se pudieron leer los ajustes, se reintenta: " + t);
+            Main.log("couldn't read the settings, retrying: " + t);
             worker.postDelayed(this::load, RETRY_MS);
         }
     }
@@ -107,7 +107,7 @@ final class RemoteSettings {
             context.getContentResolver().call(
                     SettingsProvider.URI, SettingsProvider.METHOD_WALLPAPER, null, answer);
         } catch (IOException | RuntimeException e) {
-            Main.log("sin fondo de pantalla para la vista previa: " + e);
+            Main.log("no wallpaper for the preview: " + e);
         }
     }
 }

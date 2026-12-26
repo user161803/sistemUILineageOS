@@ -97,8 +97,8 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
                 window.post(() -> guard(() -> attach(window)));
             }
         });
-        optional("burbuja de notificaciones", () -> notifications.install(loader));
-        optional("cerrar la lista al tocar fuera", () -> XposedHelpers.findAndHookMethod(
+        optional("notification bubble", () -> notifications.install(loader));
+        optional("close the list when tapping outside", () -> XposedHelpers.findAndHookMethod(
                 WINDOW, loader, "dispatchTouchEvent", MotionEvent.class, new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
@@ -113,13 +113,13 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         Main.onSettingsChanged(() -> guard(this::apply));
 
         // Lo que sigue es prescindible: sin ello la píldora funciona, pero con menos opciones.
-        optional("ocultar el reproductor", () -> {
+        optional("hide the player", () -> {
             hidePlayer(loader);
             keepPlayerInQuickSettings(loader);
         });
-        optional("mudar el reproductor sin que se vea", () -> movePlayerAtOnce(loader));
-        optional("mantener el reloj grande", () -> keepLargeClock(loader));
-        optional("dejar paso a los avisos", () -> hookAll(loader, INDICATIONS, "updateIndication",
+        optional("move the player out of sight", () -> movePlayerAtOnce(loader));
+        optional("keep the large clock", () -> keepLargeClock(loader));
+        optional("make way for messages", () -> hookAll(loader, INDICATIONS, "updateIndication",
                 new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(MethodHookParam param) {
@@ -132,7 +132,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         try {
             hook.run();
         } catch (Throwable t) {
-            Main.log("píldora sin: " + name, t);
+            Main.log("pill without: " + name, t);
         }
     }
 
@@ -246,7 +246,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
             action.run();
         } catch (Throwable t) {
             broken = true;
-            Main.log("la píldora ha fallado y se desactiva", t);
+            Main.log("the pill has failed and is now off", t);
             try {
                 remove();
             } catch (Throwable ignored) {
@@ -257,7 +257,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
 
     private void attach(View window) {
         ViewGroup found = window.findViewById(id(window, "keyguard_root_view"));
-        if (found == null) throw new IllegalStateException("no está keyguard_root_view");
+        if (found == null) throw new IllegalStateException("keyguard_root_view is missing");
         if (found == root) return;
         remove();
         root = found;

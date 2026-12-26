@@ -1,221 +1,221 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SysUI Tweaks</string>
-    <string name="module_description">Personaliza SystemUI de LineageOS 24: animaciones de desbloqueo</string>
-    <string name="inactive">SystemUI no responde: el módulo no está activo. Actívalo en Vector/LSPosed para «Interfaz del sistema» y reinicia SystemUI o el móvil. Lo que cambies ahora no se verá al desbloquear.</string>
-    <string name="outdated">Has actualizado la app, pero SystemUI sigue con la versión anterior del módulo. Reinícialo para cargar la nueva.</string>
-    <string name="restart">Reiniciar SystemUI</string>
-    <string name="restarting">Reiniciando SystemUI… La pantalla parpadeará y puede que tengas que desbloquear el móvil.</string>
-    <string name="no_root">No se ha podido reiniciar SystemUI: falta el permiso de root. Concédeselo a esta app en Magisk/KernelSU, o reinicia el móvil.</string>
-    <string name="active_short">Módulo activo</string>
-    <string name="checking_short">Comprobando el módulo…</string>
-    <string name="look">Aspecto</string>
-    <string name="look_sober">Sobrio</string>
-    <string name="look_glass">Cristal</string>
-    <string name="look_vivid">Vivo</string>
-    <string name="look_help">Cambia de una vez el material y los colores de la píldora, la burbuja y el reproductor. Después puedes retocar lo que quieras.</string>
-    <string name="exit_title">Bloqueo</string>
-    <string name="ripple_title">Huella</string>
-    <string name="bouncer_title">PIN/patrón</string>
-    <string name="style">Estilo</string>
-    <string name="play">Probar</string>
-    <string name="reset">Restablecer</string>
-    <string name="slow">Cámara lenta</string>
-    <string name="advanced">Opciones avanzadas</string>
-    <string name="duration">Duración: %1$d ms</string>
-    <string name="intensity">Intensidad: %1$d %%</string>
-    <string name="curve">Curva de movimiento</string>
-    <string name="exit_stagger">Retraso de las notificaciones: %1$d %%</string>
-    <string name="fade_start">Empezar a desvanecer al: %1$d %%</string>
-    <string name="scale">Tamaño final: %1$d %%</string>
-    <string name="move_x">Mover en horizontal: %1$d %%</string>
-    <string name="move_y">Mover en vertical: %1$d %%</string>
-    <string name="rotation">Giro: %1$d°</string>
-    <string name="tilt">Inclinación 3D: %1$d°</string>
-    <string name="flip">Giro de puerta 3D: %1$d°</string>
-    <string name="blur">Desenfoque: %1$d %%</string>
-    <string name="mirror">Reloj en sentido contrario a las notificaciones</string>
+    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble and camera island</string>
+    <string name="inactive">SystemUI isn\'t responding: the module isn\'t active. Enable it in Vector/LSPosed for “System UI”, then restart SystemUI or the phone. Until then, changes you make here won\'t show when unlocking.</string>
+    <string name="outdated">You\'ve updated the app, but SystemUI is still running the previous version of the module. Restart it to load the new one.</string>
+    <string name="restart">Restart SystemUI</string>
+    <string name="restarting">Restarting SystemUI… The screen will flicker and you may have to unlock your phone.</string>
+    <string name="no_root">Couldn\'t restart SystemUI: root permission is missing. Grant it to this app in Magisk/KernelSU, or restart the phone.</string>
+    <string name="active_short">Module active</string>
+    <string name="checking_short">Checking the module…</string>
+    <string name="look">Look</string>
+    <string name="look_sober">Subtle</string>
+    <string name="look_glass">Glass</string>
+    <string name="look_vivid">Vivid</string>
+    <string name="look_help">Changes the material and colors of the pill, the bubble and the player all at once. You can fine-tune anything afterwards.</string>
+    <string name="exit_title">Lock screen</string>
+    <string name="ripple_title">Fingerprint</string>
+    <string name="bouncer_title">PIN/pattern</string>
+    <string name="style">Style</string>
+    <string name="play">Try it</string>
+    <string name="reset">Reset</string>
+    <string name="slow">Slow motion</string>
+    <string name="advanced">Advanced options</string>
+    <string name="duration">Duration: %1$d ms</string>
+    <string name="intensity">Intensity: %1$d%%</string>
+    <string name="curve">Motion curve</string>
+    <string name="exit_stagger">Notification delay: %1$d%%</string>
+    <string name="fade_start">Start fading at: %1$d%%</string>
+    <string name="scale">Final size: %1$d%%</string>
+    <string name="move_x">Move horizontally: %1$d%%</string>
+    <string name="move_y">Move vertically: %1$d%%</string>
+    <string name="rotation">Rotation: %1$d°</string>
+    <string name="tilt">3D tilt: %1$d°</string>
+    <string name="flip">3D door swing: %1$d°</string>
+    <string name="blur">Blur: %1$d%%</string>
+    <string name="mirror">Clock moves opposite to the notifications</string>
     <string name="color">Color</string>
-    <string name="hue">Tono: %1$d°</string>
-    <string name="saturation">Saturación: %1$d %%</string>
-    <string name="brightness">Brillo: %1$d %%</string>
-    <string name="opacity">Opacidad: %1$d %%</string>
-    <string name="size">Grosor o tamaño: %1$d %%</string>
-    <string name="reach">Alcance: %1$d %%</string>
-    <string name="rings">Número de anillos: %1$d</string>
-    <string name="particles">Número de partículas: %1$d</string>
-    <string name="hide_dwell">Ocultar el efecto al mantener el dedo</string>
-    <string name="order">Orden de las teclas</string>
-    <string name="key_stagger">Separación entre teclas: %1$d %%</string>
-    <string name="pill_title">Píldora</string>
-    <string name="pill_enabled">Mostrar lo que suena entre los accesos rápidos</string>
-    <string name="pill_hide_player">Ocultar el reproductor grande del bloqueo</string>
+    <string name="hue">Hue: %1$d°</string>
+    <string name="saturation">Saturation: %1$d%%</string>
+    <string name="brightness">Brightness: %1$d%%</string>
+    <string name="opacity">Opacity: %1$d%%</string>
+    <string name="size">Thickness or size: %1$d%%</string>
+    <string name="reach">Reach: %1$d%%</string>
+    <string name="rings">Number of rings: %1$d</string>
+    <string name="particles">Number of particles: %1$d</string>
+    <string name="hide_dwell">Hide the effect while holding your finger down</string>
+    <string name="order">Key order</string>
+    <string name="key_stagger">Gap between keys: %1$d%%</string>
+    <string name="pill_title">Pill</string>
+    <string name="pill_enabled">Show what\'s playing between the shortcuts</string>
+    <string name="pill_hide_player">Hide the large lock screen player</string>
     <string name="pill_material">Material</string>
-    <string name="pill_background">Color de fondo</string>
-    <string name="pill_opacity">Opacidad del fondo: %1$d %%</string>
-    <string name="pill_content">Texto</string>
-    <string name="pill_icon">Icono</string>
-    <string name="pill_tap">Al tocarla</string>
-    <string name="pill_long_press">Al mantener pulsada</string>
-    <string name="pill_swipe">Abrir el reproductor al deslizarla hacia arriba</string>
-    <string name="pill_card_duration">Duración al abrir y cerrar el reproductor: %1$d ms</string>
-    <string name="player_lyrics">Letra sincronizada en el reproductor (se busca en lrclib.net)</string>
-    <string name="player_lyrics_size">Tamaño de la letra de la canción: %1$d</string>
-    <string name="player_lyrics_blur">Difuminar las líneas de la letra que no suenan</string>
-    <string name="player_tint">Teñir el reproductor con los colores de la carátula</string>
-    <string name="player_blur">Desenfoque detrás del reproductor: %1$d</string>
-    <string name="player_dim">Oscurecer detrás del reproductor: %1$d %%</string>
-    <string name="pill_linger">Al pausar la música, quitarla</string>
-    <string name="pill_aod">Mostrar también en la pantalla siempre activa</string>
-    <string name="pill_text_color">Color del texto</string>
-    <string name="pill_font">Usar la tipografía del sistema</string>
-    <string name="pill_text_size">Tamaño del texto: %1$d</string>
-    <string name="pill_height">Alto: %1$d</string>
-    <string name="pill_width">Ancho máximo: %1$d %%</string>
-    <string name="pill_corners">Redondeo: %1$d %%</string>
-    <string name="pill_offset">Subir o bajar: %1$d</string>
-    <string name="pill_border">Borde</string>
-    <string name="pill_progress">Línea de progreso</string>
-    <string name="pill_yield">Dejar paso a los avisos importantes (huella, seguridad…)</string>
+    <string name="pill_background">Background color</string>
+    <string name="pill_opacity">Background opacity: %1$d%%</string>
+    <string name="pill_content">Text</string>
+    <string name="pill_icon">Icon</string>
+    <string name="pill_tap">On tap</string>
+    <string name="pill_long_press">On touch and hold</string>
+    <string name="pill_swipe">Swipe up to open the player</string>
+    <string name="pill_card_duration">Player open and close duration: %1$d ms</string>
+    <string name="player_lyrics">Synced lyrics in the player (looked up on lrclib.net)</string>
+    <string name="player_lyrics_size">Lyrics size: %1$d</string>
+    <string name="player_lyrics_blur">Blur the lyrics lines that aren\'t playing</string>
+    <string name="player_tint">Tint the player with the cover colors</string>
+    <string name="player_blur">Blur behind the player: %1$d</string>
+    <string name="player_dim">Dim behind the player: %1$d%%</string>
+    <string name="pill_linger">When music is paused, remove it</string>
+    <string name="pill_aod">Also show on the always-on display</string>
+    <string name="pill_text_color">Text color</string>
+    <string name="pill_font">Use the system font</string>
+    <string name="pill_text_size">Text size: %1$d</string>
+    <string name="pill_height">Height: %1$d</string>
+    <string name="pill_width">Maximum width: %1$d%%</string>
+    <string name="pill_corners">Roundness: %1$d%%</string>
+    <string name="pill_offset">Move up or down: %1$d</string>
+    <string name="pill_border">Border</string>
+    <string name="pill_progress">Progress line</string>
+    <string name="pill_yield">Make way for important messages (fingerprint, security…)</string>
 
-    <string name="haptics">Vibrar en los gestos (píldora, burbuja e isla)</string>
-    <string name="island_title">Isla</string>
-    <string name="island_enabled">Isla alrededor de la cámara, con el móvil desbloqueado</string>
-    <string name="island_music">Enseñar lo que suena</string>
-    <string name="island_notes">Enseñar llamadas, temporizadores, grabaciones y descargas</string>
-    <string name="island_banners">Que las notificaciones y llamadas caigan de la isla, en lugar del aviso de Android</string>
-    <string name="island_torch">Enseñar la linterna encendida, con su intensidad</string>
-    <string name="island_notices">Avisar al cambiar Bluetooth, sonido, no molestar y modo avión</string>
-    <string name="island_charging">Avisar al empezar a cargar</string>
-    <string name="island_chips">Quitar de la barra de estado lo que ya enseña la isla</string>
-    <string name="island_brackets">Un paréntesis a cada lado de la isla</string>
-    <string name="bubble_title">Notificaciones</string>
-    <string name="bubble_enabled">Recoger las notificaciones del bloqueo en una burbuja</string>
-    <string name="bubble_icons">Iconos en la burbuja: %1$d</string>
-    <string name="bubble_announce">Anunciar las que lleguen durante: %1$d s</string>
-    <string name="bubble_aod">Mostrar también en la pantalla siempre activa</string>
-    <string name="bubble_height">Alto: %1$d</string>
-    <string name="bubble_duration">Duración al desplegar y recoger la lista: %1$d ms</string>
-    <string name="sample_title">Una canción</string>
-    <string name="sample_artist">Un artista</string>
-    <string name="sample_app">Mensajes</string>
-    <string name="sample_message">Ana</string>
+    <string name="haptics">Vibrate on gestures (pill, bubble and island)</string>
+    <string name="island_title">Island</string>
+    <string name="island_enabled">Island around the camera while the phone is unlocked</string>
+    <string name="island_music">Show what\'s playing</string>
+    <string name="island_notes">Show calls, timers, recordings and downloads</string>
+    <string name="island_banners">Drop notifications and calls from the island instead of the Android banner</string>
+    <string name="island_torch">Show the flashlight while it\'s on, with its brightness</string>
+    <string name="island_notices">Show changes to Bluetooth, ringer, Do Not Disturb and airplane mode</string>
+    <string name="island_charging">Show when charging starts</string>
+    <string name="island_chips">Remove from the status bar what the island already shows</string>
+    <string name="island_brackets">A bracket on each side of the island</string>
+    <string name="bubble_title">Notifications</string>
+    <string name="bubble_enabled">Gather lock screen notifications in a bubble</string>
+    <string name="bubble_icons">Icons in the bubble: %1$d</string>
+    <string name="bubble_announce">Announce new ones for: %1$d s</string>
+    <string name="bubble_aod">Also show on the always-on display</string>
+    <string name="bubble_height">Height: %1$d</string>
+    <string name="bubble_duration">List open and close duration: %1$d ms</string>
+    <string name="sample_title">A song</string>
+    <string name="sample_artist">An artist</string>
+    <string name="sample_app">Messages</string>
+    <string name="sample_message">Anna</string>
 
     <string-array name="xposed_scope">
         <item>com.android.systemui</item>
     </string-array>
     <!-- Cada lista sigue el orden de su enum; lo comprueba SettingsTest. -->
     <string-array name="exit_names">
-        <item>Original (vista previa aproximada)</item>
-        <item>Zoom hacia delante</item>
-        <item>Alejar</item>
-        <item>Deslizar hacia arriba</item>
-        <item>Deslizar hacia abajo</item>
-        <item>Deslizar a la izquierda</item>
-        <item>Deslizar a la derecha</item>
-        <item>Separar en vertical</item>
-        <item>Separar a los lados</item>
-        <item>Remolino</item>
-        <item>Caer hacia atrás (3D)</item>
-        <item>Puerta (3D)</item>
-        <item>Desenfocar</item>
-        <item>Instantánea</item>
-        <item>Aleatorio en cada desbloqueo</item>
-        <item>Personalizado</item>
+        <item>Original (approximate preview)</item>
+        <item>Zoom in</item>
+        <item>Zoom out</item>
+        <item>Slide up</item>
+        <item>Slide down</item>
+        <item>Slide left</item>
+        <item>Slide right</item>
+        <item>Split vertically</item>
+        <item>Split sideways</item>
+        <item>Swirl</item>
+        <item>Fall back (3D)</item>
+        <item>Door (3D)</item>
+        <item>Blur</item>
+        <item>Instant</item>
+        <item>Random on every unlock</item>
+        <item>Custom</item>
     </string-array>
     <string-array name="ripple_names">
-        <item>Original (vista previa aproximada)</item>
-        <item>Anillos</item>
-        <item>Hexágonos</item>
-        <item>Onda expansiva</item>
-        <item>Resplandor</item>
-        <item>Partículas</item>
-        <item>Confeti</item>
-        <item>Espiral</item>
-        <item>Aleatorio en cada desbloqueo</item>
-        <item>Sin efecto</item>
+        <item>Original (approximate preview)</item>
+        <item>Rings</item>
+        <item>Hexagons</item>
+        <item>Shockwave</item>
+        <item>Glow</item>
+        <item>Particles</item>
+        <item>Confetti</item>
+        <item>Spiral</item>
+        <item>Random on every unlock</item>
+        <item>No effect</item>
     </string-array>
     <string-array name="bouncer_names">
-        <item>Original (vista previa aproximada)</item>
-        <item>Zoom hacia delante</item>
-        <item>Encoger</item>
-        <item>Deslizar hacia arriba</item>
-        <item>Deslizar hacia abajo</item>
-        <item>Remolino</item>
-        <item>Puerta (3D)</item>
-        <item>Desenfocar</item>
-        <item>Teclas: caída en cascada</item>
-        <item>Teclas: explosión</item>
-        <item>Teclas: desaparecer una a una</item>
-        <item>Teclas: voltear</item>
-        <item>Instantánea</item>
-        <item>Aleatorio en cada desbloqueo</item>
+        <item>Original (approximate preview)</item>
+        <item>Zoom in</item>
+        <item>Shrink</item>
+        <item>Slide up</item>
+        <item>Slide down</item>
+        <item>Swirl</item>
+        <item>Door (3D)</item>
+        <item>Blur</item>
+        <item>Keys: cascading fall</item>
+        <item>Keys: explosion</item>
+        <item>Keys: vanish one by one</item>
+        <item>Keys: flip</item>
+        <item>Instant</item>
+        <item>Random on every unlock</item>
     </string-array>
     <string-array name="curve_names">
-        <item>Automática</item>
-        <item>Lineal</item>
-        <item>Suave</item>
-        <item>Acelerar</item>
-        <item>Frenar</item>
-        <item>Tomar impulso</item>
-        <item>Pasarse y volver</item>
-        <item>Rebotar</item>
+        <item>Automatic</item>
+        <item>Linear</item>
+        <item>Smooth</item>
+        <item>Accelerate</item>
+        <item>Decelerate</item>
+        <item>Anticipate</item>
+        <item>Overshoot</item>
+        <item>Bounce</item>
     </string-array>
     <string-array name="color_names">
-        <item>Acento del sistema</item>
-        <item>Blanco</item>
-        <item>Personalizado</item>
-        <item>Arcoíris</item>
+        <item>System accent</item>
+        <item>White</item>
+        <item>Custom</item>
+        <item>Rainbow</item>
     </string-array>
     <string-array name="order_names">
-        <item>De arriba abajo</item>
-        <item>De abajo arriba</item>
-        <item>Del centro hacia fuera</item>
-        <item>De fuera al centro</item>
-        <item>Al azar</item>
+        <item>Top to bottom</item>
+        <item>Bottom to top</item>
+        <item>From the center out</item>
+        <item>From the edges in</item>
+        <item>Random</item>
     </string-array>
     <string-array name="pill_material_names">
-        <item>Liso</item>
-        <item>Esmerilado</item>
-        <item>Cristal (en pruebas)</item>
+        <item>Plain</item>
+        <item>Frosted</item>
+        <item>Glass (experimental)</item>
     </string-array>
     <string-array name="pill_background_names">
-        <item>Negro</item>
-        <item>Blanco</item>
-        <item>Acento del sistema</item>
-        <item>Color de la carátula</item>
+        <item>Black</item>
+        <item>White</item>
+        <item>System accent</item>
+        <item>Cover color</item>
     </string-array>
     <string-array name="pill_content_names">
-        <item>Título y artista</item>
-        <item>Solo el título</item>
-        <item>Solo el artista</item>
+        <item>Title and artist</item>
+        <item>Title only</item>
+        <item>Artist only</item>
     </string-array>
     <string-array name="pill_icon_names">
-        <item>Carátula</item>
-        <item>Nota musical</item>
-        <item>Ecualizador animado</item>
-        <item>Ninguno</item>
+        <item>Cover</item>
+        <item>Music note</item>
+        <item>Animated equalizer</item>
+        <item>None</item>
     </string-array>
     <string-array name="pill_action_names">
-        <item>Pausar o reanudar</item>
-        <item>Siguiente</item>
-        <item>Anterior</item>
-        <item>Nada</item>
-        <item>Abrir los controles</item>
+        <item>Play or pause</item>
+        <item>Next</item>
+        <item>Previous</item>
+        <item>Nothing</item>
+        <item>Open the controls</item>
     </string-array>
     <string-array name="pill_linger_names">
-        <item>Al momento</item>
-        <item>Después de 1 minuto</item>
-        <item>Después de 5 minutos</item>
-        <item>Después de 10 minutos</item>
-        <item>Después de 30 minutos</item>
-        <item>Después de 1 hora</item>
-        <item>Después de 2 horas</item>
-        <item>Al cerrar la app de música</item>
+        <item>Right away</item>
+        <item>After 1 minute</item>
+        <item>After 5 minutes</item>
+        <item>After 10 minutes</item>
+        <item>After 30 minutes</item>
+        <item>After 1 hour</item>
+        <item>After 2 hours</item>
+        <item>When the music app closes</item>
     </string-array>
     <string-array name="pill_text_color_names">
-        <item>Automático</item>
-        <item>Blanco</item>
-        <item>Negro</item>
+        <item>Automatic</item>
+        <item>White</item>
+        <item>Black</item>
     </string-array>
 </resources>

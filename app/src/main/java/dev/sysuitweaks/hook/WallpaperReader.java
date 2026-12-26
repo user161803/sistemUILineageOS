@@ -60,10 +60,10 @@ final class WallpaperReader implements WallpaperManager.OnColorsChangedListener 
             Rect screen = context.getSystemService(WindowManager.class)
                     .getMaximumWindowMetrics().getBounds();
             if (image != null) scenery = Scenery.of(image, screen.width(), screen.height());
-            Main.log("activo: " + (image != null ? "fondo de pantalla a la vista"
-                    : "sin fondo de pantalla fijo, píldora lisa"));
+            Main.log("active: " + (image != null ? "wallpaper in view"
+                    : "no still wallpaper, plain pill"));
         } catch (IOException | RuntimeException e) {
-            Main.log("no se pudo leer el fondo de pantalla: " + e);
+            Main.log("couldn't read the wallpaper: " + e);
         }
         Scenery result = scenery;
         main.post(() -> {

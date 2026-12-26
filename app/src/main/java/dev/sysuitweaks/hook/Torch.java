@@ -4,7 +4,6 @@ import android.content.Context;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
-import android.os.Build;
 import android.os.Handler;
 
 import java.util.concurrent.ExecutorService;
@@ -77,11 +76,8 @@ final class Torch extends CameraManager.TorchCallback {
     private int most(String camera) {
         try {
             CameraCharacteristics about = cameras.getCameraCharacteristics(camera);
-            Integer most = null;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                most = about.get(CameraCharacteristics.FLASH_TORCH_STRENGTH_MAX_LEVEL);
-            }
-            if (most == null) most = about.get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL);
+            // FLASH_TORCH_STRENGTH_MAX_LEVEL es el de grabar vídeo, y puede ser mayor: aquí no vale.
+            Integer most = about.get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL);
             return most == null ? 1 : most;
         } catch (CameraAccessException | RuntimeException e) {
             return 1;
@@ -124,7 +120,7 @@ final class Torch extends CameraManager.TorchCallback {
                 order.send();
             } catch (CameraAccessException | RuntimeException e) {
                 // Otra app se ha quedado con la cámara: ya avisará de que se ha apagado.
-                Main.log("isla: la linterna no atiende: " + e);
+                Main.log("island: the flashlight isn't responding: " + e);
             }
         });
     }
