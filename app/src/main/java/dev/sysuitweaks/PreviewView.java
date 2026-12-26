@@ -10,6 +10,7 @@ import android.graphics.LinearGradient;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.Shader;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.SystemClock;
@@ -24,10 +25,13 @@ import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.util.List;
+
 import dev.sysuitweaks.anim.BouncerEffect;
 import dev.sysuitweaks.anim.ExitEffect;
 import dev.sysuitweaks.anim.Pose;
 import dev.sysuitweaks.anim.RippleEffect;
+import dev.sysuitweaks.pill.BubbleView;
 import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.PlayerCard;
 import dev.sysuitweaks.pill.PlayerSheet;
@@ -54,9 +58,14 @@ public final class PreviewView extends FrameLayout {
     private final FrameLayout shortcuts;
     private final View[] sides = new View[2];
     private final PillView pill;
+    private final BubbleView bubble;
+    private final List<Drawable> samples = List.of(dot(0xFF25D366), dot(0xFF4285F4),
+            dot(0xFFEA4335), dot(0xFFFBBC04), dot(0xFF8E24AA), dot(0xFF00ACC1), dot(0xFFFF7043),
+            dot(0xFF5C6BC0));
     private final PlayerSheet sheet;
     private final Runnable open = () -> setOpen(true);
     private final Runnable close = () -> setOpen(false);
+    private final Runnable announce = this::announce;
     private final ViewTreeObserver.OnPreDrawListener follow = this::followSheet;
     private Animator running;
 
@@ -85,6 +94,16 @@ public final class PreviewView extends FrameLayout {
         addView(keypad, centered());
         addView(ripple, matchParent());
         pill = new PillView(context);
+        bubble = new BubbleView(context, new BubbleView.Listener() {
+            @Override
+            public void onTap() {}
+
+            @Override
+            public void onDrag(float up) {}
+
+            @Override
+            public void onRelease(float velocity) {}
+        });
         shortcuts = shortcuts();
         addView(shortcuts, new LayoutParams(
                 dp(SHORTCUTS_WIDTH_DP), dp(SHORTCUTS_HEIGHT_DP)));
@@ -104,13 +123,13 @@ public final class PreviewView extends FrameLayout {
     /** @param slowdown 1 para la velocidad real */
     public void play(Prefs.Section section, Bundle settings, int slowdown) {
         stop();
-        if (section.style() == null) showPill(settings, slowdown);
+        if (section.style() == null) showPill(section, settings, slowdown);
         else if (section.style() == Prefs.EXIT_STYLE) playExit(settings, slowdown);
         else if (section.style() == Prefs.RIPPLE_STYLE) playRipple(settings, slowdown);
         else playBouncer(settings, slowdown);
     }
 
-    private void showPill(Bundle settings, int slowdown) {
+    private void showPill(Prefs.Section section, Bundle settings, int slowdown) {
         shortcuts.setVisibility(VISIBLE);
         pill.setVisibility(Prefs.PILL_ENABLED.get(settings) ? VISIBLE : INVISIBLE);
         pill.setSettings(settings);
@@ -125,14 +144,38 @@ public final class PreviewView extends FrameLayout {
                 getContext().getString(R.string.sample_artist), sampleArt(), true,
                 80_000, SystemClock.elapsedRealtime(), 1f, 200_000, true);
         pill.setTrack(track);
+        showBubble(settings, pill.getVisibility() == VISIBLE);
         sheet.setSettings(settings);
         sheet.setSlowdown(slowdown);
         sheet.setTrack(track);
+        if (section.title() == R.string.bubble_title) {
+            postDelayed(announce, 700);
+            return;
+        }
         if (!Prefs.opensControls(settings)) return;
         // Un rato cerrada, para ver también los ajustes de la píldora.
         postDelayed(open, 700);
         postDelayed(close, 700 + 1500
                 + (long) Prefs.PILL_CARD_DURATION.get(settings) * slowdown);
+    }
+
+    private void showBubble(Bundle settings, boolean above) {
+        bubble.setVisibility(Prefs.BUBBLE_ENABLED.get(settings) ? VISIBLE : INVISIBLE);
+        bubble.setSettings(settings);
+        bubble.setContent(samples, 12);
+        LayoutParams params = new LayoutParams(LayoutParams.MATCH_PARENT, bubble.heightPx(),
+                Gravity.BOTTOM);
+        params.bottomMargin = dp(SHORTCUTS_BOTTOM_DP + 24) - bubble.heightPx() / 2;
+        bubble.setLayoutParams(params);
+        bubble.setTranslationY(pill.getTranslationY() - (above
+                ? pill.heightPx() / 2f + dp(8) + bubble.heightPx() / 2f : 0f));
+    }
+
+    private static Drawable dot(int color) {
+        GradientDrawable dot = new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL);
+        dot.setColor(color);
+        return dot;
     }
 
     private void setOpen(boolean open) {
@@ -152,6 +195,7 @@ public final class PreviewView extends FrameLayout {
             row.addView(sides[i], params);
         }
         row.addView(pill);
+        row.addView(bubble);
         screen.addView(row, matchParent());
         screen.setPivotX(0f);
         screen.setPivotY(0f);
@@ -160,11 +204,17 @@ public final class PreviewView extends FrameLayout {
         return screen;
     }
 
+    private void announce() {
+        bubble.announce(new BubbleView.Item(getContext().getString(R.string.sample_app),
+                getContext().getString(R.string.sample_message), dot(0xFF25D366)));
+    }
+
     private boolean followSheet() {
         if (shortcuts.getVisibility() != VISIBLE) return true;
-        sheet.follow(1f, pill, null, sides[0]);
+        sheet.follow(1f, pill, null);
         pill.setTransitionAlpha(sheet.pillAlpha());
-        for (View side : sides) side.setTransitionAlpha(sheet.shortcutsAlpha());
+        for (View side : sides) side.setTransitionAlpha(sheet.behindAlpha());
+        bubble.setTransitionAlpha(sheet.behindAlpha());
         return true;
     }
 
@@ -179,6 +229,7 @@ public final class PreviewView extends FrameLayout {
         getViewTreeObserver().removeOnPreDrawListener(follow);
         removeCallbacks(open);
         removeCallbacks(close);
+        removeCallbacks(announce);
         super.onDetachedFromWindow();
     }
 
@@ -265,6 +316,7 @@ public final class PreviewView extends FrameLayout {
         removeCallbacks(reset);
         removeCallbacks(open);
         removeCallbacks(close);
+        removeCallbacks(announce);
         sheet.closeNow();
         showLockscreen();
     }

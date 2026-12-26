@@ -20,9 +20,13 @@ import android.media.session.MediaController;
 import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -39,6 +43,7 @@ import com.android.systemui.media.controls.ui.controller.MediaHierarchyManager;
 import com.android.systemui.shade.NotificationPanelViewController;
 import com.android.systemui.shade.NotificationShadeWindowView;
 
+import org.json.JSONObject;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -47,18 +52,26 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowChoreographer;
+import org.robolectric.shadows.ShadowContentProvider;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 import dev.sysuitweaks.hook.Main;
+import dev.sysuitweaks.pill.Glide;
 import dev.sysuitweaks.pill.Linger;
 import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.PlayerCard;
@@ -87,9 +100,20 @@ public class PillTest {
     private TextView indication;
     private KeyguardMediaController media;
     private MediaController player;
+    /** Lo que se le ha preguntado a internet, y la letra de cada título. */
+    private final List<String> asked = Collections.synchronizedList(new ArrayList<>());
+    private final Map<String, String> songs = new ConcurrentHashMap<>();
 
     @Before
     public void setUp() {
+        LyricsSource.web = url -> {
+            Uri uri = Uri.parse(url);
+            String title = uri.getQueryParameter("track_name");
+            if (!asked.contains(title)) asked.add(title);
+            String lrc = songs.get(title);
+            if (uri.getPath().endsWith("/search")) return "[]";
+            return lrc == null ? null : "{\"syncedLyrics\":" + JSONObject.quote(lrc) + "}";
+        };
         ShadowChoreographer.setPaused(true);
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
         XposedBridge.reset();
@@ -99,6 +123,9 @@ public class PillTest {
         new Main().handleLoadPackage(lpp);
 
         activity = Robolectric.buildActivity(Activity.class).setup().get();
+        ShadowContentProvider app = Shadow.extract(activity.getContentResolver()
+                .acquireContentProviderClient(SettingsProvider.URI).getLocalContentProvider());
+        app.setCallingPackage(lpp.packageName);
         Context context = new SystemUiContext(activity);
         window = new NotificationShadeWindowView(context);
         window.setBackgroundColor(0xFF1F6F68);
@@ -159,7 +186,12 @@ public class PillTest {
         assertFalse(media.visible);
         assertTrue("el ajuste de SystemUI debe quedar como estaba",
                 media.allowMediaPlayerOnLockScreen);
-        assertEquals(1, hierarchy.calculateLocation());
+        assertEquals("donde ya estaba al bloquear", 1, hierarchy.calculateLocation());
+        hierarchy.qsExpansion = 0.01f;
+        assertEquals("se muda antes de que se vean", 0, hierarchy.calculateLocation());
+        assertFalse("sin cruzar la pantalla", hierarchy.shouldAnimateTransition(0, 1));
+        hierarchy.statusbarState = 0;
+        assertTrue("fuera del bloqueo, como siempre", hierarchy.shouldAnimateTransition(0, 1));
 
         play("Una canción con un título larguísimo que no cabe", "Artista",
                 PlaybackState.STATE_PLAYING);
@@ -221,7 +253,7 @@ public class PillTest {
     }
 
     @Test
-    public void coverOpensControls_textDoesNot() throws Exception {
+    public void longPressOpensFullPlayer_tapPauses() throws Exception {
         set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
         play("Canción", "Artista", PlaybackState.STATE_PLAYING);
         idle(400);
@@ -232,86 +264,364 @@ public class PillTest {
                 > window.indexOfChild(window.findViewById(SHARED)));
         assertTrue("detrás del PIN", window.indexOfChild(card) < window.getChildCount() - 1);
 
+        tap(pill.getLeft() + dp(20), centerY(pill));
         tap(pill.getRight() - dp(30), centerY(pill));
-        assertEquals("el texto no los abre", View.GONE, card.getVisibility());
+        assertEquals("tocarla no lo abre", View.GONE, card.getVisibility());
 
         // A medio camino: ni en el sitio de la píldora ni abierto del todo.
-        press(pill.getLeft() + dp(20), centerY(pill));
+        assertTrue(pill.performLongClick());
         for (int i = 0; i < 4; i++) {
-            idle(16);
+            idle(32);
             frame();
-            save("card_opening_" + i, 320);
+            save("player_opening_" + i, 891);
             assertTrue("la carátula se ve en el fotograma " + i, hasLightPixels(card));
         }
-        for (int i = 0; i < 3; i++) {
-            idle(200);
-            frame();
-        }
+        settle();
         assertEquals(1f, card.getAlpha(), 0f);
+        assertEquals("ocupa toda la pantalla", window.getWidth(), card.getWidth());
+        assertEquals(window.getHeight(), card.getHeight());
         assertEquals("la píldora deja paso", 0f, pill.getTransitionAlpha(), 0f);
-        Rect bounds = new Rect();
-        card.getHitRect(bounds);
-        assertTrue(bounds + " tapa la huella en " + fingerprint.getBottom(),
-                bounds.top >= fingerprint.getBottom());
-        assertTrue(bounds.top < start.getTop() && bounds.bottom > start.getBottom());
-        assertTrue(bounds.bottom < window.getHeight());
         assertEquals("los atajos no se transparentan", 0f, start.getTransitionAlpha(), 0f);
-        assertEquals(0f, end.getTransitionAlpha(), 0f);
-        assertTrue(bounds.height() > dp(120));
-        assertTrue(bounds.left >= dp(11) && bounds.right <= window.getWidth() - dp(11));
-        save("card", 320);
+        assertEquals(0f, window.findViewById(SHARED).getTransitionAlpha(), 0f);
+        assertEquals("se puede desbloquear", 1f, fingerprint.getTransitionAlpha(), 0f);
+        for (int i = 0; i < card.getChildCount(); i++) {
+            View child = card.getChildAt(i);
+            if (child == lyrics()) continue;
+            assertTrue("no tapa la huella", child.getBottom() <= fingerprint.getTop());
+            assertTrue(child.getHeight() > 0);
+        }
+        save("player", 891);
 
-        tap(bounds.centerX(), bounds.top + dp(8));
-        assertEquals("tocar dentro no los cierra", 1f, card.getAlpha(), 0f);
-        tap(bounds.centerX(), bounds.top - dp(60));
-        assertEquals("tocar fuera sí", View.GONE, card.getVisibility());
+        // Quieto no recoloca la ventana, y se sigue refrescando aun en pausa: ver Backdrop.
+        int[] count = {0, 0};
+        card.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> count[0]++);
+        idle(1200);
+        assertEquals("se recoloca sin motivo", 0, count[0]);
+        change(PlaybackState.STATE_PAUSED);
+        ReflectionHelpers.<TextView>getField(card, "elapsed").addTextChangedListener(
+                new TextWatcher() {
+                    @Override
+                    public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+
+                    @Override
+                    public void onTextChanged(CharSequence s, int a, int b, int c) {
+                        count[1]++;
+                    }
+
+                    @Override
+                    public void afterTextChanged(Editable s) {}
+                });
+        idle(1200);
+        assertTrue("en pausa no se refresca", count[1] >= 2);
+        change(PlaybackState.STATE_PLAYING);
+
+        // Un arrastre corto lo devuelve; uno largo lo cierra.
+        drag(300, 300 + dp(60), 40);
+        assertEquals(View.VISIBLE, card.getVisibility());
+        assertEquals(1f, card.getAlpha(), 0f);
+        drag(300, 300 + dp(420), 40);
+        assertEquals(View.GONE, card.getVisibility());
         assertEquals(1f, pill.getTransitionAlpha(), 0f);
         assertEquals(1f, start.getTransitionAlpha(), 0f);
 
-        openControls();
-        card.getHitRect(bounds);
-        tap(bounds.left + dp(40), bounds.top + dp(40));
-        assertEquals("y tocar su carátula", View.GONE, card.getVisibility());
+        openPlayer();
+        tap(window.getWidth() / 2f, dp(200));
+        assertEquals("tocar la carátula lo cierra", View.GONE, card.getVisibility());
 
         // Al apagar la pantalla o pedir el PIN no debe quedarse abierto.
-        openControls();
+        openPlayer();
         start.setAlpha(0f);
         end.setAlpha(0f);
         frame();
         assertEquals(View.GONE, card.getVisibility());
-        assertEquals(1f, start.getTransitionAlpha(), 0f);
         start.setAlpha(1f);
         end.setAlpha(1f);
         frame();
-
-        // Con la huella muy abajo no cabe debajo: encima, y los atajos se quedan.
-        ViewGroup.MarginLayoutParams low =
-                (ViewGroup.MarginLayoutParams) fingerprint.getLayoutParams();
-        low.bottomMargin = dp(90);
-        fingerprint.setLayoutParams(low);
         frame();
-        openControls();
-        card.getHitRect(bounds);
-        assertTrue(bounds.bottom <= fingerprint.getTop());
         assertEquals(1f, start.getTransitionAlpha(), 0f);
-        tap(bounds.centerX(), bounds.top - dp(60));
-        assertEquals(View.GONE, card.getVisibility());
-        openControls();
+
+        openPlayer();
         set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 0));
-        assertNull("quitarla abierta también quita el panel", card());
+        assertNull("quitarla abierta también quita el reproductor", card());
+        assertEquals(1f, start.getTransitionAlpha(), 0f);
+        assertNoErrors();
+    }
+
+    @Test
+    public void playerFollowsTheFinger() throws Exception {
         set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
         idle(400);
         frame();
-        card = card();
-        pill = pill();
+        PlayerCard card = card();
+        PillView pill = pill();
+        float x = pill.getX() + pill.getWidth() / 2f;
+        float y = centerY(pill);
 
-        set(e -> e.putInt(Prefs.PILL_EXPAND.key(), 0));
+        // Tirar de la píldora lo abre a la vez que sube el dedo.
+        touch(MotionEvent.ACTION_DOWN, x, y);
+        pull(x, y, y - dp(300), 20);
+        assertEquals(View.VISIBLE, card.getVisibility());
+        float half = progress();
+        assertTrue("va con el dedo: " + half, half > 0.25f && half < 0.45f);
+        save("player_pulled", 891);
+        pull(x, y - dp(300), y - dp(150), 10);
+        assertTrue("también hacia atrás", progress() < half);
+        pull(x, y - dp(150), y - dp(500), 20);
+        touch(MotionEvent.ACTION_UP, x, y - dp(500));
+        settle();
+        assertEquals(1f, progress(), 0f);
+        assertEquals(0f, pill.getTransitionAlpha(), 0f);
+
+        // Abierto y quieto no puede pedir un fotograma detrás de otro.
+        assertTrue("al moverse sí", window.invalidations > 0);
+        window.invalidations = 0;
+        for (int i = 0; i < 10; i++) frame();
+        assertEquals("se redibuja sin parar", 0, window.invalidations);
+
+        // Si se está cerrando, basta con tocarlo para pararlo.
+        press(window.getWidth() / 2f, dp(200));
+        idle(64);
         frame();
-        tap(pill.getLeft() + dp(20), centerY(pill));
-        assertEquals("desactivado, es como el texto", View.GONE, card.getVisibility());
-        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 0));
-        assertNull(card());
+        float caught = progress();
+        assertTrue("a medias: " + caught, caught > 0f && caught < 1f);
+        touch(MotionEvent.ACTION_DOWN, dp(12), dp(400));
+        idle(200);
+        assertEquals("se queda donde se ha cogido", caught, progress(), 0f);
+        pull(dp(12), dp(400), dp(60), 10);
+        assertTrue(progress() > caught);
+        touch(MotionEvent.ACTION_UP, dp(12), dp(60));
+        settle();
+        assertEquals(1f, progress(), 0f);
+
+        // Lanzado hacia abajo se cierra aunque se haya movido poco, y la píldora lo acusa.
+        fling(dp(12), dp(300), dp(380));
+        float smallest = 1f;
+        for (int i = 0; i < 50; i++) {
+            idle(16);
+            frame();
+            smallest = Math.min(smallest, pill.getScaleX());
+        }
+        assertEquals(View.GONE, card.getVisibility());
+        assertTrue("encoge un poco: " + smallest, smallest < 1f && smallest >= 0.92f);
+        assertEquals("y vuelve", 1f, pill.getScaleX(), 0f);
+
+        // Un tirón corto y rápido abre; sin el ajuste, no hace nada.
+        fling(x, y, y - dp(80));
+        settle();
+        assertEquals(1f, progress(), 0f);
+        tap(window.getWidth() / 2f, dp(200));
+        settle();
+        set(e -> e.putInt(Prefs.PILL_SWIPE.key(), 0));
+        fling(x, y, y - dp(80));
+        settle();
+        assertEquals(View.GONE, card.getVisibility());
         assertNoErrors();
+    }
+
+    @Test
+    public void swipingTheCoverChangesSong() {
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
+        idle(400);
+        frame();
+        openPlayer();
+        View cover = card().getChildAt(0);
+        float rest = cover.getTranslationX();
+        float x = window.getWidth() / 2f;
+        List<PillView.Action> actions = actions();
+
+        touch(MotionEvent.ACTION_DOWN, x, dp(250));
+        for (int i = 1; i <= 10; i++) {
+            idle(16);
+            touch(MotionEvent.ACTION_MOVE, x - i * dp(6), dp(250));
+        }
+        frame();
+        assertTrue("la carátula va con el dedo", cover.getTranslationX() < rest - dp(30));
+        idle(200);
+        touch(MotionEvent.ACTION_MOVE, x - dp(61), dp(250));
+        idle(200);
+        touch(MotionEvent.ACTION_UP, x - dp(61), dp(250));
+        settle();
+        assertEquals("poco y sin impulso, vuelve", rest, cover.getTranslationX(), 0.5f);
+        assertEquals(List.of(), actions);
+
+        sideways(x, x - dp(200));
+        assertEquals(List.of(PillView.Action.NEXT), actions);
+        idle(100);
+        skipTo("Otra");
+        settle();
+        assertEquals("la siguiente ocupa su sitio", rest, cover.getTranslationX(), 0.5f);
+        assertEquals(1f, cover.getAlpha(), 0f);
+
+        // Si la app no cambia de canción, vuelve la misma.
+        sideways(x, x + dp(200));
+        assertEquals(List.of(PillView.Action.NEXT, PillView.Action.PREVIOUS), actions);
+        idle(500);
+        frame();
+        assertTrue(cover.getAlpha() < 0.5f);
+        idle(500);
+        settle();
+        assertEquals(rest, cover.getTranslationX(), 0.5f);
+        assertEquals(View.VISIBLE, card().getVisibility());
+        assertNoErrors();
+    }
+
+    /** Lo que se le va pidiendo a la app que suena. */
+    private List<PillView.Action> actions() {
+        List<PillView.Action> actions = new ArrayList<>();
+        var real = (PlayerCard.Listener) XposedHelpers.getObjectField(card(), "listener");
+        XposedHelpers.setObjectField(card(), "listener", new PlayerCard.Listener() {
+            @Override
+            public void onAction(PillView.Action action) {
+                actions.add(action);
+                real.onAction(action);
+            }
+
+            @Override
+            public void onSeek(long position) {
+                real.onSeek(position);
+            }
+
+            @Override
+            public void onClose() {
+                real.onClose();
+            }
+        });
+        return actions;
+    }
+
+    private void sideways(float from, float to) {
+        touch(MotionEvent.ACTION_DOWN, from, dp(250));
+        for (int i = 1; i <= 8; i++) {
+            idle(16);
+            touch(MotionEvent.ACTION_MOVE, from + (to - from) * i / 8, dp(250));
+        }
+        touch(MotionEvent.ACTION_UP, to, dp(250));
+    }
+
+    private float progress() {
+        Object sheet = XposedHelpers.getObjectField(card(), "drag");
+        Object owner = XposedHelpers.getObjectField(sheet, "this$0");
+        return ((Glide) XposedHelpers.getObjectField(owner, "progress")).get();
+    }
+
+    private long touchDown;
+
+    private void touch(int action, float x, float y) {
+        long now = SystemClock.uptimeMillis();
+        if (action == MotionEvent.ACTION_DOWN) touchDown = now;
+        MotionEvent event = MotionEvent.obtain(touchDown, now, action, x, y, 0);
+        window.dispatchTouchEvent(event);
+        event.recycle();
+    }
+
+    private void pull(float x, float fromY, float toY, int steps) {
+        for (int i = 1; i <= steps; i++) {
+            idle(16);
+            touch(MotionEvent.ACTION_MOVE, x, fromY + (toY - fromY) * i / steps);
+            frame();
+        }
+    }
+
+    private void fling(float x, float fromY, float toY) {
+        touch(MotionEvent.ACTION_DOWN, x, fromY);
+        pull(x, fromY, toY, 4);
+        touch(MotionEvent.ACTION_UP, x, toY);
+    }
+
+    /** Va por debajo de la huella, a su ritmo y sin preguntar por ella si no se está viendo. */
+    @Test
+    public void openPlayerFollowsLyrics() throws Exception {
+        StringBuilder lrc = new StringBuilder();
+        for (int s = 0; s < 200; s += 4) {
+            lrc.append(String.format("[%02d:%02d.00]Esta es la línea del segundo %d\n",
+                    s / 60, s % 60, s));
+        }
+        songs.put("Canción", lrc.toString());
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
+        idle(400);
+        frame();
+        awaitLyrics();
+        assertTrue("cerrado no busca nada", asked.isEmpty());
+
+        openPlayer();
+        awaitLyrics();
+        settle();
+        View lyrics = lyrics();
+        assertEquals(1, asked.size());
+        assertTrue("debajo de la huella", lyrics.getTop() >= fingerprint.getBottom());
+        assertTrue(lyrics.getBottom() <= window.getHeight());
+        assertTrue("caben varias líneas", lyrics.getHeight() > dp(120));
+        long second = second(lyrics);
+        assertTrue("va por el 80 y pico: " + second, second >= 80 && second <= 88);
+        save("player_lyrics", 891);
+        idle(4000);
+        assertEquals("avanza sola", second + 4, second(lyrics));
+
+        // Al saltar a otro punto o pausar, la app avisa del sitio nuevo.
+        moveTo(PlaybackState.STATE_PAUSED, 20_000);
+        assertEquals(20, second(lyrics));
+        idle(9000);
+        assertEquals("en pausa no avanza", 20, second(lyrics));
+
+        set(e -> e.putInt(Prefs.PLAYER_LYRICS.key(), 0));
+        assertEquals(View.GONE, lyrics.getVisibility());
+        set(e -> e.putInt(Prefs.PLAYER_LYRICS.key(), 1).putInt(Prefs.PLAYER_LYRICS_SIZE.key(), 30));
+        frame();
+        settle();
+        assertEquals(View.VISIBLE, lyrics.getVisibility());
+        save("player_lyrics_large", 891);
+
+        // Otra canción, que no la tiene.
+        skipTo("Otra");
+        frame();
+        assertEquals("la anterior no se queda", 0, texts(lyrics));
+        awaitLyrics();
+        settle();
+        assertEquals(0, texts(lyrics));
+        int before = asked.size();
+        skipTo("Canción");
+        frame();
+        assertTrue("ya la tenía", texts(lyrics) > 0);
+        awaitLyrics();
+        assertEquals(before, asked.size());
+        assertNoErrors();
+    }
+
+    private View lyrics() {
+        return (View) XposedHelpers.getObjectField(card(), "lyrics");
+    }
+
+    private static int texts(View lyrics) {
+        return ((Object[]) XposedHelpers.getObjectField(lyrics, "texts")).length;
+    }
+
+    /** El de la línea que se está cantando. */
+    private static long second(View lyrics) {
+        String line = lyrics.getContentDescription().toString();
+        return Long.parseLong(line.substring(line.lastIndexOf(' ') + 1));
+    }
+
+    /** La búsqueda va en otro hilo, con su propio reloj. */
+    private void awaitLyrics() {
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            if (thread instanceof HandlerThread worker
+                    && worker.getName().equals("SysuiTweaksLyrics") && worker.isAlive()) {
+                Shadows.shadowOf(worker.getLooper()).idleFor(Duration.ofMillis(400));
+            }
+        }
+        await();
+    }
+
+    private void moveTo(int state, long position) {
+        Shadows.shadowOf(player).setPlaybackState(new PlaybackState.Builder()
+                .setState(state, position, 1f, SystemClock.elapsedRealtime()).build());
+        for (var callback : Shadows.shadowOf(player).getCallbacks()) {
+            callback.onPlaybackStateChanged(player.getPlaybackState());
+        }
+        idle(600);
     }
 
     /** La nota es blanca y el fondo, oscuro. Los textos aún no han aparecido. */
@@ -327,47 +637,34 @@ public class PillTest {
         return false;
     }
 
-    @Test
-    public void controlsFollowTheirSettings() throws Exception {
-        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
-        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
-        idle(400);
-        frame();
-        PlayerCard card = card();
-        openControls();
-        int width = card.getWidth();
-        int height = card.getHeight();
-        // Con los controles abiertos cambian al momento.
-        set(e -> e.putInt(Prefs.PILL_CARD_SIZE.key(), 70).putInt(Prefs.PILL_CARD_WIDTH.key(), 80)
-                .putInt(Prefs.PILL_CARD_CORNERS.key(), 0)
-                .putInt(Prefs.PILL_CARD_DURATION.key(), 1500));
-        frame();
-        frame();
-        assertEquals(0.8f * width, card.getWidth(), 1f);
-        assertEquals(0.7f * height, card.getHeight(), dp(4));
-        assertEquals(window.getWidth() / 2f, card.getX() + card.getWidth() / 2f, 1f);
-        save("small_card", 320);
-        tap(dp(5), dp(5));
-        assertEquals("600 ms no bastan para cerrarse", View.VISIBLE, card.getVisibility());
-        idle(1000);
-        frame();
-        assertEquals(View.GONE, card.getVisibility());
-
-        // Lo más grande no cabe debajo de la huella, pero sí entero encima.
-        set(e -> e.putInt(Prefs.PILL_CARD_SIZE.key(), 150).putInt(Prefs.PILL_CARD_WIDTH.key(), 70)
-                .putInt(Prefs.PILL_CARD_CORNERS.key(), 60)
-                .putInt(Prefs.PILL_CARD_DURATION.key(), 50));
-        openControls();
-        Rect bounds = new Rect();
-        card.getHitRect(bounds);
-        assertTrue(bounds.toString(), bounds.top > 0 && bounds.bottom <= fingerprint.getTop());
-        save("big_card", 600);
-        assertNoErrors();
+    private void openPlayer() {
+        assertTrue(pill().performLongClick());
+        settle();
+        assertEquals(View.VISIBLE, card().getVisibility());
     }
 
-    private void openControls() {
-        tap(pill().getLeft() + dp(20), centerY(pill()));
-        assertEquals(View.VISIBLE, card().getVisibility());
+    private void settle() {
+        for (int i = 0; i < 4; i++) {
+            idle(200);
+            frame();
+        }
+    }
+
+    /** Baja el dedo despacio, para que no cuente como impulso. */
+    private void drag(float fromY, float toY, int steps) {
+        float x = dp(12);
+        long now = SystemClock.uptimeMillis();
+        window.dispatchTouchEvent(
+                MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, fromY, 0));
+        for (int i = 1; i <= steps; i++) {
+            float y = fromY + (toY - fromY) * i / steps;
+            window.dispatchTouchEvent(
+                    MotionEvent.obtain(now, now + 40L * i, MotionEvent.ACTION_MOVE, x, y, 0));
+            frame();
+        }
+        window.dispatchTouchEvent(MotionEvent.obtain(
+                now, now + 40L * steps + 400, MotionEvent.ACTION_UP, x, toY, 0));
+        settle();
     }
 
     private static float centerY(View view) {
@@ -534,14 +831,27 @@ public class PillTest {
     private void play(String title, String artist, int state) {
         player = new MediaSession(activity, title).getController();
         Shadows.shadowOf(player).setPackageName("musica");
-        Shadows.shadowOf(player).setMetadata(new MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
-                .putLong(MediaMetadata.METADATA_KEY_DURATION, 200_000).build());
+        Shadows.shadowOf(player).setMetadata(song(title, artist));
         Shadows.shadowOf(player).setPlaybackState(state(state));
         var manager = Shadows.shadowOf(activity.getSystemService(MediaSessionManager.class));
         manager.clearControllers();
         manager.addController(player);
+    }
+
+    private static MediaMetadata song(String title, String artist) {
+        return new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, 200_000).build();
+    }
+
+    /** La app pasa de canción: la sesión es la misma. */
+    private void skipTo(String title) {
+        Shadows.shadowOf(player).setMetadata(song(title, "Artista"));
+        for (var callback : Shadows.shadowOf(player).getCallbacks()) {
+            callback.onMetadataChanged(player.getMetadata());
+        }
+        idle(100);
     }
 
     private static PlaybackState state(int state) {
@@ -643,9 +953,9 @@ public class PillTest {
         window.draw(new Canvas(bitmap));
         File dir = new File("build/previews");
         dir.mkdirs();
-        int top = window.getHeight() - dp(heightDp);
+        int top = Math.max(0, window.getHeight() - dp(heightDp));
         try (FileOutputStream out = new FileOutputStream(new File(dir, name + ".png"))) {
-            Bitmap.createBitmap(bitmap, 0, top, bitmap.getWidth(), dp(heightDp))
+            Bitmap.createBitmap(bitmap, 0, top, bitmap.getWidth(), bitmap.getHeight() - top)
                     .compress(Bitmap.CompressFormat.PNG, 100, out);
         }
     }

@@ -33,7 +33,7 @@ public final class SettingsActivity extends Activity {
     private static final int SLOWDOWN = 5;
     /** En el orden de Prefs.SECTIONS. */
     private static final int[] TABS = {R.id.tab_exit, R.id.tab_ripple, R.id.tab_bouncer,
-            R.id.tab_pill};
+            R.id.tab_pill, R.id.tab_bubble};
 
     private SharedPreferences prefs;
     private PreviewView preview;

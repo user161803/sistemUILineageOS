@@ -1,0 +1,302 @@
+package dev.sysuitweaks.pill;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
+import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.os.Bundle;
+import android.text.TextPaint;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
+import android.view.VelocityTracker;
+import android.view.View;
+import android.view.ViewConfiguration;
+
+import java.util.List;
+
+import dev.sysuitweaks.Prefs;
+
+/**
+ * Burbuja con los iconos de las notificaciones. Mide siempre lo mismo y dibuja dentro, centrada, la
+ * cápsula que haga falta. Como la píldora, no puede usar recursos de la app.
+ */
+@SuppressLint("ViewConstructor")
+public final class BubbleView extends View {
+    /** @param text lo que se puede enseñar en el bloqueo */
+    public record Item(String app, String text, Drawable icon) {}
+
+    public interface Listener {
+        void onTap();
+
+        /** @param up cuánto ha subido el dedo, en px */
+        void onDrag(float up);
+
+        /** @param velocity hacia arriba, en px por segundo */
+        void onRelease(float velocity);
+    }
+
+    private static final int CHANGE_MS = 300;
+    /** Por debajo de esto se está yendo y no debe recibir toques. */
+    private static final float TOUCHABLE_ALPHA = 0.9f;
+
+    private final Listener listener;
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
+    private final Path clip = new Path();
+    private final RectF capsule = new RectF();
+    private final Glide width = new Glide(this::invalidate, 1f);
+    /** 0 con los iconos, 1 anunciando una notificación. */
+    private final Glide speech = Glide.fraction(this::invalidate);
+    /** 0 con los iconos de antes, 1 con los de ahora. */
+    private final Glide swap = Glide.fraction(this::invalidate);
+    private final Runnable hush = () -> speech.springTo(0f, CHANGE_MS);
+    private Bundle settings = Bundle.EMPTY;
+    private List<Drawable> icons = List.of();
+    private String more = "";
+    private List<Drawable> oldIcons = List.of();
+    private String oldMore = "";
+    private Item announced;
+    private float maxWidth = Float.MAX_VALUE;
+    private float ambient;
+    private int foreground;
+    private VelocityTracker velocity;
+    private float downY;
+    private boolean dragging;
+
+    public BubbleView(Context context, Listener listener) {
+        super(context);
+        this.listener = listener;
+        text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        setOnClickListener(v -> listener.onTap());
+        setSettings(Bundle.EMPTY);
+    }
+
+    public void setSettings(Bundle settings) {
+        this.settings = settings;
+        text.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
+                Prefs.PILL_TEXT_SIZE.get(settings), getResources().getDisplayMetrics()));
+        invalidate();
+    }
+
+    /**
+     * @param icons de más reciente a más antigua, sin repetir app
+     * @param total cuántas notificaciones hay
+     */
+    public void setContent(List<Drawable> icons, int total) {
+        int count = Math.min(icons.size(), Prefs.BUBBLE_ICONS.get(settings));
+        List<Drawable> next = List.copyOf(icons.subList(0, count));
+        String rest = total > count ? "+" + (total - count) : "";
+        if (!next.equals(this.icons) || !rest.equals(more)) {
+            oldIcons = this.icons;
+            oldMore = more;
+            this.icons = next;
+            more = rest;
+            // Cambian mientras la cápsula se estira: se funden para que no se vean cortados.
+            swap.set(0f);
+            swap.springTo(1f, CHANGE_MS);
+        }
+        setContentDescription(total == 1 ? "1 notificación" : total + " notificaciones");
+        invalidate();
+    }
+
+    /** Se ensancha un rato para decir qué ha llegado. */
+    public void announce(Item item) {
+        int seconds = Prefs.BUBBLE_ANNOUNCE.get(settings);
+        if (seconds == 0) return;
+        announced = item;
+        speech.springTo(1f, CHANGE_MS);
+        removeCallbacks(hush);
+        postDelayed(hush, seconds * 1000L);
+        announceForAccessibility(item.app() + ". " + item.text());
+        invalidate();
+    }
+
+    public void setAmbient(float ambient) {
+        if (this.ambient == ambient) return;
+        this.ambient = ambient;
+        invalidate();
+    }
+
+    public void setMaxWidth(float maxWidth) {
+        if (this.maxWidth == maxWidth) return;
+        this.maxWidth = maxWidth;
+        invalidate();
+    }
+
+    public int heightPx() {
+        return dp(Prefs.BUBBLE_HEIGHT.get(settings));
+    }
+
+    /** Dónde se ve la cápsula, con sus desplazamientos. */
+    public RectF boundsInParent() {
+        RectF bounds = new RectF(capsule);
+        bounds.offset(getX(), getY());
+        return bounds;
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        float height = getHeight();
+        float pad = height * 0.16f;
+        float size = height - 2 * pad;
+        float gap = dp(5);
+        float compact = compactWidth(icons, more, pad, size, gap);
+        String line = announced == null ? "" : announced.app() + " · " + announced.text();
+        float limit = Math.min(maxWidth, getWidth());
+        float side = height * 0.4f;
+        float room = Math.max(0f, limit - pad - size - gap - side);
+        CharSequence shown = TextUtils.ellipsize(line, text, room, TextUtils.TruncateAt.END);
+        float wide = pad + size + gap + text.measureText(shown, 0, shown.length()) + side;
+
+        // La primera vez aparece ya con su tamaño.
+        if (width.get() == 0f) width.set(compact); else width.springTo(compact, CHANGE_MS);
+        float say = speech.get();
+        float now = Math.min(limit, width.get() + (Math.max(height, wide) - width.get()) * say);
+        capsule.set((getWidth() - now) / 2f, 0f, (getWidth() + now) / 2f, height);
+
+        int base = Prefs.PILL_BACKGROUND.get(settings) == PillView.Background.ART
+                ? Color.BLACK : PillView.baseColor(getContext(), settings, Color.BLACK);
+        float opacity = Prefs.PILL_OPACITY.percent(settings) * (1f - ambient);
+        float corner = height / 2f * Prefs.PILL_CORNERS.percent(settings);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(PillView.withAlpha(base, opacity));
+        canvas.drawRoundRect(capsule, corner, corner, paint);
+        if (Prefs.PILL_BORDER.get(settings)) {
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(dp(1));
+            paint.setColor(PillView.withAlpha(Color.WHITE, 0.35f * (1f - ambient)));
+            canvas.drawRoundRect(capsule, corner, corner, paint);
+        }
+        foreground = PillView.textColor(settings, base, opacity, ambient);
+
+        int save = canvas.save();
+        clip.rewind();
+        clip.addRoundRect(capsule, corner, corner, Path.Direction.CW);
+        canvas.clipPath(clip);
+        float quiet = Math.max(0f, 1f - 2f * say);
+        float swapped = swap.get();
+        drawIcons(canvas, oldIcons, oldMore, pad, size, gap,
+                quiet * Math.max(0f, 1f - 2f * swapped));
+        drawIcons(canvas, icons, more, pad, size, gap, quiet * Math.max(0f, 2f * swapped - 1f));
+        drawAnnouncement(canvas, pad, size, gap, shown, Math.max(0f, 2f * say - 1f));
+        canvas.restoreToCount(save);
+    }
+
+    private float compactWidth(List<Drawable> icons, String more, float pad, float size,
+            float gap) {
+        float total = 2 * pad + icons.size() * size + Math.max(0, icons.size() - 1) * gap;
+        if (!more.isEmpty()) total += gap + text.measureText(more) + pad;
+        return Math.max(getHeight(), total);
+    }
+
+    private void drawIcons(Canvas canvas, List<Drawable> icons, String more, float pad, float size,
+            float gap, float alpha) {
+        if (alpha == 0f) return;
+        float x = capsule.centerX() - compactWidth(icons, more, pad, size, gap) / 2f + pad;
+        if (icons.size() == 1 && more.isEmpty()) x = capsule.centerX() - size / 2f;
+        for (Drawable icon : icons) {
+            draw(canvas, icon, x, pad, size, alpha);
+            x += size + gap;
+        }
+        drawText(canvas, more, x, alpha);
+    }
+
+    private void drawAnnouncement(Canvas canvas, float pad, float size, float gap,
+            CharSequence line, float alpha) {
+        if (alpha == 0f || announced == null) return;
+        draw(canvas, announced.icon(), capsule.left + pad, pad, size, alpha);
+        drawText(canvas, line, capsule.left + pad + size + gap, alpha);
+    }
+
+    private void draw(Canvas canvas, Drawable icon, float x, float y, float size, float alpha) {
+        icon.setBounds(Math.round(x), Math.round(y), Math.round(x + size), Math.round(y + size));
+        icon.setAlpha(Math.round(255 * alpha * (1f - 0.3f * ambient)));
+        icon.draw(canvas);
+    }
+
+    private void drawText(Canvas canvas, CharSequence line, float x, float alpha) {
+        text.setColor(PillView.withAlpha(foreground, alpha * (1f - 0.3f * ambient)));
+        float baseline = getHeight() / 2f - (text.ascent() + text.descent()) / 2f;
+        canvas.drawText(line, 0, line.length(), x, baseline, text);
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN -> {
+                if (!isOnCapsule(event) || !isTouchable()) return false;
+                // Que SystemUI no confunda el gesto con desbloquear.
+                getParent().requestDisallowInterceptTouchEvent(true);
+                velocity = VelocityTracker.obtain();
+                downY = event.getRawY();
+                dragging = false;
+            }
+            case MotionEvent.ACTION_MOVE -> {
+                float up = downY - event.getRawY();
+                int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                if (!dragging && Math.abs(up) > slop) {
+                    dragging = true;
+                    downY = event.getRawY();
+                    up = 0f;
+                }
+                if (dragging) listener.onDrag(Math.max(0f, up));
+            }
+            case MotionEvent.ACTION_UP -> {
+                if (dragging) {
+                    velocity.computeCurrentVelocity(1000);
+                    listener.onRelease(-velocity.getYVelocity());
+                } else {
+                    performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+                    performClick();
+                }
+            }
+            case MotionEvent.ACTION_CANCEL -> {
+                if (dragging) listener.onRelease(0f);
+            }
+            default -> { }
+        }
+        if (velocity != null) {
+            // En pantalla: la burbuja se puede mover bajo el dedo.
+            MotionEvent raw = MotionEvent.obtain(event);
+            raw.setLocation(event.getRawX(), event.getRawY());
+            velocity.addMovement(raw);
+            raw.recycle();
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                velocity.recycle();
+                velocity = null;
+            }
+        }
+        return true;
+    }
+
+    /** Con margen: es pequeña para acertar con el dedo. */
+    private boolean isOnCapsule(MotionEvent event) {
+        return event.getX() >= capsule.left - dp(12) && event.getX() <= capsule.right + dp(12);
+    }
+
+    private boolean isTouchable() {
+        float alpha = getAlpha() * getTransitionAlpha();
+        if (getParent() instanceof View parent) alpha *= parent.getAlpha();
+        return alpha >= TOUCHABLE_ALPHA;
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        removeCallbacks(hush);
+        speech.set(0f);
+        super.onDetachedFromWindow();
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+}

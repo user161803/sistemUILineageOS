@@ -49,14 +49,14 @@
     <string name="pill_opacity">Opacidad del fondo: %1$d %%</string>
     <string name="pill_content">Texto</string>
     <string name="pill_icon">Icono</string>
-    <string name="pill_tap">Al tocar el texto</string>
+    <string name="pill_tap">Al tocarla</string>
     <string name="pill_long_press">Al mantener pulsada</string>
-    <string name="pill_expand">Abrir los controles al tocar el icono</string>
-    <string name="pill_card_size">Tamaño del panel de controles: %1$d %%</string>
-    <string name="pill_card_width">Ancho del panel de controles: %1$d %%</string>
-    <string name="pill_card_corners">Redondeo del panel de controles: %1$d</string>
-    <string name="pill_card_duration">Duración al abrir y cerrar el panel: %1$d ms</string>
-    <string name="pill_card_opacity">Opacidad del panel de controles: %1$d %%</string>
+    <string name="pill_swipe">Abrir el reproductor al deslizarla hacia arriba</string>
+    <string name="pill_card_duration">Duración al abrir y cerrar el reproductor: %1$d ms</string>
+    <string name="player_lyrics">Letra sincronizada en el reproductor (se busca en lrclib.net)</string>
+    <string name="player_lyrics_size">Tamaño de la letra de la canción: %1$d</string>
+    <string name="player_blur">Desenfoque detrás del reproductor: %1$d</string>
+    <string name="player_dim">Oscurecer detrás del reproductor: %1$d %%</string>
     <string name="pill_linger">Al pausar la música, quitarla</string>
     <string name="pill_aod">Mostrar también en la pantalla siempre activa</string>
     <string name="pill_text_color">Color del texto</string>
@@ -68,8 +68,18 @@
     <string name="pill_border">Borde</string>
     <string name="pill_progress">Línea de progreso</string>
     <string name="pill_yield">Dejar paso a los avisos importantes (huella, seguridad…)</string>
+
+    <string name="bubble_title">Notificaciones</string>
+    <string name="bubble_enabled">Recoger las notificaciones del bloqueo en una burbuja</string>
+    <string name="bubble_icons">Iconos en la burbuja: %1$d</string>
+    <string name="bubble_announce">Anunciar las que lleguen durante: %1$d s</string>
+    <string name="bubble_aod">Mostrar también en la pantalla siempre activa</string>
+    <string name="bubble_height">Alto: %1$d</string>
+    <string name="bubble_duration">Duración al desplegar y recoger la lista: %1$d ms</string>
     <string name="sample_title">Una canción</string>
     <string name="sample_artist">Un artista</string>
+    <string name="sample_app">Mensajes</string>
+    <string name="sample_message">Ana</string>
 
     <string-array name="xposed_scope">
         <item>com.android.systemui</item>

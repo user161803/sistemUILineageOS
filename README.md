@@ -1,7 +1,8 @@
 # SysUI Tweaks
 
 Módulo Xposed para personalizar el SystemUI de **LineageOS 24 (Android 17)**. Cambia las
-animaciones de desbloqueo y añade una píldora con lo que suena:
+animaciones de desbloqueo y añade al bloqueo una píldora con lo que suena y una burbuja con las
+notificaciones:
 
 | Parte | Estilos | Ajustes |
 |---|---|---|
@@ -18,12 +19,35 @@ Desactivada por defecto. Muestra entre los dos accesos rápidos del bloqueo lo q
 (cualquier app con controles multimedia) y puede ocultar el reproductor grande. No reconoce la música
 del ambiente, como hace «Now Playing» en los Pixel. En pausa se queda 10 minutos, o lo que se elija.
 
-Al tocar la carátula, la píldora crece hasta ser un panel con los controles completos. Queda debajo
-de la huella, en lugar de los accesos rápidos, o encima si no cabe. Se cierra al tocar fuera o en la
-carátula grande. Su tamaño, ancho, redondeo, opacidad y duración están en las opciones avanzadas. Tocar el texto pausa o reanuda.
+Tocarla pausa o reanuda. Al deslizarla hacia arriba o mantenerla pulsada crece hasta ser un reproductor
+a pantalla completa, con la carátula grande, la barra y los botones sobre el fondo de pantalla borroso.
+Deslizarla se puede desactivar y los otros dos gestos se pueden cambiar; el desenfoque, el oscurecido y
+la duración están en las opciones avanzadas.
 
-Ese hueco es también el del texto de indicaciones («Cargando…»), que se oculta mientras se ve la
-píldora. Los avisos de huella, rostro y seguridad la apartan un momento.
+El reproductor sigue al dedo y se puede coger a medio camino. Se cierra deslizando hacia abajo o tocando
+la carátula, y deslizando la carátula hacia los lados se cambia de canción.
+
+Debajo de la huella, el reproductor muestra la letra sincronizada si la hay. La busca la app del módulo
+en [LRCLIB](https://lrclib.net), a la que envía el título, el artista y la duración, y solo con el
+reproductor abierto. Se puede desactivar. No sale en la vista previa, ni en móviles sin la huella en la
+mitad inferior de la pantalla.
+
+El hueco de la píldora es también el del texto de indicaciones («Cargando…»), que se oculta mientras
+ella se ve. Los avisos de huella, rostro y seguridad la apartan un momento.
+
+## Burbuja de notificaciones
+
+Desactivada por defecto. Recoge las notificaciones del bloqueo en una burbuja encima de la píldora, con
+los iconos de las apps y cuántas más hay, y deja el reloj grande. Sin música, baja al hueco de la
+píldora. Cuando llega una notificación, la burbuja se ensancha un momento para decir de quién es. Si su
+contenido está oculto en el bloqueo, ahí tampoco se ve.
+
+Al tocarla o deslizarla hacia arriba, la lista sube como una cortina, el reloj se encoge y se puede
+seguir desplazando hasta la última. Se cierra arrastrando hacia abajo o tocando fuera. Mientras está
+abierta, el icono de la huella se oculta y el sensor no responde.
+
+La lista es la de SystemUI, así que conserva sus gestos y grupos. En la pantalla siempre activa solo
+aparecen las que el sistema deja ver ahí: No molestar, por ejemplo, puede ocultar algunas.
 
 ## Instalar
 
@@ -71,5 +95,6 @@ código fuente no significa que exista en el móvil**. Por ejemplo, `startUnlock
 `isKeyguardGoingAway()` no están en la build. Comprueba siempre los nombres con `dexdump` sobre
 `/system_ext/priv-app/SystemUI/SystemUI.apk`.
 
-Los actuales están comprobados en `lineage-24.0-20261223-nightly-akita`. Los dobles de
-`app/src/test/java/com/android` imitan esa build.
+Los actuales están comprobados en `lineage-24.0-20261223-nightly-akita`; el reproductor completo y la
+burbuja, en `lineage-24.0-20261215-nightly-tegu`. Los dobles de `app/src/test/java/com/android` imitan
+esas builds.
