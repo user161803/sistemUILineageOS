@@ -22,6 +22,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import java.util.List;
 
 import dev.sysuitweaks.Prefs;
+import dev.sysuitweaks.anim.Motion;
 
 /**
  * Burbuja con los iconos de las notificaciones. Mide siempre lo mismo y dibuja dentro, centrada, la
@@ -164,7 +165,13 @@ public final class BubbleView extends View {
      * se quedaría a medias.
      */
     private void move(Glide glide, float target) {
-        if (ambient == 1f) glide.set(target); else glide.springTo(target, CHANGE_MS);
+        if (ambient == 1f) {
+            glide.set(target);
+            return;
+        }
+        Motion motion = Prefs.MOTION.get(settings);
+        // Lo demás son fundidos, que no se pueden pasar.
+        glide.bounceTo(target, CHANGE_MS * motion.pace(), glide == width ? motion.settling() : 1f);
     }
 
     @Override

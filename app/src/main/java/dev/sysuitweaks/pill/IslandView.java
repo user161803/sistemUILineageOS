@@ -48,6 +48,7 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import dev.sysuitweaks.Prefs;
+import dev.sysuitweaks.anim.Motion;
 
 /**
  * Isla alrededor de la cámara: en reposo es el propio agujero, y cuando pasa algo se ensancha para
@@ -91,6 +92,23 @@ public final class IslandView extends FrameLayout {
         /** Ha entrado en su ventana, o la pantalla ha girado. */
         void onScreenChange();
     }
+
+    /** Lo que hace al tocarla o mantenerla pulsada. Si con lo que enseña no se puede, la tarjeta. */
+    public enum Gesture { CARD, APP, PLAY_PAUSE, NOTHING }
+
+    /** Lo que hace al deslizarla a los lados. */
+    public enum Swipe {
+        SWITCH,
+        /** Si lo que enseña no es música, cambia de actividad. */
+        SONG,
+        NOTHING
+    }
+
+    /** Qué se queda con la isla si hay varias cosas; las llamadas van siempre delante. */
+    public enum First { AUTO, MUSIC, NEWEST }
+
+    /** De dónde sale el color de la tarjeta y del borde. */
+    public enum Tint { CONTENT, ACCENT, BLACK }
 
     /** Alto de la ventana que necesita, con su sombra. */
     public static final int HEIGHT_DP = 300;
@@ -146,8 +164,11 @@ public final class IslandView extends FrameLayout {
     private static final TimeInterpolator FLIPPING = new PathInterpolator(0.22f, 0.9f, 0.3f, 1f);
     /** Media vuelta del latido del punto de grabar. */
     private static final int THROB_MS = 650;
-    /** Lo que sobresale de la cámara por arriba y por abajo. */
+    /** Lo que sobresale de serie de la cámara por arriba y por abajo. */
     private static final int RIM_DP = 3;
+    private static final float OUTLINE_DP = 1.5f;
+    /** Lo claro que tiene que ser el borde para verse sobre negro. */
+    private static final float OUTLINE_LUMINANCE = 0.25f;
     /** Aire alrededor de lo que lleva dentro. */
     private static final int INSET_DP = 6;
     private static final int GAP_DP = 6;
@@ -202,6 +223,8 @@ public final class IslandView extends FrameLayout {
     private final Path neck = new Path();
     private final Path bracket = new Path();
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint outline = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF inner = new RectF();
     private final Camera camera = new Camera();
     private final RenderNode hazed = new RenderNode("island");
     private final RenderNode misted = new RenderNode("tarjeta");
@@ -283,15 +306,25 @@ public final class IslandView extends FrameLayout {
     /** Lo que ocupaba la isla en la barra de estado antes de la notificación. */
     private int claimed;
     private boolean brackets;
+    /** Lo que sobresale de la cámara, en px. */
+    private int rim;
+    private boolean outlined;
+    private Tint tinted = Tint.CONTENT;
+    /** 0..1, lo redondeadas que van la tarjeta y lo de dentro. La isla lo va siempre, como la cámara. */
+    private float roundness = 1f;
     private boolean fast;
+    private Motion motion = Motion.NATURAL;
     private int slowdown = 1;
+    /** Por cuánto se multiplican todos los tiempos. */
+    private float pace = 1f;
 
     private final Runnable tick = this::tick;
     private final Runnable throb = this::invalidate;
-    private final Runnable bloom = () -> open.bounceTo(1f, OPEN_MS * slowdown, OPEN_BOUNCE);
+    private final Runnable bloom =
+            () -> open.bounceTo(1f, OPEN_MS * pace, motion.damping(OPEN_BOUNCE));
     private final Runnable shoot = () -> flare.kick(
-            FLARE_DP_PER_SECOND * density() / slowdown, FLARE_MS * slowdown, FLARE_BOUNCE);
-    private final Runnable lean = () -> recoil.easeTo(-RECOIL_DP * density(), RECOIL_MS * slowdown, SMOOTH);
+            FLARE_DP_PER_SECOND * density() / pace, FLARE_MS * pace, motion.damping(FLARE_BOUNCE));
+    private final Runnable lean = () -> recoil.easeTo(-RECOIL_DP * density(), RECOIL_MS * pace, SMOOTH);
     private final Runnable split = this::split;
     private final Runnable hold = this::hold;
     private final Runnable trade = this::trade;
@@ -316,6 +349,8 @@ public final class IslandView extends FrameLayout {
         pen.setStyle(Paint.Style.STROKE);
         pen.setStrokeCap(Paint.Cap.ROUND);
         pen.setStrokeWidth(BRACKET_STROKE_DP * density());
+        outline.setStyle(Paint.Style.STROKE);
+        outline.setStrokeWidth(OUTLINE_DP * density());
         float[] points = {13.5f, 2.5f, 5.5f, 13.6f, 11f, 13.6f, 10.5f, 21.5f, 18.5f, 10.4f, 13f, 10.4f};
         bolt.moveTo(points[0], points[1]);
         for (int i = 2; i < points.length; i += 2) bolt.lineTo(points[i], points[i + 1]);
@@ -365,12 +400,10 @@ public final class IslandView extends FrameLayout {
             return true;
         });
         field.setPadding(dp(16), 0, dp(16), 0);
-        field.setBackground(round(PillView.withAlpha(Color.WHITE, 0.14f)));
         sender = new DeedButton(context);
         sender.setText("Send");
         sender.setGravity(Gravity.CENTER);
         sender.setPadding(dp(16), 0, dp(16), 0);
-        sender.setBackground(ripple(round(Happening.Kind.RINGING.color)));
         sender.setOnClickListener(v -> sendReply());
         reply = new LinearLayout(context);
         reply.setBaselineAligned(false); // Son de letra distinta: bailarían.
@@ -417,6 +450,12 @@ public final class IslandView extends FrameLayout {
     public void setSettings(Bundle settings) {
         this.settings = settings;
         brackets = Prefs.ISLAND_BRACKETS.get(settings);
+        rim = dp(Prefs.ISLAND_SIZE.get(settings));
+        outlined = Prefs.ISLAND_OUTLINE.get(settings);
+        tinted = Prefs.ISLAND_TINT.get(settings);
+        roundness = Prefs.PILL_CORNERS.percent(settings);
+        motion = Prefs.MOTION.get(settings);
+        setSlowdown(slowdown);
         surface.setSettings(settings);
         setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
         line.setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
@@ -426,6 +465,9 @@ public final class IslandView extends FrameLayout {
         style(field, 15, 500, 1f);
         field.setHintTextColor(PillView.withAlpha(Color.WHITE, 0.5f));
         style(sender, 14, 600, 1f);
+        field.setBackground(round(PillView.withAlpha(Color.WHITE, 0.14f)));
+        sender.setBackground(ripple(round(Happening.Kind.RINGING.color)));
+        deeds.setTag(null); // Se rehacen: cambian la letra y las esquinas.
         for (int i = 0; i < seek.getChildCount(); i++) {
             if (!(seek.getChildAt(i) instanceof TextView time)) continue;
             time.setTextSize(12);
@@ -439,6 +481,7 @@ public final class IslandView extends FrameLayout {
     /** @param slowdown 1 para la velocidad real */
     public void setSlowdown(int slowdown) {
         this.slowdown = slowdown;
+        pace = slowdown * motion.pace();
     }
 
     /** @param hole la cámara, en coordenadas de esta vista */
@@ -458,10 +501,9 @@ public final class IslandView extends FrameLayout {
 
     /** @param items de más a menos importante */
     public void setItems(List<Happening> items) {
-        for (Happening item : items) {
-            boolean isNew = find(this.items, item) < 0;
-            if (preferred != null && isNew && !item.kind().isBrief()
-                    && item.kind().compareTo(preferred.kind()) < 0) preferred = null;
+        int kept = find(items, preferred);
+        for (Happening item : items.subList(0, kept < 0 ? items.size() : kept)) {
+            if (!item.kind().isBrief() && find(this.items, item) < 0) preferred = null;
         }
         this.items = List.copyOf(items);
         boolean still = false;
@@ -544,7 +586,7 @@ public final class IslandView extends FrameLayout {
         if (other && main != null && isShown() && isOut()) {
             leaving = main;
             swap.set(0f);
-            swap.springTo(1f, (way == 0 ? SWAP_MS : TRADE_MS) * slowdown);
+            swap.springTo(1f, (way == 0 ? SWAP_MS : TRADE_MS) * pace);
         } else if (other) {
             leaving = null;
             swap.set(1f);
@@ -553,11 +595,11 @@ public final class IslandView extends FrameLayout {
         if (wanted && next.kind() == Happening.Kind.NOTICE
                 && (other || !next.text().equals(main.text()))) {
             shake.set(0f);
-            shake.kick(SHAKE_PER_SECOND / slowdown, SHAKE_MS * slowdown, SHAKE_BOUNCE);
+            shake.kick(SHAKE_PER_SECOND / pace, SHAKE_MS * pace, motion.damping(SHAKE_BOUNCE));
         }
         if (isOpen && isShown() && isOtherSong(main, next)) {
             flip.set(0f);
-            flip.easeTo(TURNS + TOO_FAR, FLIP_MS * slowdown, FLIPPING);
+            flip.easeTo(TURNS + TOO_FAR, FLIP_MS * pace, FLIPPING);
         }
         main = next;
         if (falls) {
@@ -567,19 +609,24 @@ public final class IslandView extends FrameLayout {
         }
         // Mientras se cierra sigue enseñando lo suyo.
         if (isOpen || !isCardOut() || card == null || card.isSameAs(next)) card = next;
-        if (rest != null) second = rest;
+        Happening beside = rest != null ? rest : second;
         if (next.track() != null) artwork.set(next.track().art(), !isShown() || other);
-        else if (second != null && second.track() != null) {
-            artwork.set(second.track().art(), !isShown());
+        else if (beside != null && beside.track() != null) {
+            artwork.set(beside.track().art(), !isShown());
         }
         recolor();
         fill();
 
         float wide = sideOf(next);
-        if (moves && isShown() && isOut()) side.bounceTo(wide, SPLIT_MS * slowdown, SPLIT_BOUNCE);
-        else side.set(wide);
+        if (moves && isShown() && isOut()) {
+            side.bounceTo(wide, SPLIT_MS * pace, motion.damping(SPLIT_BOUNCE));
+        } else {
+            side.set(wide);
+        }
         // Abierta, la isla y la segunda se quedan dentro de la cámara. Una notificación solo es tarjeta.
         grow(wanted && !isOpen && next.kind() != Happening.Kind.NOTE ? 1f : 0f, moves);
+        // Justo antes de separarla: hasta entonces, cualquier cosa que se mueva la da por recogida.
+        if (rest != null) second = rest;
         part(rest != null && !isOpen && !trading, moves);
         claim(wanted, rest != null && !isOpen);
         handle.show(wanted, next);
@@ -600,8 +647,8 @@ public final class IslandView extends FrameLayout {
         } else {
             flare.set(0f);
         }
-        if (isOpen) grown.bounceTo(target, TUCK_MS * slowdown, TUCK_BOUNCE);
-        else grown.bounceTo(target, SPLIT_MS * slowdown, SPLIT_BOUNCE);
+        if (isOpen) grown.bounceTo(target, TUCK_MS * pace, motion.damping(TUCK_BOUNCE));
+        else grown.bounceTo(target, SPLIT_MS * pace, motion.damping(SPLIT_BOUNCE));
     }
 
     /** La segunda se separa de la isla o vuelve a ella. */
@@ -617,18 +664,18 @@ public final class IslandView extends FrameLayout {
             after(RECOIL_WAIT_MS, lean);
             after(RECOIL_WAIT_MS + RECOIL_MS, split);
         } else if (trading) {
-            apart.easeTo(0f, MERGE_MS * slowdown, SMOOTH);
-            recoil.easeTo(0f, MERGE_MS * slowdown, SMOOTH);
+            apart.easeTo(0f, MERGE_MS * pace, SMOOTH);
+            recoil.easeTo(0f, MERGE_MS * pace, SMOOTH);
         } else {
-            apart.springTo(0f, TUCK_MS * slowdown);
-            recoil.springTo(0f, TUCK_MS * slowdown);
+            apart.springTo(0f, TUCK_MS * pace);
+            recoil.springTo(0f, TUCK_MS * pace);
         }
     }
 
     /** Espera su turno al paso que vayan las animaciones; si están quitadas, no espera. */
     private void after(int millis, Runnable what) {
         removeCallbacks(what);
-        long wait = (long) (millis * slowdown * ValueAnimator.getDurationScale());
+        long wait = (long) (millis * pace * ValueAnimator.getDurationScale());
         if (wait > 0) postDelayed(what, wait); else what.run();
     }
 
@@ -667,8 +714,8 @@ public final class IslandView extends FrameLayout {
     }
 
     private void split() {
-        apart.bounceTo(1f, SPLIT_MS * slowdown, SPLIT_BOUNCE);
-        recoil.bounceTo(0f, UNRECOIL_MS * slowdown, UNRECOIL_BOUNCE);
+        apart.bounceTo(1f, SPLIT_MS * pace, motion.damping(SPLIT_BOUNCE));
+        recoil.bounceTo(0f, UNRECOIL_MS * pace, motion.damping(UNRECOIL_BOUNCE));
     }
 
     private static boolean isOtherSong(Happening before, Happening now) {
@@ -679,8 +726,11 @@ public final class IslandView extends FrameLayout {
 
     /** Tras pasarse de las dos vueltas, vuelve atrás; y dos vueltas son ninguna. */
     private void flipped() {
-        if (!flip.isMoving() && flip.get() > TURNS) flip.bounceTo(TURNS, UNFLIP_MS * slowdown, FLIP_BOUNCE);
-        else if (!flip.isMoving() && flip.get() == TURNS) flip.set(0f);
+        if (!flip.isMoving() && flip.get() > TURNS) {
+            flip.bounceTo(TURNS, UNFLIP_MS * pace, motion.damping(FLIP_BOUNCE));
+        } else if (!flip.isMoving() && flip.get() == TURNS) {
+            flip.set(0f);
+        }
         changed();
     }
 
@@ -702,12 +752,12 @@ public final class IslandView extends FrameLayout {
             fill();
             body.setVisibility(VISIBLE);
             title.setSelected(ValueAnimator.areAnimatorsEnabled());
-            drop.bounceTo(1f, OPEN_MS * slowdown, OPEN_BOUNCE);
+            drop.bounceTo(1f, OPEN_MS * pace, motion.damping(OPEN_BOUNCE));
             after(BLOOM_MS, bloom);
         } else {
             chosen = null;
-            open.easeTo(0f, CLOSE_MS * slowdown, CLOSING);
-            drop.easeTo(0f, RISE_MS * slowdown, CLOSING);
+            open.easeTo(0f, CLOSE_MS * pace, CLOSING);
+            drop.easeTo(0f, RISE_MS * pace, CLOSING);
         }
     }
 
@@ -739,11 +789,13 @@ public final class IslandView extends FrameLayout {
     }
 
     private float thickness() {
-        return hole.height() + 2 * dp(RIM_DP);
+        // Más de lo que hay hasta el borde de la pantalla se cortaría.
+        return hole.height() + 2 * Math.min(rim, Math.max(dp(RIM_DP), hole.top));
     }
 
+    /** No depende de su alto: la tarjeta va siempre debajo de la cámara. */
     private float openTop() {
-        return hole.centerY() - thickness() / 2f + dp(DROP_DP);
+        return hole.top - dp(RIM_DP) + dp(DROP_DP);
     }
 
     private float openBottom() {
@@ -866,7 +918,7 @@ public final class IslandView extends FrameLayout {
 
     private GradientDrawable round(int color) {
         GradientDrawable back = new GradientDrawable();
-        back.setCornerRadius(dp(DEED_DP) / 2f);
+        back.setCornerRadius(roundness * dp(DEED_DP) / 2f);
         back.setColor(color);
         return back;
     }
@@ -1027,19 +1079,23 @@ public final class IslandView extends FrameLayout {
             Spoken.button(info);
             info.setContentDescription(describe(main)); // El reloj sigue corriendo.
             info.setClickable(true);
-            boolean leads = main.kind() != Happening.Kind.NOTICE
-                    && main.kind() != Happening.Kind.CHARGING && main.kind() != Happening.Kind.TORCH;
             if (isOpen) {
-                if (leads) Spoken.says(info, AccessibilityNodeInfo.ACTION_CLICK, "Open the app");
+                if (leads(main)) Spoken.says(info, AccessibilityNodeInfo.ACTION_CLICK, "Open the app");
                 Spoken.says(info, AccessibilityNodeInfo.ACTION_COLLAPSE, "Close");
                 Spoken.says(info, AccessibilityNodeInfo.ACTION_DISMISS, "Close");
                 return;
             }
-            Spoken.says(info, AccessibilityNodeInfo.ACTION_CLICK, "Show more");
+            Gesture tap = meant(Prefs.ISLAND_TAP, main);
+            Gesture hold = meant(Prefs.ISLAND_HOLD, main);
+            info.setClickable(tap != Gesture.NOTHING);
+            if (tap != Gesture.NOTHING) {
+                Spoken.says(info, AccessibilityNodeInfo.ACTION_CLICK, words(tap, main));
+            }
+            // Con lo que sea que hagan los gestos, siempre se puede abrir.
             Spoken.says(info, AccessibilityNodeInfo.ACTION_EXPAND, "Show more");
-            if (leads) {
+            if (hold != Gesture.NOTHING && hold != tap) {
                 info.setLongClickable(true);
-                Spoken.says(info, AccessibilityNodeInfo.ACTION_LONG_CLICK, "Open the app");
+                Spoken.says(info, AccessibilityNodeInfo.ACTION_LONG_CLICK, words(hold, main));
             }
             Happening next = next(1);
             if (next != null) Spoken.says(info, ACTION_SWITCH, "Switch to " + next.title());
@@ -1050,9 +1106,11 @@ public final class IslandView extends FrameLayout {
             if (main == null || !wanted()) return super.performAccessibilityAction(action, arguments);
             switch (action) {
                 case AccessibilityNodeInfo.ACTION_CLICK -> {
-                    if (isOpen) go(main); else expand(main);
+                    if (isOpen) go(main); else act(Prefs.ISLAND_TAP, main);
                 }
-                case AccessibilityNodeInfo.ACTION_LONG_CLICK -> go(main);
+                case AccessibilityNodeInfo.ACTION_LONG_CLICK -> {
+                    if (isOpen) go(main); else act(Prefs.ISLAND_HOLD, main);
+                }
                 case AccessibilityNodeInfo.ACTION_EXPAND -> expand(main);
                 case AccessibilityNodeInfo.ACTION_COLLAPSE, AccessibilityNodeInfo.ACTION_DISMISS ->
                         putAway();
@@ -1062,6 +1120,45 @@ public final class IslandView extends FrameLayout {
                 }
             }
             return true;
+        }
+    }
+
+    /** Si detrás hay una app que abrir. */
+    private static boolean leads(Happening what) {
+        return what.kind() != Happening.Kind.NOTICE && what.kind() != Happening.Kind.CHARGING
+                && what.kind() != Happening.Kind.TORCH;
+    }
+
+    private Gesture meant(Prefs.EnumPref<Gesture> gesture, Happening what) {
+        Gesture chosen = gesture.get(settings);
+        boolean can = switch (chosen) {
+            case APP -> leads(what);
+            case PLAY_PAUSE -> what.track() != null;
+            case CARD, NOTHING -> true;
+        };
+        return can ? chosen : Gesture.CARD;
+    }
+
+    private static String words(Gesture gesture, Happening what) {
+        return switch (gesture) {
+            case CARD -> "Show more";
+            case APP -> "Open the app";
+            case PLAY_PAUSE -> what.track().playing() ? "Pause" : "Play";
+            case NOTHING -> "";
+        };
+    }
+
+    private void act(Prefs.EnumPref<Gesture> gesture, Happening what) {
+        if (!wanted()) return;
+        Gesture meant = meant(gesture, what);
+        if (meant == Gesture.NOTHING) return;
+        performHapticFeedback(gesture == Prefs.ISLAND_HOLD ? HapticFeedbackConstants.LONG_PRESS
+                : HapticFeedbackConstants.CONTEXT_CLICK);
+        switch (meant) {
+            case CARD -> expand(what);
+            case APP -> go(what);
+            case PLAY_PAUSE -> listener.onAction(PillView.Action.PLAY_PAUSE);
+            default -> { }
         }
     }
 
@@ -1104,10 +1201,33 @@ public final class IslandView extends FrameLayout {
         return item.kind() == Happening.Kind.MUSIC ? artwork.palette.main() : item.color();
     }
 
+    /** El que da color a su tarjeta y a su borde. */
+    private int tintOf(Happening item) {
+        return switch (tinted) {
+            case CONTENT -> color(item);
+            case ACCENT -> getContext().getColor(android.R.color.system_accent1_300);
+            case BLACK -> Color.BLACK;
+        };
+    }
+
+    private int outlineOf(Happening item) {
+        return tinted == Tint.BLACK ? Color.GRAY : Tone.lighten(tintOf(item), OUTLINE_LUMINANCE);
+    }
+
+    private void drawOutline(Canvas canvas, RectF shape, float corner, int color, float alpha) {
+        if (!outlined || alpha <= 0f) return;
+        float half = outline.getStrokeWidth() / 2f;
+        inner.set(shape);
+        inner.inset(half, half);
+        outline.setColor(PillView.withAlpha(color, alpha));
+        float round = Math.max(0f, corner - half);
+        canvas.drawRoundRect(inner, round, round, outline);
+    }
+
     /** Arriba es negra, como la isla de la que sale. */
     private void recolor() {
         if (card == null) return;
-        int end = Tone.darken(color(card), TINT_LUMINANCE);
+        int end = Tone.darken(tintOf(card), TINT_LUMINANCE);
         tint.setShader(new LinearGradient(0f, 0f, 0f, 1f,
                 new int[] {Color.BLACK, Color.BLACK, end}, new float[] {0f, 0.3f, 1f},
                 Shader.TileMode.CLAMP));
@@ -1121,8 +1241,8 @@ public final class IslandView extends FrameLayout {
         }
         // Se aclara lo que ya tiene sitio, y se emborrona lo que se va.
         boolean clear = wanted() && !isOpen && grown.get() > 0.72f && open.get() < 0.25f;
-        haze.easeTo(clear ? 0f : 1f, (clear ? HAZE_OUT_MS : HAZE_IN_MS) * slowdown, SMOOTH);
-        mist.easeTo(isOpen && open.get() > 0.32f ? 0f : 1f, MIST_MS * slowdown, SMOOTH);
+        haze.easeTo(clear ? 0f : 1f, (clear ? HAZE_OUT_MS : HAZE_IN_MS) * pace, SMOOTH);
+        mist.easeTo(isOpen && open.get() > 0.32f ? 0f : 1f, MIST_MS * pace, SMOOTH);
         if (swap.get() >= 1f) leaving = null;
         if (!both && apart.get() <= 0f) second = null;
         boolean moving = false;
@@ -1210,10 +1330,12 @@ public final class IslandView extends FrameLayout {
         float fallen = Math.max(0f, drop.get());
         // Cae como una gota, y es la gota la que crece.
         float ball = thickness() * lerp(1f, 1.35f, clamp(fallen));
-        float half = lerp(ball, opened.width(), size) / 2f;
+        // Al pasarse no llega a tocar los lados de la pantalla.
+        float half = Math.min(lerp(ball, opened.width(), size),
+                opened.width() + 1.6f * dp(MARGIN_DP)) / 2f;
         float tall = lerp(thickness(), opened.height(), size);
         float middle = lerp(hole.centerX(), opened.centerX(), clamp(fallen));
-        float top = lerp(openTop() - dp(DROP_DP), openTop(), fallen);
+        float top = lerp(hole.centerY() - thickness() / 2f, openTop(), fallen);
         shape.set(middle - half, top, middle + half, top + tall);
     }
 
@@ -1249,6 +1371,8 @@ public final class IslandView extends FrameLayout {
             inside.restore();
         });
         canvas.restoreToCount(save);
+        drawOutline(canvas, compact, corner, leaving == null ? outlineOf(main)
+                : Tone.mix(outlineOf(leaving), outlineOf(main), clamp(swap.get())), alpha);
     }
 
     private void drawCard(Canvas canvas) {
@@ -1257,7 +1381,7 @@ public final class IslandView extends FrameLayout {
         float alpha = isOpen ? 1f : clamp((now - 0.05f) / 0.95f);
         if (alpha <= 0f || shape.width() < 1f) return;
         float corner = Math.min(Math.min(shape.width(), shape.height()) / 2f,
-                lerp(thickness() / 2f, dp(CORNER_DP), now));
+                lerp(thickness() / 2f, roundness * dp(CORNER_DP), now));
         surface.shadow(canvas, shape, corner, now, 24);
         paint.setColor(PillView.withAlpha(Color.BLACK, alpha));
         canvas.drawRoundRect(shape, corner, corner, paint);
@@ -1284,7 +1408,8 @@ public final class IslandView extends FrameLayout {
             });
             canvas.restoreToCount(save);
         }
-        surface.edge(canvas, shape, corner, now * alpha);
+        if (outlined) drawOutline(canvas, shape, corner, outlineOf(card), now * alpha);
+        else surface.edge(canvas, shape, corner, now * alpha);
     }
 
     private int clipTo(Canvas canvas, RectF shape, float corner) {
@@ -1335,6 +1460,9 @@ public final class IslandView extends FrameLayout {
         // Lo que lleva se ve cuando ya asoma.
         float shown = clamp((x + radius - compact.right - 0.7f * radius) / (1.1f * radius));
         drawLeft(canvas, second, glyph.width() / 2f, shown * alpha);
+        // Hasta que se suelta de la isla son una sola cosa.
+        float loose = clamp((x - radius - compact.right) / (NECK_DP * density()));
+        drawOutline(canvas, other, radius, outlineOf(second), loose * alpha);
     }
 
     /** Mientras se separan las une un hilo, como dos gotas. */
@@ -1419,7 +1547,7 @@ public final class IslandView extends FrameLayout {
         glyph.set(left, y - size / 2f, left + size, y + size / 2f);
         canvas.save();
         if (music && flip.get() != 0f) turn(canvas, flip.get());
-        drawLeft(canvas, card, music ? dp(ART_CORNER_DP) : size / 2f, alpha);
+        drawLeft(canvas, card, music ? roundness * dp(ART_CORNER_DP) : size / 2f, alpha);
         canvas.restore();
         float right = opened.right - dp(PADDING_DP);
         String side = side(card);
@@ -1631,7 +1759,7 @@ public final class IslandView extends FrameLayout {
                 pulling = true;
                 listener.onPull(began);
                 listener.onPull(event);
-            } else if (aside) {
+            } else if (aside && Prefs.ISLAND_SWIPE.get(settings) != Swipe.NOTHING) {
                 swiping = true;
             }
         }
@@ -1647,8 +1775,14 @@ public final class IslandView extends FrameLayout {
         float right = finger.right();
         float speed = up ? finger.speedRight() : 0f;
         boolean flung = Math.abs(speed) > dp(FLING_DP) && speed * right > 0f;
-        tug.bounceTo(0f, UNRECOIL_MS * slowdown, UNRECOIL_BOUNCE);
-        if (up && (flung || Math.abs(right) > dp(SWIPE_DP))) cycle(right < 0f ? 1 : -1);
+        tug.bounceTo(0f, UNRECOIL_MS * pace, motion.damping(UNRECOIL_BOUNCE));
+        if (!up || !flung && Math.abs(right) <= dp(SWIPE_DP)) return;
+        if (main.track() != null && Prefs.ISLAND_SWIPE.get(settings) == Swipe.SONG) {
+            performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
+            listener.onAction(right < 0f ? PillView.Action.NEXT : PillView.Action.PREVIOUS);
+        } else {
+            cycle(right < 0f ? 1 : -1);
+        }
     }
 
     private void grab() {
@@ -1685,7 +1819,7 @@ public final class IslandView extends FrameLayout {
             }
         } else if (up && touched != null) {
             Happening what = touched;
-            if (isOpen) go(what); else expand(what);
+            if (isOpen) go(what); else act(Prefs.ISLAND_TAP, what);
         }
         letGo();
         if (began != null) began.recycle();
@@ -1701,11 +1835,15 @@ public final class IslandView extends FrameLayout {
         touched = null;
     }
 
-    /** Mantener pulsada va directo a la app, sin pasar por la tarjeta. */
+    /** De serie va directo a la app, sin pasar por la tarjeta; ya abierta, siempre. */
     private void hold() {
         Happening what = touched;
         letGo();
         if (what == null || !wanted()) return;
+        if (!isOpen) {
+            act(Prefs.ISLAND_HOLD, what);
+            return;
+        }
         performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         go(what);
     }
@@ -1717,7 +1855,6 @@ public final class IslandView extends FrameLayout {
 
     private void expand(Happening what) {
         if (!wanted()) return;
-        performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
         if (!what.isSameAs(main)) {
             chosen = what.key();
             arrange(true);

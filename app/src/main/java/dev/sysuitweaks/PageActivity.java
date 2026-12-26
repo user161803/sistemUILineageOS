@@ -1,5 +1,6 @@
 package dev.sysuitweaks;
 
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Insets;
@@ -38,6 +39,7 @@ abstract class PageActivity extends AppCompatActivity {
     MaterialToolbar toolbar;
     /** Donde va el contenido, de arriba abajo. */
     LinearLayout column;
+    NestedScrollView scroll;
     /** Aviso de que algo no va; null si no hay ninguno. */
     private View warning;
     /** Versión del módulo cargada en SystemUI; 0 si no se sabe. */
@@ -53,7 +55,7 @@ abstract class PageActivity extends AppCompatActivity {
         column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setPadding(make.dp(16), make.dp(8), make.dp(16), 0);
-        NestedScrollView scroll = new NestedScrollView(this);
+        scroll = new NestedScrollView(this);
         scroll.addView(column);
         scroll.setClipToPadding(false);
 
@@ -242,6 +244,12 @@ abstract class PageActivity extends AppCompatActivity {
     private void hideWarning() {
         if (warning != null) column.removeView(warning);
         warning = null;
+    }
+
+    /** Abre la página de una parte. */
+    void open(String section) {
+        startActivity(new Intent(this, SectionActivity.class)
+                .putExtra(SectionActivity.SECTION, section));
     }
 
     void save(SharedPreferences.Editor edit) {

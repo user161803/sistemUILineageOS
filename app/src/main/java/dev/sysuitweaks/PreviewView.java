@@ -176,7 +176,8 @@ public final class PreviewView extends FrameLayout {
     /** @param slowdown 1 para la velocidad real */
     public void play(Prefs.Section section, Bundle settings, int slowdown) {
         stop();
-        if (section.key().equals("island")) showIsland(settings, slowdown);
+        if (section.key().equals("style")) tour(settings, slowdown);
+        else if (section.key().equals("island")) showIsland(settings, slowdown);
         else if (section.style() == null) showPill(section, settings, slowdown);
         else if (section.style() == Prefs.EXIT_STYLE) playExit(settings, slowdown);
         else if (section.style() == Prefs.RIPPLE_STYLE) playRipple(settings, slowdown);
@@ -250,7 +251,9 @@ public final class PreviewView extends FrameLayout {
     }
 
     private void showBubble(Bundle settings, boolean above) {
-        bubble.setVisibility(Prefs.BUBBLE_ENABLED.get(settings) ? VISIBLE : INVISIBLE);
+        boolean gathers = Prefs.BUBBLE_ENABLED.get(settings);
+        bubble.setVisibility(gathers ? VISIBLE : INVISIBLE);
+        notifications.setVisibility(gathers ? INVISIBLE : VISIBLE);
         bubble.setSettings(settings);
         bubble.setContent(samples, 12);
         LayoutParams params = new LayoutParams(LayoutParams.MATCH_PARENT, bubble.heightPx(),
@@ -374,6 +377,7 @@ public final class PreviewView extends FrameLayout {
         removeCallbacks(open);
         removeCallbacks(close);
         removeCallbacks(announce);
+        for (Runnable step : steps) removeCallbacks(step);
         stopIsland();
         super.onDetachedFromWindow();
     }
@@ -444,6 +448,37 @@ public final class PreviewView extends FrameLayout {
     }
 
     private Runnable play;
+    /** Lo que queda por enseñar en el paseo de {@link #tour}. */
+    private final List<Runnable> steps = new ArrayList<>();
+
+    private void later(long millis, Runnable step) {
+        steps.add(step);
+        postDelayed(step, millis);
+    }
+
+    /**
+     * El estilo lo comparten todas las partes: las enseña una detrás de otra, encendidas o no. El
+     * bloqueo, el reproductor, el desbloqueo y la isla.
+     */
+    private void tour(Bundle chosen, int slowdown) {
+        Bundle settings = new Bundle(chosen);
+        for (Prefs.BoolPref on : List.of(Prefs.PILL_ENABLED, Prefs.PILL_SWIPE, Prefs.BUBBLE_ENABLED,
+                Prefs.ISLAND_ENABLED, Prefs.ISLAND_MUSIC)) {
+            settings.putInt(on.key(), 1);
+        }
+        showPill(Prefs.section("pill"), settings, slowdown);
+        long player = (long) Prefs.PILL_CARD_DURATION.get(settings) * slowdown;
+        long unlock = 700 + 1500 + 2 * player + 600;
+        long home = unlock + (long) Prefs.EXIT_DURATION.get(settings) * slowdown + 200;
+        later(unlock, () -> {
+            shortcuts.animate().alpha(0f).setDuration(150L * slowdown);
+            playExit(settings, slowdown);
+        });
+        later(home, () -> {
+            stop();
+            showIsland(settings, slowdown);
+        });
+    }
 
     private interface Frame {
         void at(float progress);
@@ -471,6 +506,10 @@ public final class PreviewView extends FrameLayout {
         removeCallbacks(open);
         removeCallbacks(close);
         removeCallbacks(announce);
+        for (Runnable step : steps) removeCallbacks(step);
+        steps.clear();
+        shortcuts.animate().cancel();
+        shortcuts.setAlpha(1f);
         stopIsland();
         sheet.closeNow();
         showLockscreen();

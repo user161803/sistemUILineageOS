@@ -14,7 +14,7 @@ public final class Glide {
     private static final float FRICTION = 2f;
     private static final float BOUND_MS = 420f;
     /** Amortiguación de lo que se lanza con el dedo: se pasa un poco y vuelve. 1 es sin rebote. */
-    private static final float THROWN = 0.8f;
+    public static final float THROWN = 0.8f;
     private static final float STILL = 0.5f;
     private static final float STILL_SPEED = 20f;
     private static final float FIRST_STEP = 0.008f;
@@ -103,7 +103,12 @@ public final class Glide {
 
     /** Como {@link #springTo}, pero se nota que se ha lanzado. */
     public void throwTo(float target, float speed, float millis) {
-        spring(target, speed, millis, THROWN);
+        throwTo(target, speed, millis, THROWN);
+    }
+
+    /** @param damping como en {@link #bounceTo} */
+    public void throwTo(float target, float speed, float millis, float damping) {
+        spring(target, speed, millis, damping);
     }
 
     /**

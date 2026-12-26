@@ -339,8 +339,10 @@ final class BubbleHook {
 
     void setOpen(boolean value) {
         dragging = false;
-        list.springTo(value && !known.isEmpty() ? travel() : 0f,
-                Prefs.BUBBLE_DURATION.get(settings));
+        boolean opens = value && !known.isEmpty();
+        // Al bajar no puede pasarse: no hay nada más abajo.
+        list.bounceTo(opens ? travel() : 0f, Prefs.BUBBLE_DURATION.get(settings),
+                opens ? Prefs.MOTION.get(settings).settling() : 1f);
     }
 
     /** Lo que sube la lista hasta quedar debajo del reloj. */

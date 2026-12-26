@@ -1,6 +1,5 @@
 package dev.sysuitweaks;
 
-import android.content.Intent;
 import android.os.Bundle;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -24,8 +23,11 @@ public final class SettingsActivity extends PageActivity {
     protected void onResume() {
         super.onResume();
         list.removeAllViews();
-        make.heading(list, R.string.group_unlocked);
         LinearLayout group = make.group(list);
+        make.link(group, R.drawable.ic_style, R.color.yellow_front, R.color.yellow_back,
+                R.string.style, StylePicker.nameOfCurrent(this), () -> open("style"), null, null);
+        make.heading(list, R.string.group_unlocked);
+        group = make.group(list);
         show(group, "island", R.drawable.ic_island, R.color.orange_front, R.color.orange_back);
         make.heading(list, R.string.group_locked);
         group = make.group(list);
@@ -48,8 +50,7 @@ public final class SettingsActivity extends PageActivity {
         Prefs.BoolPref main = section.main();
         make.link(group, icon, front, back, section.title(),
                 section.summary(getResources(), current()),
-                () -> startActivity(new Intent(this, SectionActivity.class)
-                        .putExtra(SectionActivity.SECTION, key)),
+                () -> open(key),
                 main == null ? null : main.get(current()), on -> turn(main, on));
     }
 }

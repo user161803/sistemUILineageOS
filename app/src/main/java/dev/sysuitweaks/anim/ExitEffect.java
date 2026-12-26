@@ -41,7 +41,7 @@ public enum ExitEffect {
                     ? RANDOM_POOL[(int) (Math.random() * RANDOM_POOL.length)] : chosen;
             duration = style == INSTANT ? 1 : Prefs.EXIT_DURATION.get(b);
             intensity = Prefs.EXIT_INTENSITY.percent(b);
-            curve = Prefs.EXIT_CURVE.get(b);
+            curve = Prefs.MOTION.get(b).leaving(Prefs.EXIT_CURVE.get(b));
             stagger = Prefs.EXIT_STAGGER.percent(b);
             fadeStart = Prefs.EXIT_FADE_START.percent(b);
             scale = Prefs.EXIT_SCALE.percent(b);

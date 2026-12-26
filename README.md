@@ -13,6 +13,24 @@ puts an island around the camera while the phone is unlocked:
 The **Custom** exit style combines size, movement, rotation, 3D tilt and blur. Everything has a preview
 (in slow motion too), and you can always keep the original.
 
+## Style
+
+Everything shares one style: material, color, roundness and motion. Pick a ready-made one (Subtle, Glass, Vivid
+or Minimal) and fine-tune it, in **Style** or in each part. The preview walks through all of them: lock screen,
+player, unlock and island.
+
+- **Material**, for the pill, the bubble and the player: frosted (shows the wallpaper blurred, with a lit edge
+  and some shadow), plain, or glass, which also bends the background at the edges and is experimental.
+- **Motion**: natural, calm (slower, no bounces), springy or crisp. It sets how the island, the pill, the
+  bubble, the player and the lock screen move. Durations and curves you've chosen yourself stay as they are.
+
+You can save your own styles and share them as a file. A style keeps how everything looks and moves, including
+the unlock effects and the sizes, but not what each part shows, its gestures or whether it's on. Values in an
+imported file go through the same limits as the controls, and anything that isn't part of a style is ignored.
+
+With automatic text color, backgrounds get darker if the wallpaper is too bright. With a live wallpaper there is
+no way to know what is behind them, so they look plain, with the edge and the shadow.
+
 ## Music pill
 
 Off by default. It sits between the two lock screen shortcuts and shows what the phone is playing (any app
@@ -28,11 +46,6 @@ the cover sideways to change songs.
 
 The player background takes the colors of the cover, darkened as much as needed to keep the text readable.
 It can be left black.
-
-The pill and the bubble share a material: frosted (shows the wallpaper blurred, with a lit edge and some
-shadow), plain, or glass, which also bends the background at the edges and is experimental. With automatic
-text color, both backgrounds get darker if the wallpaper is too bright. With a live wallpaper there is no
-way to know what is behind them, so they look plain, with the edge and the shadow.
 
 Below the fingerprint icon, the player shows synced lyrics when there are any. The module's app looks them
 up on [LRCLIB](https://lrclib.net), sending it the title, the artist and the duration, and only while the
@@ -71,10 +84,15 @@ tap outside to close it. Touch and hold the island, or tap the card, to open the
 island still opens the panel. It doesn't show in landscape, in full screen, or for the app you already have
 in front of you.
 
+What tapping, holding and swiping do can be changed: for example, tap to pause, or swipe to change songs. So can
+its height around the camera, the color of the card (from what it shows, the system accent, or black), a colored
+outline, and what goes first when there are several things: the usual order, music, or the latest. Calls always
+go first. The island itself is always black and round, so it blends into the camera.
+
 Notifications that Android would show as a banner drop from the island like a droplet, with their buttons,
-and you can reply without leaving what you're doing. They go back by themselves after five seconds, or when
-you swipe up. Incoming calls wait until you answer; swipe them up and they stay in the island, still
-ringing.
+and you can reply without leaving what you're doing. They go back by themselves after five seconds, or
+as long as you choose, or when you swipe up. Incoming calls wait until you answer; swipe them up and they stay in
+the island, still ringing.
 
 Android decides what deserves a banner, as always, and still shows it itself when the island can't: with the
 phone locked or in landscape, with the panel open, while sharing the screen, and for alarms.
@@ -96,8 +114,8 @@ you'd look for them, with their own switch and showing whether they're on:
 
 Settings search finds them too. The app icon opens the same page, and it works without Android Settings.
 
-Each part has its own page, with a preview that runs the same code as SystemUI; tap it to play it again. The
-pill comes with three ready-made looks (Subtle, Glass and Vivid) that you can fine-tune afterwards.
+Each part has its own page, with a preview that runs the same code as SystemUI; tap it to play it again. What
+they share is in **Style**, the first one.
 
 Android Settings can already show entries that other apps declare in their manifest, but only if they come
 with the system. The module makes an exception for this one (`SettingsHook`); it changes nothing else there.
@@ -109,7 +127,7 @@ app is open. It isn't stored and never leaves the phone.
 
 The pill, the bubble and the island vibrate slightly when something happens: on reaching the point where
 letting go opens or closes them, at both ends of the progress bar, when swiping to another song, and when
-opening the island or swiping it to something else. You can turn it off in the advanced options, and it
+opening the island or swiping it to something else. You can turn it off in the advanced options of Style, and it
 respects Android's touch feedback setting.
 
 ## Accessibility
@@ -165,7 +183,8 @@ through R8: after changing something in the settings app, open it on a phone or 
 ## Adding a setting
 
 Declare it once in `Prefs.java` (key, limits and when it's shown); the app creates the control and SystemUI
-receives it with no other changes.
+receives it with no other changes. If it's about how something looks, add it to `APPEARANCE` too, so that saved
+styles keep it.
 
 ## Adding or fixing hooks
 

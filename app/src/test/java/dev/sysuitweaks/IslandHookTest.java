@@ -245,6 +245,57 @@ public class IslandHookTest {
         assertNoErrors();
     }
 
+    /** Quién se queda la isla se puede elegir, pero una llamada va siempre delante. */
+    @Test
+    public void whatGoesFirstCanBeChosen() {
+        enable();
+        play();
+        post("reloj", 1, builder("Pasta").setUsesChronometer(true)
+                .setWhen(System.currentTimeMillis()));
+        assertTrue(described(), described().startsWith("Pasta"));
+        first(IslandView.First.MUSIC);
+        assertTrue(described(), described().startsWith("Canción"));
+        first(IslandView.First.NEWEST);
+        assertTrue(described(), described().startsWith("Pasta"));
+        StatusBarNotification download =
+                post("tienda", 3, builder("Mapas").setProgress(100, 40, false));
+        assertTrue("lo último: " + described(), described().startsWith("Mapas"));
+        post("reloj", 1, builder("Pasta").setUsesChronometer(true)
+                .setWhen(System.currentTimeMillis()));
+        assertTrue("ponerse al día no es llegar", described().startsWith("Mapas"));
+        for (IslandView.First one : IslandView.First.values()) {
+            first(one);
+            StatusBarNotification call = post("telefono", 2, builder("Ana")
+                    .setCategory(Notification.CATEGORY_CALL).setUsesChronometer(true)
+                    .setWhen(System.currentTimeMillis()));
+            assertTrue(one + ": " + described(), described().startsWith("Ana"));
+            listener.onNotificationRemoved(call, null, 1);
+            idle(1500);
+        }
+        listener.onNotificationRemoved(download, null, 1);
+        idle(1500);
+        assertTrue(described(), described().startsWith("Pasta"));
+        assertNoErrors();
+    }
+
+    private void first(IslandView.First first) {
+        set(e -> e.putString(Prefs.ISLAND_FIRST.key(), first.name()));
+        idle(1500);
+    }
+
+    @Test
+    public void notificationsStayAsLongAsChosen() {
+        enable();
+        set(e -> e.putInt(Prefs.ISLAND_SECONDS.key(), 9));
+        idle(50);
+        assertFalse(bannerFor(message("a", 21, "Hola")));
+        idle(7000); // Más el segundo que ya ha esperado.
+        assertTrue(island().isOpen());
+        idle(2500);
+        assertFalse(island().isOpen());
+        assertNoErrors();
+    }
+
     @Test
     public void chargingPassesByItself() {
         enable();

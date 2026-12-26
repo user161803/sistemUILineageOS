@@ -27,7 +27,26 @@
     <string name="look_sober">Subtle</string>
     <string name="look_glass">Glass</string>
     <string name="look_vivid">Vivid</string>
-    <string name="look_help">Changes the material and colors of the pill, the bubble and the player all at once. You can fine-tune anything afterwards.</string>
+    <string name="look_minimal">Minimal</string>
+    <string name="look_custom">Custom</string>
+    <string name="look_help">Changes how everything looks and moves at once. Fine-tune it below or in each part, then save it as your own.</string>
+    <string name="style_shared">Material, color, roundness and motion, for every part at once</string>
+    <string name="style_save">Save as your own…</string>
+    <string name="style_save_title">Save this style</string>
+    <string name="style_save_help">It keeps how everything looks and moves, including the unlock effects. What each part shows and its gestures aren\'t part of it. Using the name of another style replaces it.</string>
+    <string name="style_name">Name</string>
+    <string name="style_no_name">The style needs a name</string>
+    <string name="style_export">Export “%1$s”…</string>
+    <string name="style_exported">Style exported</string>
+    <string name="style_export_failed">Couldn\'t write the file</string>
+    <string name="style_import">Import a style…</string>
+    <string name="style_import_failed">That file isn\'t a style from this app</string>
+    <string name="style_delete">Delete “%1$s”…</string>
+    <string name="style_delete_title">Delete “%1$s”?</string>
+    <string name="style_delete_help">Everything stays as it looks now, but you won\'t be able to go back to this style later.</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="motion">Motion</string>
     <string name="exit_title">Unlock animation</string>
     <string name="ripple_title">Fingerprint and face effect</string>
     <string name="bouncer_title">PIN and pattern animation</string>
@@ -103,6 +122,12 @@
     <string name="island_charging">Show when charging starts</string>
     <string name="island_chips">Remove from the status bar what the island already shows</string>
     <string name="island_brackets">A bracket on each side of the island</string>
+    <string name="island_tint">Color</string>
+    <string name="island_outline">Colored outline</string>
+    <string name="island_size">Height around the camera: %1$d</string>
+    <string name="island_swipe">On swipe sideways</string>
+    <string name="island_first">Shown first (calls always are)</string>
+    <string name="island_seconds">Notifications stay for: %1$d s</string>
     <string name="bubble_title">Notification bubble</string>
     <string name="bubble_enabled">Gather lock screen notifications in a bubble</string>
     <string name="bubble_icons">Icons in the bubble: %1$d</string>
@@ -188,6 +213,33 @@
         <item>From the center out</item>
         <item>From the edges in</item>
         <item>Random</item>
+    </string-array>
+    <string-array name="motion_names">
+        <item>Natural</item>
+        <item>Calm</item>
+        <item>Springy</item>
+        <item>Crisp</item>
+    </string-array>
+    <string-array name="island_gesture_names">
+        <item>Show the card</item>
+        <item>Open the app</item>
+        <item>Play or pause music</item>
+        <item>Nothing</item>
+    </string-array>
+    <string-array name="island_swipe_names">
+        <item>Switch activity</item>
+        <item>Change songs</item>
+        <item>Nothing</item>
+    </string-array>
+    <string-array name="island_first_names">
+        <item>Automatic</item>
+        <item>Music</item>
+        <item>The latest</item>
+    </string-array>
+    <string-array name="island_tint_names">
+        <item>From what it shows</item>
+        <item>System accent</item>
+        <item>Black</item>
     </string-array>
     <string-array name="pill_material_names">
         <item>Plain</item>

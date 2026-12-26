@@ -39,6 +39,7 @@ import android.view.accessibility.AccessibilityManager;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -69,8 +70,6 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
             STATUS_BAR + "notification.collection.coordinator.HeadsUpCoordinator";
     private static final long CHARGING_MS = 3500;
     private static final long NOTICE_MS = 2600;
-    /** Lo que deja Android los suyos. */
-    private static final int NOTE_MS = 5000;
     /** Si justo entonces la está tocando, se vuelve a mirar. */
     private static final long BUSY_MS = 1500;
 
@@ -95,6 +94,10 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
     /** Lo mismo, para mirarlo desde otros hilos. */
     private final Set<String> noteKeys = ConcurrentHashMap.newKeySet();
     private final Set<String> recordings = ConcurrentHashMap.newKeySet();
+
+    /** En qué orden ha aparecido cada cosa de las que se enseñan. */
+    private final Map<String, Integer> appeared = new HashMap<>();
+    private int appearances;
 
     private Bundle settings = Bundle.EMPTY;
     private volatile boolean hidesChips;
@@ -316,8 +319,9 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
             arrived = found;
             handler.removeCallbacks(noted);
             handler.postDelayed(noted, context.getSystemService(AccessibilityManager.class)
-                    .getRecommendedTimeoutMillis(NOTE_MS, AccessibilityManager.FLAG_CONTENT_TEXT
-                            | AccessibilityManager.FLAG_CONTENT_CONTROLS));
+                    .getRecommendedTimeoutMillis(1000 * Prefs.ISLAND_SECONDS.get(settings),
+                            AccessibilityManager.FLAG_CONTENT_TEXT
+                                    | AccessibilityManager.FLAG_CONTENT_CONTROLS));
         }
         show();
     }
@@ -659,7 +663,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
             // Lo que ya se tiene delante no hace falta contarlo.
             for (Happening note : notes.values()) if (!note.app().equals(front)) items.add(note);
         }
-        items.sort(Comparator.comparing(Happening::kind));
+        items.sort(order(items));
         RectF camera = camera();
         if (!camera.isEmpty()) island.setHole(camera);
         // Con el móvil tumbado no hay isla: que los enseñe Android.
@@ -669,6 +673,23 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         boolean calls = ringing != null || arrived != null;
         island.setTucked(locked || asleep || !barVisible && !calls || camera.isEmpty());
         island.setItems(items);
+    }
+
+    /** De más a menos importante, según lo elegido. Lo pasajero y las llamadas van siempre delante. */
+    private Comparator<Happening> order(List<Happening> items) {
+        appeared.keySet().retainAll(items.stream().map(Happening::key).toList());
+        for (Happening item : items) appeared.computeIfAbsent(item.key(), key -> ++appearances);
+        Comparator<Happening> usual = Comparator.comparing(Happening::kind);
+        Comparator<Happening> chosen = switch (Prefs.ISLAND_FIRST.get(settings)) {
+            case AUTO -> usual;
+            case MUSIC -> Comparator.comparing(item -> item.kind() != Happening.Kind.MUSIC);
+            case NEWEST -> Comparator.comparing(item -> -appeared.get(item.key()));
+        };
+        return (one, other) -> {
+            boolean waits = one.kind().compareTo(Happening.Kind.CALL) > 0
+                    && other.kind().compareTo(Happening.Kind.CALL) > 0;
+            return waits ? chosen.thenComparing(usual).compare(one, other) : usual.compare(one, other);
+        };
     }
 
     /** @return el agujero de la cámara, o vacío si no está arriba, p. ej. con el móvil tumbado */

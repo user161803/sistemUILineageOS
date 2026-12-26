@@ -217,12 +217,23 @@ final class Controls {
 
             @Override
             public void onStopTrackingTouch(Slider view) {
-                onStop.run();
+                // Android aún le está entregando el toque: quitarlo ahora lo cancelaría y volvería aquí.
+                view.post(onStop);
             }
         });
         LinearLayout.LayoutParams params = wide();
         params.leftMargin = params.rightMargin = dp(4);
         row.addView(slider, params);
+    }
+
+    /** Algo que se puede hacer. */
+    void action(LinearLayout parent, CharSequence label, Runnable onTap) {
+        LinearLayout row = row(parent);
+        row.setPadding(dp(EDGE_DP), dp(12), dp(EDGE_DP), dp(12));
+        TextView title = text(TITLE, ACCENT);
+        title.setText(label);
+        row.addView(title);
+        row.setOnClickListener(v -> onTap.run());
     }
 
     /** El valor se elige en una lista aparte. */

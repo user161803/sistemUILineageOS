@@ -9,6 +9,7 @@ import android.view.WindowInsets;
 import android.widget.FrameLayout;
 
 import dev.sysuitweaks.Prefs;
+import dev.sysuitweaks.anim.Motion;
 
 /**
  * Abre y cierra el reproductor en que se convierte la píldora. Va por delante de las notificaciones y
@@ -107,7 +108,8 @@ public final class PlayerSheet {
 
     public void setOpen(boolean open) {
         if (open) show();
-        progress.springTo(open ? 1f : 0f, millis());
+        // Abierto ocupa la pantalla entera: ahí un rebote no se vería, solo tardaría más.
+        progress.bounceTo(open ? 1f : 0f, millis(), open ? 1f : motion().settling());
         root.invalidate();
     }
 
@@ -115,6 +117,10 @@ public final class PlayerSheet {
         if (card.getVisibility() != View.GONE) return;
         card.setAlpha(0f);
         card.setVisibility(View.VISIBLE);
+    }
+
+    private Motion motion() {
+        return Prefs.MOTION.get(settings);
     }
 
     private float millis() {
@@ -142,9 +148,8 @@ public final class PlayerSheet {
         boolean fling = Math.abs(velocity) > dp(FLING_DP);
         boolean open = fling ? velocity < 0f : Glide.landing(progress.get(), speed) > 0.5f;
         if (open) show();
-        // Abierto ocupa la pantalla entera: ahí un rebote no se vería, solo tardaría más.
-        if (fling && !open) progress.throwTo(0f, speed, millis());
-        else progress.springTo(open ? 1f : 0f, speed, millis());
+        progress.throwTo(open ? 1f : 0f, speed, millis(), open ? 1f
+                : fling ? motion().damping(Glide.THROWN) : motion().settling());
         root.invalidate();
     }
 
