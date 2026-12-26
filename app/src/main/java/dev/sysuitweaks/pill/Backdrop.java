@@ -19,6 +19,7 @@ final class Backdrop {
     private final View view;
     private final GradientDrawable plain = new GradientDrawable();
     private Drawable blur;
+    private boolean nudged;
 
     Backdrop(View view) {
         this.view = view;
@@ -42,6 +43,10 @@ final class Backdrop {
     }
 
     /**
+     * Android solo manda la zona desenfocada al compositor cuando cambia de sitio: si allí se pierde
+     * con el panel quieto, el fondo se queda nítido. Por eso, a pantalla completa, cada dibujo la
+     * alarga o la encoge un píxel que cae fuera, y así vuelve a mandarla.
+     *
      * @param radius desenfoque en px
      * @param dim 0..1, cuánto se oscurece
      * @param progress 0..1, cuánto se ve
@@ -67,8 +72,10 @@ final class Backdrop {
             plain.setColor(color);
             plain.setCornerRadius(corner);
         }
+        int right = Math.round(shape.right);
+        nudged = drawable == blur && right >= view.getWidth() && !nudged;
         drawable.setBounds(Math.round(shape.left), Math.round(shape.top),
-                Math.round(shape.right), Math.round(shape.bottom));
+                nudged ? right + 1 : right, Math.round(shape.bottom));
         drawable.draw(canvas);
     }
 

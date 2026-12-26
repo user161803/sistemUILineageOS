@@ -1,5 +1,6 @@
 package dev.sysuitweaks.pill;
 
+import android.graphics.Insets;
 import android.graphics.RectF;
 import android.os.Bundle;
 import android.view.View;
@@ -75,8 +76,16 @@ public final class PlayerSheet {
         if (track == null) setOpen(false); else card.setTrack(track);
     }
 
+    /** @param lyrics las de lo que suena, o {@link Lyrics#NONE} */
+    public void setLyrics(Lyrics lyrics) {
+        card.setLyrics(lyrics);
+    }
+
     public void setOpen(boolean open) {
-        if (open) card.setVisibility(View.VISIBLE);
+        if (open && card.getVisibility() == View.GONE) {
+            card.setAlpha(0f);
+            card.setVisibility(View.VISIBLE);
+        }
         progress.to(open ? 1f : 0f, (long) Prefs.PILL_CARD_DURATION.get(settings) * slowdown);
         root.invalidate();
     }
@@ -101,15 +110,18 @@ public final class PlayerSheet {
             return;
         }
         WindowInsets insets = card.getRootWindowInsets();
-        int top = insets == null ? 0 : insets.getInsets(WindowInsets.Type.systemBars()
-                | WindowInsets.Type.displayCutout()).top;
+        Insets bars = insets == null ? Insets.NONE : insets.getInsets(
+                WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
         boolean low = fingerprint != null && fingerprint.getHeight() > 0
                 && fingerprint.getTop() >= root.getHeight() / 2;
         int bottom = low ? window.getHeight() - fingerprint.getTop() : dp(GAP_DP);
-        card.setSpace(top + dp(GAP_DP / 2), bottom + dp(GAP_DP));
+        card.setSpace(bars.top + dp(GAP_DP / 2), bottom + dp(GAP_DP));
+        card.setLyricsSpace(low ? fingerprint.getBottom() + dp(GAP_DP / 2) : 0,
+                low ? window.getHeight() - bars.bottom - dp(GAP_DP / 2) : 0);
         card.setFingerprint(low ? fingerprint : null);
-        // Hasta que se mida por primera vez no se sabe dónde va nada.
-        if (card.getHeight() == 0 || card.isLayoutRequested()) {
+        // Hasta que se mida no se sabe dónde va nada. Una vez a la vista ya no se esconde: algo que se
+        // recoloque dentro lo haría parpadear.
+        if (card.getHeight() == 0 || card.getAlpha() == 0f && card.isLayoutRequested()) {
             card.setAlpha(0f);
             return;
         }

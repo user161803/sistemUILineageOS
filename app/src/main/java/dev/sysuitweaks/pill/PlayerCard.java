@@ -66,6 +66,9 @@ public final class PlayerCard extends LinearLayout {
     private final Button previous;
     private final Button play;
     private final Button next;
+    private final LyricsView lyrics;
+    private int lyricsTop;
+    private int lyricsBottom;
     private Bundle settings = Bundle.EMPTY;
     private Track track;
     private final int foreground = Color.WHITE;
@@ -114,6 +117,8 @@ public final class PlayerCard extends LinearLayout {
         addView(line);
         elapsed = text("sans-serif");
         total = text("sans-serif");
+        // Los que se desplazan recolocan toda la ventana cada vez que cambian.
+        elapsed.setEllipsize(null);
         times = new LinearLayout(context);
         times.addView(elapsed, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
         times.addView(total);
@@ -136,6 +141,8 @@ public final class PlayerCard extends LinearLayout {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         buttonsParams.gravity = Gravity.CENTER_HORIZONTAL;
         addView(buttons, buttonsParams);
+        lyrics = new LyricsView(context);
+        addView(lyrics, new LayoutParams(LayoutParams.MATCH_PARENT, 0));
         setSettings(Bundle.EMPTY);
     }
 
@@ -158,6 +165,34 @@ public final class PlayerCard extends LinearLayout {
         int side = dp(32);
         if (getPaddingTop() == top && getPaddingBottom() == bottom) return;
         setPadding(side, top, side, bottom);
+    }
+
+    /** Hueco de la letra, que va aparte de lo demás: por debajo de la huella. Vacío si no cabe. */
+    void setLyricsSpace(int top, int bottom) {
+        if (lyricsTop == top && lyricsBottom == bottom) return;
+        lyricsTop = top;
+        lyricsBottom = bottom;
+        requestLayout();
+    }
+
+    void setLyrics(Lyrics lyrics) {
+        this.lyrics.setLyrics(lyrics);
+    }
+
+    @Override
+    protected void onMeasure(int width, int height) {
+        super.onMeasure(width, height);
+        int room = getMeasuredWidth() - getPaddingLeft() - getPaddingRight();
+        lyrics.measure(MeasureSpec.makeMeasureSpec(Math.max(0, room), MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(Math.max(0, lyricsBottom - lyricsTop),
+                        MeasureSpec.EXACTLY));
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        lyrics.layout(getPaddingLeft(), lyricsTop, getPaddingLeft() + lyrics.getMeasuredWidth(),
+                lyricsTop + lyrics.getMeasuredHeight());
     }
 
     /** La carátula es cuadrada y va centrada en el hueco que le dejan los controles. */
@@ -206,7 +241,7 @@ public final class PlayerCard extends LinearLayout {
             cover.setAlpha(1f);
         }
         cover.invalidate();
-        for (View view : new View[] {names, line, times, buttons}) view.setAlpha(shown);
+        for (View view : new View[] {names, line, times, buttons, lyrics}) view.setAlpha(shown);
         invalidate();
     }
 
@@ -238,6 +273,7 @@ public final class PlayerCard extends LinearLayout {
 
     public void setSettings(Bundle settings) {
         this.settings = settings;
+        lyrics.setSettings(settings);
         resize();
         update();
     }
@@ -263,6 +299,7 @@ public final class PlayerCard extends LinearLayout {
     public void setTrack(Track track) {
         if (track == null) return;
         this.track = track;
+        lyrics.setTrack(track);
         update();
     }
 
@@ -276,6 +313,8 @@ public final class PlayerCard extends LinearLayout {
             int known = track.duration() > 0 ? VISIBLE : GONE;
             line.setVisibility(known);
             times.setVisibility(known);
+            // Aquí y no en tick(): cambiarlo recoloca toda la ventana.
+            total.setText(time(track.duration()));
         }
         title.setTextColor(foreground);
         int soft = PillView.withAlpha(foreground, 0.75f);
@@ -289,17 +328,17 @@ public final class PlayerCard extends LinearLayout {
 
     private final Runnable tick = this::tick;
 
-    /** Refresca el tiempo, y se repite mientras suene y se vea. */
+    /** Refresca el tiempo y el desenfoque (ver {@link Backdrop#draw}), y se repite mientras se vea. */
     private void tick() {
         removeCallbacks(tick);
+        if (isShown()) postDelayed(tick, 500);
+        invalidate();
         if (track == null || track.duration() <= 0) return;
         float progress = line.dragging ? line.value
                 : Math.max(0f, track.progress(SystemClock.elapsedRealtime()));
         line.value = progress;
         line.invalidate();
         elapsed.setText(time((long) (progress * track.duration())));
-        total.setText(time(track.duration()));
-        if (track.playing() && isShown()) postDelayed(tick, 500);
     }
 
     private static String time(long millis) {

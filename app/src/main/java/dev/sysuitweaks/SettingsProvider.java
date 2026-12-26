@@ -9,11 +9,15 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Log;
 
+import org.json.JSONException;
+
+import java.io.IOException;
 import java.util.function.IntConsumer;
 
 /**
- * Entrega los ajustes a SystemUI. Es de solo lectura.
+ * Entrega los ajustes a SystemUI, y le busca las letras de las canciones. Es de solo lectura.
  *
  * No se usa XSharedPreferences porque depende de que el framework redirija el archivo de
  * preferencias de esta app; si no lo consigue, SystemUI recibe los valores por defecto sin error.
@@ -21,6 +25,12 @@ import java.util.function.IntConsumer;
 public final class SettingsProvider extends ContentProvider {
     public static final Uri URI = Uri.parse("content://" + BuildConfig.APPLICATION_ID + ".settings");
     public static final String METHOD_GET = "get";
+    public static final String METHOD_LYRICS = "lyrics";
+    /** Lo que recibe y lo que devuelve {@link #METHOD_LYRICS}. */
+    public static final String TITLE = "title";
+    public static final String ARTIST = "artist";
+    public static final String DURATION = "duration";
+    public static final String LRC = "lrc";
     private static final String SYSTEMUI = "com.android.systemui";
 
     /** Al cambiar su valor, el módulo cierra SystemUI. Va con los ajustes para que solo la app pueda. */
@@ -46,6 +56,7 @@ public final class SettingsProvider extends ContentProvider {
 
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
+        if (METHOD_LYRICS.equals(method)) return lyrics(extras);
         if (!METHOD_GET.equals(method)) return null;
         if (SYSTEMUI.equals(getCallingPackage())) {
             int version = arg == null ? 0 : Integer.parseInt(arg);
@@ -54,6 +65,21 @@ public final class SettingsProvider extends ContentProvider {
             });
         }
         return Prefs.toBundle(prefs(getContext()));
+    }
+
+    /** @return null si no se ha podido buscar */
+    private Bundle lyrics(Bundle query) {
+        // Otra app podría usarlo para salir a internet sin tener permiso.
+        if (!SYSTEMUI.equals(getCallingPackage())) return null;
+        try {
+            Bundle answer = new Bundle();
+            answer.putString(LRC, LyricsSource.find(query.getString(TITLE, ""),
+                    query.getString(ARTIST, ""), query.getLong(DURATION)));
+            return answer;
+        } catch (IOException | JSONException e) {
+            Log.w("SysuiTweaks", "Sin letra", e);
+            return null;
+        }
     }
 
     @Override

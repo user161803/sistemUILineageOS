@@ -52,6 +52,8 @@
     <string name="pill_tap">Al tocarla</string>
     <string name="pill_long_press">Al mantener pulsada</string>
     <string name="pill_card_duration">Duración al abrir y cerrar el reproductor: %1$d ms</string>
+    <string name="player_lyrics">Letra sincronizada en el reproductor (se busca en lrclib.net)</string>
+    <string name="player_lyrics_size">Tamaño de la letra de la canción: %1$d</string>
     <string name="player_blur">Desenfoque detrás del reproductor: %1$d</string>
     <string name="player_dim">Oscurecer detrás del reproductor: %1$d %%</string>
     <string name="pill_linger">Al pausar la música, quitarla</string>

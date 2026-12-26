@@ -23,8 +23,13 @@ Tocarla pausa o reanuda. Al mantenerla pulsada crece hasta ser un reproductor a 
 la carátula grande, la barra y los botones sobre el fondo de pantalla borroso. Los dos gestos se pueden
 cambiar, y el desenfoque, el oscurecido y la duración están en las opciones avanzadas.
 
-Ese hueco es también el del texto de indicaciones («Cargando…»), que se oculta mientras se ve la
-píldora. Los avisos de huella, rostro y seguridad la apartan un momento.
+Debajo de la huella, el reproductor muestra la letra sincronizada si la hay. La busca la app del módulo
+en [LRCLIB](https://lrclib.net), a la que envía el título, el artista y la duración, y solo con el
+reproductor abierto. Se puede desactivar. No sale en la vista previa, ni en móviles sin la huella en la
+mitad inferior de la pantalla.
+
+El hueco de la píldora es también el del texto de indicaciones («Cargando…»), que se oculta mientras
+ella se ve. Los avisos de huella, rostro y seguridad la apartan un momento.
 
 ## Burbuja de notificaciones
 

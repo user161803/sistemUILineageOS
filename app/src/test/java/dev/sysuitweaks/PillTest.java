@@ -20,9 +20,13 @@ import android.media.session.MediaController;
 import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -39,6 +43,7 @@ import com.android.systemui.media.controls.ui.controller.MediaHierarchyManager;
 import com.android.systemui.shade.NotificationPanelViewController;
 import com.android.systemui.shade.NotificationShadeWindowView;
 
+import org.json.JSONObject;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -47,12 +52,19 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowChoreographer;
+import org.robolectric.shadows.ShadowContentProvider;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.io.File;
 import java.io.FileOutputStream;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
 import de.robv.android.xposed.XposedBridge;
@@ -87,9 +99,20 @@ public class PillTest {
     private TextView indication;
     private KeyguardMediaController media;
     private MediaController player;
+    /** Lo que se le ha preguntado a internet, y la letra de cada título. */
+    private final List<String> asked = Collections.synchronizedList(new ArrayList<>());
+    private final Map<String, String> songs = new ConcurrentHashMap<>();
 
     @Before
     public void setUp() {
+        LyricsSource.web = url -> {
+            Uri uri = Uri.parse(url);
+            String title = uri.getQueryParameter("track_name");
+            if (!asked.contains(title)) asked.add(title);
+            String lrc = songs.get(title);
+            if (uri.getPath().endsWith("/search")) return "[]";
+            return lrc == null ? null : "{\"syncedLyrics\":" + JSONObject.quote(lrc) + "}";
+        };
         ShadowChoreographer.setPaused(true);
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
         XposedBridge.reset();
@@ -99,6 +122,9 @@ public class PillTest {
         new Main().handleLoadPackage(lpp);
 
         activity = Robolectric.buildActivity(Activity.class).setup().get();
+        ShadowContentProvider app = Shadow.extract(activity.getContentResolver()
+                .acquireContentProviderClient(SettingsProvider.URI).getLocalContentProvider());
+        app.setCallingPackage(lpp.packageName);
         Context context = new SystemUiContext(activity);
         window = new NotificationShadeWindowView(context);
         window.setBackgroundColor(0xFF1F6F68);
@@ -259,10 +285,34 @@ public class PillTest {
         assertEquals("se puede desbloquear", 1f, fingerprint.getTransitionAlpha(), 0f);
         for (int i = 0; i < card.getChildCount(); i++) {
             View child = card.getChildAt(i);
+            if (child == lyrics()) continue;
             assertTrue("no tapa la huella", child.getBottom() <= fingerprint.getTop());
             assertTrue(child.getHeight() > 0);
         }
         save("player", 891);
+
+        // Quieto no recoloca la ventana, y se sigue refrescando aun en pausa: ver Backdrop.
+        int[] count = {0, 0};
+        card.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> count[0]++);
+        idle(1200);
+        assertEquals("se recoloca sin motivo", 0, count[0]);
+        change(PlaybackState.STATE_PAUSED);
+        ReflectionHelpers.<TextView>getField(card, "elapsed").addTextChangedListener(
+                new TextWatcher() {
+                    @Override
+                    public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+
+                    @Override
+                    public void onTextChanged(CharSequence s, int a, int b, int c) {
+                        count[1]++;
+                    }
+
+                    @Override
+                    public void afterTextChanged(Editable s) {}
+                });
+        idle(1200);
+        assertTrue("en pausa no se refresca", count[1] >= 2);
+        change(PlaybackState.STATE_PLAYING);
 
         // Un arrastre corto lo devuelve; uno largo lo cierra.
         drag(300, 300 + dp(60), 40);
@@ -294,6 +344,100 @@ public class PillTest {
         assertNull("quitarla abierta también quita el reproductor", card());
         assertEquals(1f, start.getTransitionAlpha(), 0f);
         assertNoErrors();
+    }
+
+    /** Va por debajo de la huella, a su ritmo y sin preguntar por ella si no se está viendo. */
+    @Test
+    public void openPlayerFollowsLyrics() throws Exception {
+        StringBuilder lrc = new StringBuilder();
+        for (int s = 0; s < 200; s += 4) {
+            lrc.append(String.format("[%02d:%02d.00]Esta es la línea del segundo %d\n",
+                    s / 60, s % 60, s));
+        }
+        songs.put("Canción", lrc.toString());
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
+        idle(400);
+        frame();
+        awaitLyrics();
+        assertTrue("cerrado no busca nada", asked.isEmpty());
+
+        openPlayer();
+        awaitLyrics();
+        settle();
+        View lyrics = lyrics();
+        assertEquals(1, asked.size());
+        assertTrue("debajo de la huella", lyrics.getTop() >= fingerprint.getBottom());
+        assertTrue(lyrics.getBottom() <= window.getHeight());
+        assertTrue("caben varias líneas", lyrics.getHeight() > dp(120));
+        long second = second(lyrics);
+        assertTrue("va por el 80 y pico: " + second, second >= 80 && second <= 88);
+        save("player_lyrics", 891);
+        idle(4000);
+        assertEquals("avanza sola", second + 4, second(lyrics));
+
+        // Al saltar a otro punto o pausar, la app avisa del sitio nuevo.
+        moveTo(PlaybackState.STATE_PAUSED, 20_000);
+        assertEquals(20, second(lyrics));
+        idle(9000);
+        assertEquals("en pausa no avanza", 20, second(lyrics));
+
+        set(e -> e.putInt(Prefs.PLAYER_LYRICS.key(), 0));
+        assertEquals(View.GONE, lyrics.getVisibility());
+        set(e -> e.putInt(Prefs.PLAYER_LYRICS.key(), 1).putInt(Prefs.PLAYER_LYRICS_SIZE.key(), 30));
+        frame();
+        settle();
+        assertEquals(View.VISIBLE, lyrics.getVisibility());
+        save("player_lyrics_large", 891);
+
+        // Otra canción, que no la tiene.
+        skipTo("Otra");
+        frame();
+        assertEquals("la anterior no se queda", 0, texts(lyrics));
+        awaitLyrics();
+        settle();
+        assertEquals(0, texts(lyrics));
+        int before = asked.size();
+        skipTo("Canción");
+        frame();
+        assertTrue("ya la tenía", texts(lyrics) > 0);
+        awaitLyrics();
+        assertEquals(before, asked.size());
+        assertNoErrors();
+    }
+
+    private View lyrics() {
+        return (View) XposedHelpers.getObjectField(card(), "lyrics");
+    }
+
+    private static int texts(View lyrics) {
+        return ((Object[]) XposedHelpers.getObjectField(lyrics, "texts")).length;
+    }
+
+    /** El de la línea que se está cantando. */
+    private static long second(View lyrics) {
+        String line = lyrics.getContentDescription().toString();
+        return Long.parseLong(line.substring(line.lastIndexOf(' ') + 1));
+    }
+
+    /** La búsqueda va en otro hilo, con su propio reloj. */
+    private void awaitLyrics() {
+        for (Thread thread : Thread.getAllStackTraces().keySet()) {
+            if (thread instanceof HandlerThread worker
+                    && worker.getName().equals("SysuiTweaksLyrics") && worker.isAlive()) {
+                Shadows.shadowOf(worker.getLooper()).idleFor(Duration.ofMillis(400));
+            }
+        }
+        await();
+    }
+
+    private void moveTo(int state, long position) {
+        Shadows.shadowOf(player).setPlaybackState(new PlaybackState.Builder()
+                .setState(state, position, 1f, SystemClock.elapsedRealtime()).build());
+        for (var callback : Shadows.shadowOf(player).getCallbacks()) {
+            callback.onPlaybackStateChanged(player.getPlaybackState());
+        }
+        idle(600);
     }
 
     /** La nota es blanca y el fondo, oscuro. Los textos aún no han aparecido. */
@@ -503,14 +647,27 @@ public class PillTest {
     private void play(String title, String artist, int state) {
         player = new MediaSession(activity, title).getController();
         Shadows.shadowOf(player).setPackageName("musica");
-        Shadows.shadowOf(player).setMetadata(new MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
-                .putLong(MediaMetadata.METADATA_KEY_DURATION, 200_000).build());
+        Shadows.shadowOf(player).setMetadata(song(title, artist));
         Shadows.shadowOf(player).setPlaybackState(state(state));
         var manager = Shadows.shadowOf(activity.getSystemService(MediaSessionManager.class));
         manager.clearControllers();
         manager.addController(player);
+    }
+
+    private static MediaMetadata song(String title, String artist) {
+        return new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, 200_000).build();
+    }
+
+    /** La app pasa de canción: la sesión es la misma. */
+    private void skipTo(String title) {
+        Shadows.shadowOf(player).setMetadata(song(title, "Artista"));
+        for (var callback : Shadows.shadowOf(player).getCallbacks()) {
+            callback.onMetadataChanged(player.getMetadata());
+        }
+        idle(100);
     }
 
     private static PlaybackState state(int state) {

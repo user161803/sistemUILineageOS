@@ -61,6 +61,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     private View indicationArea;
     private PillView pill;
     private PlayerSheet sheet;
+    private LyricsFinder lyrics;
     private final BubbleHook notifications = new BubbleHook();
     private BubbleView bubble;
     private View shared;
@@ -318,6 +319,9 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
             fadeTo(isWanted());
         }));
         nowPlaying.start();
+        lyrics = new LyricsFinder(root.getContext(), next -> guard(() -> {
+            if (sheet != null) sheet.setLyrics(next);
+        }));
     }
 
     private boolean anchorAll() {
@@ -380,6 +384,8 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     private void remove() {
         if (fade != null) fade.cancel();
         if (nowPlaying != null) nowPlaying.stop(); // Avisa una última vez.
+        if (lyrics != null) lyrics.stop();
+        lyrics = null;
         if (sheet != null) sheet.remove();
         sheet = null;
         notifications.remove();
@@ -426,6 +432,8 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         float ambient = Prefs.PILL_AOD.get(settings) ? doze : 0f;
         pill.setAmbient(ambient);
         shiftWithIndication();
+        // Solo con el reproductor abierto: buscarla es contarle a alguien lo que suena.
+        lyrics.follow(sheet.isOpen() && Prefs.PLAYER_LYRICS.get(settings) ? track : null);
         sheet.follow(doze > 0f ? 0f : follow * root.getAlpha(), pill, fingerprint);
         pill.setTransitionAlpha(shown * Math.max(follow, ambient) * sheet.pillAlpha());
         behind(sheet.behindAlpha());

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Solo para buscar la letra de lo que suena. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
@@ -17,7 +20,8 @@
             </intent-filter>
         </activity>
 
-        <!-- Lo lee SystemUI, que puede hacerlo antes del primer desbloqueo. Solo expone estilos. -->
+        <!-- Lo usa SystemUI, que puede hacerlo antes del primer desbloqueo. A las demás apps solo
+             les expone estilos. -->
         <provider
             android:name=".SettingsProvider"
             android:authorities="${applicationId}.settings"
