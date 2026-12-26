@@ -5,4 +5,5 @@
     <item name="tab_bouncer" type="id" />
     <item name="tab_pill" type="id" />
     <item name="tab_bubble" type="id" />
+    <item name="tab_island" type="id" />
 </resources>

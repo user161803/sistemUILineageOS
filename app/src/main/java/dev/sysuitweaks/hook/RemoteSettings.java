@@ -9,6 +9,9 @@ import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.Process;
 
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
+
 import dev.sysuitweaks.BuildConfig;
 import dev.sysuitweaks.Prefs;
 import dev.sysuitweaks.SettingsProvider;
@@ -21,8 +24,8 @@ final class RemoteSettings {
     private static final long RETRY_MS = 5000;
 
     private volatile Bundle current = Bundle.EMPTY;
-    /** Se llama en el hilo principal. */
-    volatile Runnable listener;
+    /** Se llaman en el hilo principal. */
+    final List<Runnable> listeners = new CopyOnWriteArrayList<>();
     private Handler worker;
     private boolean observing;
     private boolean firstLoad = true;
@@ -63,10 +66,11 @@ final class RemoteSettings {
             String summary = Prefs.EXIT_STYLE.get(loaded) + ", " + Prefs.RIPPLE_STYLE.get(loaded) + ", "
                     + Prefs.BOUNCER_STYLE.get(loaded)
                     + (Prefs.PILL_ENABLED.get(loaded) ? ", píldora" : "")
-                    + (Prefs.BUBBLE_ENABLED.get(loaded) ? ", burbuja" : "");
+                    + (Prefs.BUBBLE_ENABLED.get(loaded) ? ", burbuja" : "")
+                    + (Prefs.ISLAND_ENABLED.get(loaded) ? ", isla" : "");
             current = loaded;
-            Runnable changed = listener;
-            if (changed != null) new Handler(Looper.getMainLooper()).post(changed);
+            Handler main = new Handler(Looper.getMainLooper());
+            for (Runnable listener : listeners) main.post(listener);
             Main.log("ajustes leídos: " + summary);
             // La petición que ya estaba al arrancar es la que causó este arranque, o una antigua.
             String request = loaded.getString(SettingsProvider.RESTART_REQUEST);

@@ -55,4 +55,13 @@ final class Tone {
         }
         return result;
     }
+
+    /** El mismo color, aclarado hasta que su luminancia llegue ahí: para verse sobre negro. */
+    static int lighten(int color, float luminance) {
+        int result = color;
+        for (float white = 0f; white < 1f && Color.luminance(result) < luminance; white += 0.05f) {
+            result = mix(color, Color.WHITE, white);
+        }
+        return result;
+    }
 }

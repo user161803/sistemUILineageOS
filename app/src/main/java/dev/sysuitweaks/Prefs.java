@@ -208,6 +208,22 @@ public final class Prefs {
     public static final IntPref BUBBLE_DURATION =
             new IntPref("bubble_duration", R.string.bubble_duration, 450, 100, 1500, 50);
 
+    public static final BoolPref ISLAND_ENABLED =
+            new BoolPref("island_enabled", R.string.island_enabled, false);
+    public static final BoolPref ISLAND_MUSIC =
+            new BoolPref("island_music", R.string.island_music, true);
+    public static final BoolPref ISLAND_NOTES =
+            new BoolPref("island_notes", R.string.island_notes, true);
+    public static final BoolPref ISLAND_CHARGING =
+            new BoolPref("island_charging", R.string.island_charging, true);
+    public static final BoolPref ISLAND_CHIPS =
+            new BoolPref("island_chips", R.string.island_chips, true);
+    public static final BoolPref ISLAND_BRACKETS =
+            new BoolPref("island_brackets", R.string.island_brackets, true);
+    /** Con el móvil en uso, la música en pausa estorba antes que en el bloqueo. */
+    public static final EnumPref<Linger> ISLAND_LINGER = new EnumPref<>(
+            "island_linger", R.string.pill_linger, R.array.pill_linger_names, Linger.ONE);
+
     private static final Predicate<Bundle> EXIT_MOVES =
             b -> not(EXIT_STYLE.get(b), ExitEffect.STOCK, ExitEffect.INSTANT);
     private static final Predicate<Bundle> EXIT_CUSTOM =
@@ -300,7 +316,18 @@ public final class Prefs {
                     new Row(BUBBLE_ANNOUNCE, false, BUBBLE_ENABLED::get),
                     new Row(BUBBLE_AOD, false, BUBBLE_ENABLED::get),
                     new Row(BUBBLE_HEIGHT, true, BUBBLE_ENABLED::get),
-                    new Row(BUBBLE_DURATION, true, BUBBLE_ENABLED::get))));
+                    new Row(BUBBLE_DURATION, true, BUBBLE_ENABLED::get))),
+            // El borde y la tipografía son los de la píldora.
+            new Section(R.string.island_title, null, List.of(
+                    new Row(ISLAND_ENABLED, false, b -> true),
+                    new Row(ISLAND_MUSIC, false, ISLAND_ENABLED::get),
+                    new Row(ISLAND_NOTES, false, ISLAND_ENABLED::get),
+                    new Row(ISLAND_CHARGING, false, ISLAND_ENABLED::get),
+                    new Row(ISLAND_LINGER, false,
+                            b -> ISLAND_ENABLED.get(b) && ISLAND_MUSIC.get(b)),
+                    new Row(ISLAND_CHIPS, true,
+                            b -> ISLAND_ENABLED.get(b) && ISLAND_NOTES.get(b)),
+                    new Row(ISLAND_BRACKETS, true, ISLAND_ENABLED::get))));
 
     private Prefs() {}
 

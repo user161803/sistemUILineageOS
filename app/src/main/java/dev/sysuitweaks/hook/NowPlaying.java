@@ -1,5 +1,6 @@
 package dev.sysuitweaks.hook;
 
+import android.app.PendingIntent;
 import android.content.Context;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
@@ -90,6 +91,16 @@ final class NowPlaying {
 
     void seekTo(long position) {
         if (current != null) current.getTransportControls().seekTo(position);
+    }
+
+    /** @return el paquete de la app que suena, o "" */
+    String app() {
+        return current == null ? "" : current.getPackageName();
+    }
+
+    /** @return lo que abre su reproductor, o null si la app no lo dice */
+    PendingIntent opens() {
+        return current == null ? null : current.getSessionActivity();
     }
 
     private void watch(List<MediaController> active) {

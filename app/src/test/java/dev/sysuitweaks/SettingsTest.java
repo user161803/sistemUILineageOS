@@ -112,6 +112,18 @@ public class SettingsTest {
         activity.setContentView(preview, new android.view.ViewGroup.LayoutParams(380, 580));
         idle(50);
         for (Prefs.Section section : Prefs.SECTIONS) {
+            if (section.title() == R.string.island_title) {
+                Bundle b = new Bundle();
+                b.putInt(Prefs.ISLAND_ENABLED.key(), 1);
+                preview.play(section, b, 1);
+                idle(900);
+                save(preview, "island_preview");
+                idle(1500);
+                save(preview, "island_preview_open");
+                idle(3300);
+                save(preview, "island_preview_charging");
+                continue;
+            }
             if (section.style() == null) {
                 Bundle b = new Bundle();
                 b.putInt(Prefs.PILL_ENABLED.key(), 1);

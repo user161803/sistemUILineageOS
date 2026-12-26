@@ -1,0 +1,504 @@
+package dev.sysuitweaks.pill;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertTrue;
+
+import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Region;
+import android.graphics.RenderNode;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewConfiguration;
+import android.widget.FrameLayout;
+
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.Shadows;
+import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowChoreographer;
+import org.robolectric.util.ReflectionHelpers;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+
+import dev.sysuitweaks.pill.Happening.Clock;
+import dev.sysuitweaks.pill.Happening.Deed;
+import dev.sysuitweaks.pill.Happening.Kind;
+
+/** La isla, sin SystemUI alrededor. */
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 35, qualifiers = "w411dp-h891dp-420dpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+public class IslandTest {
+    private static final int WIDTH = 1080;
+    private static final int FRAME_MS = 16;
+    /** La cámara de un Pixel 9a. */
+    private static final RectF HOLE = new RectF(498.5f, 44.5f, 581.5f, 127.5f);
+
+    private Activity activity;
+    private IslandView island;
+    private Region touchable = new Region();
+    private int width;
+    private boolean dirty;
+    /** Cuántas veces se ha pintado. */
+    private int drawn;
+    private final List<Happening> opened = new ArrayList<>();
+    private final List<PendingIntent> deeds = new ArrayList<>();
+    private final List<PillView.Action> actions = new ArrayList<>();
+    private final List<Integer> pulled = new ArrayList<>();
+
+    @Before
+    public void setUp() {
+        ShadowChoreographer.setPaused(true);
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(FRAME_MS));
+        activity = Robolectric.buildActivity(Activity.class).setup().get();
+        island = new IslandView(activity, new IslandView.Listener() {
+            @Override
+            public void onOpen(Happening what) {
+                opened.add(what);
+            }
+
+            @Override
+            public void onDeed(PendingIntent intent) {
+                deeds.add(intent);
+            }
+
+            @Override
+            public void onAction(PillView.Action action) {
+                actions.add(action);
+            }
+
+            @Override
+            public void onSeek(long position) {}
+
+            @Override
+            public void onPull(MotionEvent event) {
+                pulled.add(event.getActionMasked());
+            }
+
+            @Override
+            public void onSpace(Region region, int taken) {
+                touchable = region;
+                width = taken;
+            }
+
+            @Override
+            public void onScreenChange() {}
+        });
+        FrameLayout root = new FrameLayout(activity) {
+            @Override
+            public void onDescendantInvalidated(View child, View target) {
+                dirty = true;
+                super.onDescendantInvalidated(child, target);
+            }
+        };
+        root.addView(island, new FrameLayout.LayoutParams(WIDTH, height()));
+        activity.setContentView(root);
+        island.setHole(HOLE);
+        run(50);
+    }
+
+    private int height() {
+        return Math.round(IslandView.HEIGHT_DP * activity.getResources().getDisplayMetrics().density);
+    }
+
+    private void run(int millis) {
+        for (int t = 0; t < millis; t += FRAME_MS) {
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(FRAME_MS));
+            if (!dirty || island.getVisibility() != View.VISIBLE) continue;
+            // Aquí no hay pantalla que lo pinte: como mucho una vez por fotograma.
+            dirty = false;
+            drawn++;
+            RenderNode node = new RenderNode("prueba");
+            node.setPosition(0, 0, WIDTH, height());
+            island.draw(node.beginRecording());
+            node.endRecording();
+        }
+    }
+
+    private Happening music(boolean playing) {
+        return Happening.music("musica", new Track("Una canción de nombre muy largo", "Los Ejemplos",
+                SurfaceTest.art(0), playing, 80_000, SystemClock.elapsedRealtime(),
+                playing ? 1f : 0f, 200_000, true), null);
+    }
+
+    private Drawable icon(int color) {
+        GradientDrawable icon = new GradientDrawable();
+        icon.setShape(GradientDrawable.OVAL);
+        icon.setColor(color);
+        return icon;
+    }
+
+    private Deed deed(String label, boolean ends) {
+        return new Deed(label, PendingIntent.getActivity(activity, label.hashCode(),
+                new Intent(label), PendingIntent.FLAG_IMMUTABLE), ends);
+    }
+
+    private Happening timer(long left) {
+        return new Happening(Kind.TIMER, "timer", "reloj", "Pasta", "Temporizador",
+                icon(Color.WHITE), new Clock(SystemClock.elapsedRealtime() + left, true, null), -1f,
+                null, List.of(deed("Pausar", false), deed("+1 min", false)), null);
+    }
+
+    private Happening call() {
+        return new Happening(Kind.CALL, "call", "telefono", "Ana", "Llamada en curso",
+                icon(Color.WHITE), new Clock(SystemClock.elapsedRealtime() - 754_000, false, null),
+                -1f, null, List.of(deed("Colgar", true), deed("Altavoz", false)), null);
+    }
+
+    private Happening download(float progress) {
+        return new Happening(Kind.PROGRESS, "download", "tienda", "Descargando mapas", "24 de 38 MB",
+                icon(0xFF4285F4), null, progress, null, List.of(deed("Cancelar", false)), null);
+    }
+
+    private Happening recording() {
+        return new Happening(Kind.RECORDING, "rec", "com.android.systemui", "Grabando pantalla", "",
+                null, new Clock(SystemClock.elapsedRealtime() - 12_000, false, null), -1f, null,
+                List.of(deed("Detener", false)), null);
+    }
+
+    private void show(Happening... items) {
+        island.setItems(List.of(items));
+        run(1500);
+    }
+
+    private float glide(String name) {
+        return ReflectionHelpers.<Glide>getField(island, name).get();
+    }
+
+    private RectF shape() {
+        draw();
+        return new RectF(ReflectionHelpers.<RectF>getField(
+                island, island.isOpen() ? "shape" : "compact"));
+    }
+
+    private Bitmap draw() {
+        return SurfaceTest.accelerated(WIDTH, height(), island::draw);
+    }
+
+    private void touch(int action, float x, float y) {
+        long now = SystemClock.uptimeMillis();
+        MotionEvent event = MotionEvent.obtain(now, now, action, x, y, 0);
+        island.dispatchTouchEvent(event);
+        event.recycle();
+    }
+
+    private void tap(float x, float y) {
+        touch(MotionEvent.ACTION_DOWN, x, y);
+        run(50);
+        touch(MotionEvent.ACTION_UP, x, y);
+        run(1500);
+    }
+
+    private void hold(float x, float y) {
+        touch(MotionEvent.ACTION_DOWN, x, y);
+        run(ViewConfiguration.getLongPressTimeout() + 50);
+        touch(MotionEvent.ACTION_UP, x, y);
+        run(1500);
+    }
+
+    private void drag(float x, float from, float to) {
+        touch(MotionEvent.ACTION_DOWN, x, from);
+        for (int i = 1; i <= 10; i++) {
+            run(FRAME_MS);
+            touch(MotionEvent.ACTION_MOVE, x, from + (to - from) * i / 10f);
+        }
+        touch(MotionEvent.ACTION_UP, x, to);
+        run(1500);
+    }
+
+    @Test
+    public void comesOutOfTheCamera_andGoesBackIn() {
+        assertEquals("sin nada que contar no hay ventana", View.GONE, island.getVisibility());
+        assertTrue(touchable.isEmpty());
+
+        island.setItems(List.of(music(true)));
+        run(2 * FRAME_MS);
+        assertEquals(View.VISIBLE, island.getVisibility());
+        RectF early = shape();
+        assertTrue("sale del agujero: " + early, early.width() < 1.6f * HOLE.width());
+        float widest = 0f;
+        for (int i = 0; i < 90; i++) {
+            run(FRAME_MS);
+            widest = Math.max(widest, shape().width());
+        }
+        RectF still = shape();
+        assertTrue("se pasa un poco y vuelve", widest > still.width() + 2f);
+        assertTrue("pero muy poco", widest < 1.1f * still.width());
+        assertEquals("centrada en la cámara", HOLE.centerX(), still.centerX(), 0.5f);
+        assertEquals(HOLE.centerY(), still.centerY(), 0.5f);
+        assertTrue("la cubre entera", still.contains(HOLE));
+        float brackets = 2 * 9 * activity.getResources().getDisplayMetrics().density;
+        assertEquals("la barra de estado le deja sitio, con sus paréntesis",
+                still.width() + brackets, width, 2.5f);
+        assertTrue(touchable.contains(540, 86));
+        assertTrue("fuera de ella, los toques son de lo de debajo", !touchable.contains(100, 86));
+
+        island.setItems(List.of());
+        assertTrue("deja de atender en cuanto se va", touchable.isEmpty());
+        assertEquals(0, width);
+        run(100);
+        assertEquals("pero se encoge a la vista", View.VISIBLE, island.getVisibility());
+        run(1500);
+        assertEquals(View.GONE, island.getVisibility());
+    }
+
+    @Test
+    public void tucked_hidesIt() {
+        show(music(true));
+        island.setTucked(true);
+        run(1500);
+        assertEquals(View.GONE, island.getVisibility());
+        island.setTucked(false);
+        run(1500);
+        assertEquals(View.VISIBLE, island.getVisibility());
+    }
+
+    @Test
+    public void mostImportantFirst_andTheOtherInItsOwnCircle() {
+        show(music(true));
+        int alone = width;
+        assertEquals(0f, glide("apart"), 0f);
+        show(timer(300_000), music(true));
+        assertEquals(1f, glide("apart"), 0f);
+        assertTrue(width > alone);
+        assertEquals("Pasta, Temporizador, 05:00", island.getContentDescription().toString()
+                .replace("04:59", "05:00"));
+        // El círculo de la derecha es la música.
+        RectF main = shape();
+        hold(main.right + 40, 86);
+        assertEquals(Kind.MUSIC, opened.get(0).kind());
+        hold(main.centerX(), 86);
+        assertEquals(Kind.TIMER, opened.get(1).kind());
+        assertFalse(island.isOpen());
+
+        // Al tocarlo se abre él, y al cerrarse vuelve a mandar el temporizador.
+        tap(main.right + 40, 86);
+        assertTrue(island.isOpen());
+        assertTrue(island.getContentDescription().toString().startsWith("Una canción"));
+        island.setOpen(false);
+        run(1500);
+        assertTrue(island.getContentDescription().toString().startsWith("Pasta"));
+
+        show(music(true));
+        assertEquals("ya no hay segunda", 0f, glide("apart"), 0f);
+    }
+
+    @Test
+    public void clocks_countBothWays() {
+        long now = SystemClock.elapsedRealtime();
+        assertEquals("01:30", new Clock(now + 90_000, true, null).text());
+        assertEquals("00:01", new Clock(now + 1, true, null).text());
+        assertEquals("al acabar no sigue en negativo", "00:00",
+                new Clock(now - 5_000, true, null).text());
+        assertEquals("01:30", new Clock(now - 90_400, false, null).text());
+        assertEquals(600, new Clock(now - 90_400, false, null).untilNext());
+        assertEquals("parado", new Clock(now, true, "parado").text());
+
+        show(timer(3_000));
+        run(1000);
+        assertNotEquals("anda solo", 0, width);
+    }
+
+    /** Repintar es lo que gasta: quieta, solo lo justo para el ecualizador o los segundos. */
+    @Test
+    public void restsBetweenBeats() {
+        show(music(true));
+        drawn = 0;
+        run(1000);
+        assertTrue("el ecualizador va a unos 20 por segundo: " + drawn,
+                drawn >= 10 && drawn <= 22);
+        show(music(false));
+        drawn = 0;
+        run(1000);
+        assertEquals("en pausa no se repinta", 0, drawn);
+        show(timer(300_000));
+        drawn = 0;
+        run(3000);
+        assertTrue("una vez por segundo: " + drawn, drawn >= 2 && drawn <= 5);
+        island.setTucked(true);
+        run(1500);
+        drawn = 0;
+        run(3000);
+        assertEquals("escondida, nada", 0, drawn);
+    }
+
+    @Test
+    public void tapOpensIt_holdGoesToTheApp() {
+        show(music(true));
+        hold(540, 86);
+        assertFalse("mantener no pasa por la tarjeta", island.isOpen());
+        assertEquals("ni cuenta dos veces", 1, opened.size());
+
+        tap(540, 86);
+        assertTrue(island.isOpen());
+        assertEquals("tocarla no abre la app", 1, opened.size());
+        tap(300, 230);
+        assertFalse(island.isOpen());
+        assertEquals("tocar la tarjeta, sí", 2, opened.size());
+    }
+
+    /** La isla se mete en la cámara, y de ella cae una gota que se abre debajo. */
+    @Test
+    public void theCardDropsOutOfTheCamera() {
+        show(music(true));
+        island.setOpen(true);
+        run(4 * FRAME_MS);
+        assertEquals("primero cae", 0f, glide("open"), 0f);
+        assertTrue(glide("drop") > 0f);
+        float widest = 0f;
+        for (int i = 0; i < 90; i++) {
+            run(FRAME_MS);
+            widest = Math.max(widest, shape().width());
+        }
+        RectF card = shape();
+        assertTrue("" + card, card.width() > 0.9f * WIDTH && card.height() > 300);
+        assertTrue("se pasa un poco", widest > card.width() + 2f);
+        assertTrue("sin salirse de la pantalla", widest < WIDTH);
+        assertTrue("deja la cámara a la vista: " + card, card.top > HOLE.bottom + 10);
+        assertTrue("cabe en su ventana", card.bottom + 80 < height());
+        assertEquals("la isla está dentro de la cámara", 0f, glide("grown"), 0f);
+
+        island.setOpen(false);
+        run(300);
+        assertEquals("se cierra más rápido de lo que se abre", 0f, glide("open"), 0f);
+        assertTrue("y la isla ya vuelve a salir", glide("grown") > 0.5f);
+        run(1500);
+        assertEquals(1f, glide("grown"), 0f);
+        assertEquals("todo quieto", 0f, glide("flare"), 0f);
+        assertEquals("y nítido", 0f, glide("haze"), 0f);
+    }
+
+    @Test
+    public void nextSong_flipsTheCover() {
+        show(music(true));
+        island.setOpen(true);
+        run(1500);
+        island.setItems(List.of(Happening.music("musica", new Track("Otra", "Los Ejemplos",
+                SurfaceTest.art(1), true, 0, SystemClock.elapsedRealtime(), 1f, 200_000, true),
+                null)));
+        run(200);
+        assertTrue(glide("flip") > 360f);
+        run(1500);
+        assertEquals("acaba de frente", 0f, glide("flip"), 0f);
+        assertTrue("sigue abierta", island.isOpen());
+    }
+
+    @Test
+    public void swipeUpOrOutsideClosesIt() {
+        show(music(true));
+        tap(540, 86);
+        assertTrue(touchable.contains(100, 300));
+        assertFalse("la barra de estado sigue atendiendo", touchable.contains(100, 86));
+
+        drag(300, 330, 130);
+        assertFalse(island.isOpen());
+        assertEquals(0f, glide("open"), 0.001f);
+
+        tap(540, 86);
+        drag(300, 300, 360);
+        assertTrue("hacia abajo no se cierra", island.isOpen());
+        touch(MotionEvent.ACTION_OUTSIDE, 0, 0);
+        run(1500);
+        assertFalse(island.isOpen());
+        assertTrue(opened.isEmpty());
+        assertTrue(pulled.isEmpty());
+    }
+
+    @Test
+    public void pullingDownFromIt_stillOpensThePanel() {
+        show(music(true));
+        drag(540, 86, 600);
+        assertFalse(island.isOpen());
+        assertTrue(opened.isEmpty());
+        assertEquals("el gesto llega entero", MotionEvent.ACTION_DOWN, (int) pulled.get(0));
+        assertEquals(MotionEvent.ACTION_UP, (int) pulled.get(pulled.size() - 1));
+        assertTrue(pulled.size() > 5);
+    }
+
+    @Test
+    public void openCardHasWorkingButtons() {
+        show(call());
+        tap(540, 86);
+        ArrayList<View> found = new ArrayList<>();
+        island.findViewsWithText(found, "Colgar", View.FIND_VIEWS_WITH_TEXT);
+        found.get(0).performClick();
+        assertEquals(1, deeds.size());
+
+        show(music(true));
+        assertFalse("al cambiar de una a otra se cierra", island.isOpen());
+        tap(540, 86);
+        found.clear();
+        island.findViewsWithText(found, "Pausar o reanudar",
+                View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
+        found.get(0).performClick();
+        assertEquals(List.of(PillView.Action.PLAY_PAUSE), actions);
+    }
+
+    /** Lo que se va a ver en el móvil, para revisarlo a ojo en app/build/previews. */
+    @Test
+    public void renderStates() throws Exception {
+        Happening[][] states = {{music(true)}, {timer(272_000), music(true)}, {call()},
+                {recording(), timer(4_000_000)}, {download(0.63f)},
+                {Happening.charging(0.83f, "Batería al 83 %")}};
+        int rows = states.length;
+        int tall = height();
+        Bitmap sheet = Bitmap.createBitmap(2 * WIDTH, rows * tall, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(sheet);
+        Bitmap wallpaper = Bitmap.createScaledBitmap(
+                SurfaceTest.wallpaper(0), WIDTH, tall, true);
+        Paint black = new Paint(Paint.ANTI_ALIAS_FLAG);
+        for (int row = 0; row < rows; row++) {
+            for (int side = 0; side < 2; side++) {
+                show(states[row]);
+                if (side == 1) island.setOpen(true);
+                run(1500);
+                float x = side * WIDTH;
+                float y = row * tall;
+                canvas.drawBitmap(wallpaper, x, y, null);
+                canvas.drawOval(x + HOLE.left, y + HOLE.top, x + HOLE.right, y + HOLE.bottom, black);
+                canvas.drawBitmap(draw(), x, y, null);
+                island.setOpen(false);
+                run(1500);
+            }
+        }
+        SurfaceTest.save(sheet, "island_states");
+
+        // El camino de la barra de estado a la tarjeta, y vuelta.
+        show(timer(272_000), music(true));
+        int steps = 9;
+        Bitmap path = Bitmap.createBitmap(2 * WIDTH, steps * tall, Bitmap.Config.ARGB_8888);
+        canvas = new Canvas(path);
+        canvas.drawColor(0xFFE9E4DC);
+        for (int way = 0; way < 2; way++) {
+            island.setOpen(way == 0);
+            for (int i = 0; i < steps; i++) {
+                run((i < 5 ? 2 : 4) * FRAME_MS);
+                float y = i * tall;
+                canvas.drawOval(way * WIDTH + HOLE.left, y + HOLE.top, way * WIDTH + HOLE.right,
+                        y + HOLE.bottom, black);
+                canvas.drawBitmap(draw(), way * WIDTH, y, null);
+            }
+        }
+        SurfaceTest.save(path, "island_opening");
+    }
+}

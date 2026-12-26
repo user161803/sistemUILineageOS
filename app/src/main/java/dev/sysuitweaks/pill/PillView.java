@@ -355,6 +355,7 @@ public final class PillView extends LinearLayout {
     private final class IconView extends View {
         Icon kind = Icon.ART;
         final Artwork artwork = new Artwork(this, PillView.this::colors);
+        private final Equalizer equalizer = new Equalizer(this, 33);
 
         IconView(Context context) {
             super(context);
@@ -365,27 +366,13 @@ public final class PillView extends LinearLayout {
             float size = getWidth();
             paint.setColor(withAlpha(foreground, 1f - 0.3f * ambient));
             if (kind == Icon.EQUALIZER) {
-                equalizer(canvas, size);
+                equalizer.draw(canvas, size, paint,
+                        track != null && track.playing() && moves());
             } else if (kind == Icon.ART) {
                 artwork.draw(canvas, size, iconCorner(), size, paint);
             } else {
                 Artwork.drawNote(canvas, size, paint);
             }
-        }
-
-        private void equalizer(Canvas canvas, float size) {
-            boolean moving = track != null && track.playing() && moves();
-            double t = SystemClock.uptimeMillis() / 1000.0;
-            float bar = size / 7f;
-            for (int i = 0; i < 3; i++) {
-                float level = moving ? (float) (0.55 + 0.4 * Math.sin(t * (5 + 2 * i) + 2 * i))
-                        : 0.25f;
-                float left = size / 2 + (i - 1) * 2 * bar - bar / 2;
-                float height = size * 0.75f * level;
-                canvas.drawRoundRect(left, (size - height) / 2, left + bar, (size + height) / 2,
-                        bar / 2, bar / 2, paint);
-            }
-            if (moving) postInvalidateDelayed(33);
         }
     }
 }

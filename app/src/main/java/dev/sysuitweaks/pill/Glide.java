@@ -1,11 +1,13 @@
 package dev.sysuitweaks.pill;
 
+import android.animation.TimeInterpolator;
 import android.animation.ValueAnimator;
 import android.view.Choreographer;
 
 /**
  * Un valor que va hacia su destino con un muelle. Si cambia de destino a medias o lo coge el dedo,
- * continúa con la velocidad que llevaba. También puede deslizarse como una lista, frenando poco a poco.
+ * continúa con la velocidad que llevaba. También puede deslizarse como una lista, frenando poco a poco, o
+ * seguir una curva en un tiempo fijo.
  */
 public final class Glide {
     /** Lo que frena por segundo: lo mismo que las listas de iOS (0,998 por milisegundo). */
@@ -29,6 +31,11 @@ public final class Glide {
     private float min;
     private float max;
     private boolean coasting;
+    /** Si va por una curva: cuál, desde dónde, cuánto dura y cuánto lleva. */
+    private TimeInterpolator curve;
+    private float from;
+    private float lasts;
+    private float spent;
     private boolean moving;
     private long last;
 
@@ -99,10 +106,38 @@ public final class Glide {
         spring(target, speed, millis, THROWN);
     }
 
+    /**
+     * Va hasta ahí sin perder la velocidad que tuviera.
+     *
+     * @param damping 1 sin rebote; cuanto menos, más se pasa antes de quedarse
+     */
+    public void bounceTo(float target, float millis, float damping) {
+        if (this.target == target && (moving || value == target)) return;
+        spring(target, speed, millis, damping);
+    }
+
+    /** Lo empuja a esa velocidad desde donde esté, y vuelve solo. */
+    public void kick(float speed, float millis, float damping) {
+        spring(target, speed, millis, damping);
+    }
+
+    /** Llega en ese tiempo exacto, siguiendo la curva. */
+    public void easeTo(float target, float millis, TimeInterpolator curve) {
+        if (this.target == target && (moving || value == target)) return;
+        this.target = target;
+        this.curve = curve;
+        coasting = false;
+        from = value;
+        spent = 0f;
+        lasts = Math.max(1f, millis * ValueAnimator.getDurationScale()) / 1000f;
+        start(speed);
+    }
+
     private void spring(float target, float speed, float millis, float damping) {
         this.target = target;
         this.damping = damping;
         coasting = false;
+        curve = null;
         stiffness = stiffness(millis * ValueAnimator.getDurationScale());
         start(speed);
     }
@@ -124,6 +159,7 @@ public final class Glide {
         this.max = max;
         target = Math.max(min, Math.min(max, landing(value, speed)));
         coasting = true;
+        curve = null;
         start(speed);
     }
 
@@ -149,9 +185,24 @@ public final class Glide {
         // Tras un parón sigue por donde iba en vez de dar un salto.
         float seconds = last == 0 ? FIRST_STEP : Math.min(LONGEST_STEP, (nanos - last) / 1e9f);
         last = nanos;
-        if (coasting) coast(seconds); else spring(seconds);
+        if (coasting) coast(seconds);
+        else if (curve != null) ease(seconds);
+        else spring(seconds);
         if (moving) Choreographer.getInstance().postFrameCallback(tick);
         onChange.run();
+    }
+
+    private void ease(float seconds) {
+        spent += seconds;
+        float before = value;
+        if (spent < lasts) {
+            value = from + (target - from) * curve.getInterpolation(spent / lasts);
+            speed = (value - before) / seconds;
+        } else {
+            value = target;
+            moving = false;
+            speed = 0f;
+        }
     }
 
     private void coast(float seconds) {

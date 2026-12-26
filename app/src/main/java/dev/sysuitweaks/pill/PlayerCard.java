@@ -9,9 +9,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.os.Bundle;
-import android.os.SystemClock;
 import android.text.TextUtils;
-import android.text.format.DateUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -63,7 +61,7 @@ public final class PlayerCard extends LinearLayout {
     private static final float UPPER_LUMINANCE = 0.09f;
     private static final float LOWER_LUMINANCE = 0.03f;
     /** Opacidad de los textos secundarios. */
-    private static final float SOFT = 0.75f;
+    static final float SOFT = 0.75f;
     private static final int TURN_MS = 380;
     /** Lo que se espera a que la app cambie de canción antes de devolver la carátula a su sitio. */
     private static final int TURN_WAIT_MS = 900;
@@ -76,8 +74,6 @@ public final class PlayerCard extends LinearLayout {
     private final Backdrop backdrop = new Backdrop(this);
     private final Surface surface = new Surface(this);
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    /** Los dibujos de los botones, con las esquinas redondas. */
-    private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Artwork artwork;
     private final RectF square = new RectF();
     private final LinearLayout names;
@@ -89,9 +85,7 @@ public final class PlayerCard extends LinearLayout {
     private final TextView elapsed;
     private final TextView total;
     private final LinearLayout times;
-    private final Button previous;
-    private final Button play;
-    private final Button next;
+    private final RoundButton play;
     private final LyricsView lyrics;
     private int lyricsTop;
     private int lyricsBottom;
@@ -161,10 +155,6 @@ public final class PlayerCard extends LinearLayout {
         artwork = new Artwork(cover, this::tint);
         awake.set(1f);
         naming.set(1f);
-        pen.setStyle(Paint.Style.FILL_AND_STROKE);
-        pen.setStrokeJoin(Paint.Join.ROUND);
-        pen.setStrokeWidth(1.6f);
-        pen.setColor(foreground);
         cover.setContentDescription("Cerrar el reproductor");
         cover.setOnClickListener(v -> listener.onClose());
         title = text();
@@ -178,10 +168,10 @@ public final class PlayerCard extends LinearLayout {
         addView(cover);
         addView(names);
 
-        line = new SeekLine(context);
-        addView(line);
         elapsed = text();
         total = text();
+        line = new SeekLine(context, elapsed, total, listener::onSeek);
+        addView(line);
         // Los que se desplazan recolocan toda la ventana cada vez que cambian.
         elapsed.setEllipsize(null);
         times = new LinearLayout(context);
@@ -198,10 +188,10 @@ public final class PlayerCard extends LinearLayout {
             }
         };
         buttons.setLayoutDirection(LAYOUT_DIRECTION_LTR); // Como los de cualquier reproductor.
-        previous = new Button(context, PillView.Action.PREVIOUS, "Anterior");
-        play = new Button(context, PillView.Action.PLAY_PAUSE, "Pausar o reanudar");
-        next = new Button(context, PillView.Action.NEXT, "Siguiente");
-        for (Button button : new Button[] {previous, play, next}) buttons.addView(button);
+        play = new RoundButton(context, PillView.Action.PLAY_PAUSE, 52, listener::onAction);
+        buttons.addView(new RoundButton(context, PillView.Action.PREVIOUS, 38, listener::onAction));
+        buttons.addView(play);
+        buttons.addView(new RoundButton(context, PillView.Action.NEXT, 38, listener::onAction));
         LayoutParams buttonsParams = new LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         buttonsParams.gravity = Gravity.CENTER_HORIZONTAL;
@@ -411,10 +401,10 @@ public final class PlayerCard extends LinearLayout {
         LayoutParams lineParams = new LayoutParams(LayoutParams.MATCH_PARENT, dp(40));
         lineParams.topMargin = dp(6);
         line.setLayoutParams(lineParams);
-        for (Button button : new Button[] {previous, play, next}) {
+        for (int i = 0; i < buttons.getChildCount(); i++) {
             LayoutParams params = new LayoutParams(0, dp(72), 1f);
             params.leftMargin = params.rightMargin = dp(8);
-            button.setLayoutParams(params);
+            buttons.getChildAt(i).setLayoutParams(params);
         }
         style(title, 24, 700);
         style(artist, 17, 500);
@@ -486,15 +476,13 @@ public final class PlayerCard extends LinearLayout {
             int known = track.duration() > 0 ? VISIBLE : GONE;
             line.setVisibility(known);
             times.setVisibility(known);
-            // Aquí y no en tick(): cambiarlo recoloca toda la ventana.
-            total.setText(time(track.duration()));
+            line.setTrack(track);
+            play.setPlaying(track.playing());
         }
         title.setTextColor(foreground);
         tint();
         int soft = PillView.withAlpha(foreground, SOFT);
         artist.setTextColor(soft);
-        line.colors();
-        play.morph();
         cover.invalidate();
         stale = true;
         tick();
@@ -547,15 +535,7 @@ public final class PlayerCard extends LinearLayout {
         removeCallbacks(tick);
         if (isShown()) postDelayed(tick, 500);
         invalidate();
-        if (track == null || track.duration() <= 0) return;
-        float progress = line.dragging ? line.value
-                : Math.max(0f, track.progress(SystemClock.elapsedRealtime()));
-        line.show(progress);
-        elapsed.setText(time((long) (progress * track.duration())));
-    }
-
-    private static String time(long millis) {
-        return DateUtils.formatElapsedTime(millis / 1000);
+        line.tick();
     }
 
     @Override
@@ -614,7 +594,7 @@ public final class PlayerCard extends LinearLayout {
         }
         if (!finger.isDown()) return false;
         if (action == MotionEvent.ACTION_MOVE) {
-            if (!dragging && !swiping && !line.dragging) decide(event);
+            if (!dragging && !swiping && !line.isDragging()) decide(event);
             if (dragging) drag.onDrag(finger.down());
             if (swiping) aside.set(finger.right());
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
@@ -665,161 +645,5 @@ public final class PlayerCard extends LinearLayout {
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
-    }
-
-    /** Barra de progreso; al tocarla engorda, y salta a ese punto si la app lo permite. */
-    private final class SeekLine extends View {
-        /** Con un cambio mayor no salta, se desliza. */
-        private static final float JUMP = 0.02f;
-        private static final int JUMP_MS = 300;
-        private static final int HOLD_MS = 250;
-        float value;
-        boolean dragging;
-        /** 0..1, lo que ha engordado. */
-        private final Glide held = Glide.fraction(this::colors);
-        /** Lo que le falta por recorrer hasta donde debería estar. */
-        private final Glide late = new Glide(this::invalidate, 1f / 1000);
-
-        SeekLine(Context context) {
-            super(context);
-            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        }
-
-        void show(float next) {
-            if (isShown() && Math.abs(next - value) > JUMP && !dragging) {
-                late.set(late.get() + value - next);
-                late.springTo(0f, JUMP_MS);
-            }
-            value = next;
-            invalidate();
-        }
-
-        /** Los tiempos se encienden con ella. */
-        void colors() {
-            int color = PillView.withAlpha(foreground, lerp(SOFT, 1f, held.get()));
-            elapsed.setTextColor(color);
-            total.setTextColor(color);
-            invalidate();
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            float half = lerp(dp(3), dp(6), held.get());
-            float middle = getHeight() / 2f;
-            float wider = dp(4) * held.get();
-            square.set(-wider, middle - half, getWidth() + wider, middle + half);
-            paint.setColor(PillView.withAlpha(foreground, 0.25f));
-            canvas.drawRoundRect(square, half, half, paint);
-            clip.rewind();
-            clip.addRoundRect(square, half, half, Path.Direction.CW);
-            int save = canvas.save();
-            canvas.clipPath(clip);
-            float now = Math.max(0f, Math.min(1f, value + late.get()));
-            square.right = lerp(square.left, square.right, now);
-            paint.setColor(PillView.withAlpha(foreground, lerp(0.85f, 1f, held.get())));
-            canvas.drawRect(square, paint);
-            canvas.restoreToCount(save);
-        }
-
-        @SuppressLint("ClickableViewAccessibility")
-        @Override
-        public boolean onTouchEvent(MotionEvent event) {
-            if (track == null || !track.seekable()) return false;
-            float touched = Math.max(0f, Math.min(1f, event.getX() / Math.max(1, getWidth())));
-            switch (event.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN -> {
-                    show(touched); // Hasta el dedo se desliza; después va pegada a él.
-                    dragging = true;
-                    held.springTo(1f, HOLD_MS);
-                    // Que SystemUI no confunda el arrastre con abrir el panel o desbloquear.
-                    getParent().requestDisallowInterceptTouchEvent(true);
-                }
-                case MotionEvent.ACTION_MOVE -> value = touched;
-                case MotionEvent.ACTION_UP -> {
-                    dragging = false;
-                    held.springTo(0f, HOLD_MS);
-                    listener.onSeek((long) (value * track.duration()));
-                    return true;
-                }
-                case MotionEvent.ACTION_CANCEL -> {
-                    dragging = false;
-                    held.springTo(0f, HOLD_MS);
-                }
-                default -> { }
-            }
-            tick();
-            return true;
-        }
-    }
-
-    /** Se encoge al pulsarlo; el de reanudar se transforma en el de pausar. */
-    private final class Button extends View {
-        /** Las dos mitades del dibujo, en pausar y en reanudar. */
-        private static final float[][] PAUSE = {
-                {6.8f, 5.8f, 9.2f, 5.8f, 9.2f, 18.2f, 6.8f, 18.2f},
-                {14.8f, 5.8f, 17.2f, 5.8f, 17.2f, 18.2f, 14.8f, 18.2f}};
-        private static final float[][] PLAY = {
-                {8.8f, 6.4f, 13.2f, 9.2f, 13.2f, 14.8f, 8.8f, 17.6f},
-                {13.2f, 9.2f, 17.6f, 12f, 17.6f, 12f, 13.2f, 14.8f}};
-        private static final float[][] SKIP = {
-                {6.8f, 7f, 10.4f, 9.5f, 10.4f, 14.5f, 6.8f, 17f},
-                {10.4f, 9.5f, 14f, 12f, 14f, 12f, 10.4f, 14.5f},
-                {16.9f, 6.8f, 17.3f, 6.8f, 17.3f, 17.2f, 16.9f, 17.2f}};
-        private static final int MORPH_MS = 350;
-
-        private final PillView.Action action;
-        private final Path path = new Path();
-        private final Glide press = Glide.fraction(this::invalidate);
-        /** 0 el de pausar, 1 el de reanudar. */
-        private final Glide morph = Glide.fraction(this::invalidate);
-
-        Button(Context context, PillView.Action action, String description) {
-            super(context);
-            this.action = action;
-            setContentDescription(description);
-            setOnClickListener(v -> listener.onAction(action));
-        }
-
-        void morph() {
-            float next = track == null || !track.playing() ? 1f : 0f;
-            if (isShown()) morph.springTo(next, MORPH_MS); else morph.set(next);
-        }
-
-        @Override
-        public void setPressed(boolean pressed) {
-            if (pressed == isPressed()) return;
-            super.setPressed(pressed);
-            if (pressed) press.springTo(1f, 180); else press.throwTo(0f, 0f, 400);
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            float x = getWidth() / 2f;
-            float y = getHeight() / 2f;
-            float pressed = press.get();
-            paint.setColor(PillView.withAlpha(foreground, 0.14f * Math.max(0f, pressed)));
-            canvas.drawCircle(x, y, lerp(dp(26), dp(34), pressed), paint);
-            boolean main = action == PillView.Action.PLAY_PAUSE;
-            float unit = dp(main ? 52 : 38) / 24f * lerp(1f, 0.86f, pressed);
-            canvas.translate(x, y);
-            canvas.scale(action == PillView.Action.PREVIOUS ? -unit : unit, unit);
-            canvas.translate(-12f, -12f);
-            path.rewind();
-            if (main) {
-                for (int i = 0; i < PAUSE.length; i++) add(PAUSE[i], PLAY[i], morph.get());
-            } else {
-                for (float[] part : SKIP) add(part, part, 0f);
-            }
-            canvas.drawPath(path, pen);
-        }
-
-        private void add(float[] from, float[] to, float now) {
-            for (int i = 0; i < from.length; i += 2) {
-                float x = lerp(from[i], to[i], now);
-                float y = lerp(from[i + 1], to[i + 1], now);
-                if (i == 0) path.moveTo(x, y); else path.lineTo(x, y);
-            }
-            path.close();
-        }
     }
 }

@@ -73,6 +73,13 @@
     <string name="pill_progress">Línea de progreso</string>
     <string name="pill_yield">Dejar paso a los avisos importantes (huella, seguridad…)</string>
 
+    <string name="island_title">Isla</string>
+    <string name="island_enabled">Isla alrededor de la cámara, con el móvil desbloqueado</string>
+    <string name="island_music">Enseñar lo que suena</string>
+    <string name="island_notes">Enseñar llamadas, temporizadores, grabaciones y descargas</string>
+    <string name="island_charging">Avisar al empezar a cargar</string>
+    <string name="island_chips">Quitar de la barra de estado lo que ya enseña la isla</string>
+    <string name="island_brackets">Un paréntesis a cada lado de la isla</string>
     <string name="bubble_title">Notificaciones</string>
     <string name="bubble_enabled">Recoger las notificaciones del bloqueo en una burbuja</string>
     <string name="bubble_icons">Iconos en la burbuja: %1$d</string>

@@ -26,6 +26,7 @@ public final class Main implements IXposedHookLoadPackage {
         install("huella y rostro", () -> new RippleHook().install(lpp.classLoader));
         install("PIN y patrón", () -> new BouncerHook().install(lpp.classLoader));
         install("píldora", () -> new PillHook().install(lpp.classLoader));
+        install("isla", () -> new IslandHook().install(lpp.classLoader));
     }
 
     private static boolean hasClass(ClassLoader loader, String name) {
@@ -53,7 +54,7 @@ public final class Main implements IXposedHookLoadPackage {
 
     /** Avisa en el hilo principal cada vez que llegan ajustes. */
     static void onSettingsChanged(Runnable listener) {
-        settings.listener = listener;
+        settings.listeners.add(listener);
     }
 
     static void log(String message) {

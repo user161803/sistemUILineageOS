@@ -1,8 +1,8 @@
 # SysUI Tweaks
 
 Módulo Xposed para personalizar el SystemUI de **LineageOS 24 (Android 17)**. Cambia las
-animaciones de desbloqueo y añade al bloqueo una píldora con lo que suena y una burbuja con las
-notificaciones:
+animaciones de desbloqueo, añade al bloqueo una píldora con lo que suena y una burbuja con las
+notificaciones, y pone una isla alrededor de la cámara con el móvil desbloqueado:
 
 | Parte | Estilos | Ajustes |
 |---|---|---|
@@ -56,6 +56,24 @@ abierta, el icono de la huella se oculta y el sensor no responde.
 
 La lista es la de SystemUI, así que conserva sus gestos y grupos. En la pantalla siempre activa solo
 aparecen las que el sistema deja ver ahí: No molestar, por ejemplo, puede ocultar algunas.
+
+## Isla de la cámara
+
+Desactivada por defecto. Con el móvil desbloqueado, el agujero de la cámara se ensancha para contar lo que
+está pasando: música, llamadas, temporizadores, grabaciones de pantalla, descargas y un aviso breve al
+empezar a cargar. Si hay dos cosas, la menos importante se separa en un círculo. Cada una se puede quitar.
+
+Al tocarla se abre en una tarjeta debajo de la cámara, con los controles de la música o los botones de la
+notificación; se cierra deslizando hacia arriba o tocando fuera. Mantenerla pulsada, o tocar la tarjeta, abre
+la app. Deslizar hacia abajo desde la isla sigue abriendo el panel. No sale en horizontal, a pantalla completa, ni para la app que ya se tiene
+delante.
+
+La barra de estado le hace sitio, y los avisos de Android que repetiría se quitan mientras se ve. Los de
+compartir o enviar la pantalla se quedan siempre.
+
+Es una ventana del propio SystemUI: no necesita permisos, ni servicio, ni una notificación fija. La idea
+y la forma de moverse vienen de Droidbubble, de [droidtools](https://github.com/Velocity081/droidtools): mismos
+tiempos y rebotes; el código es propio.
 
 ## Instalar
 

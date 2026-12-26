@@ -8,13 +8,17 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Outline;
+import android.app.PendingIntent;
 import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Region;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
@@ -32,6 +36,8 @@ import dev.sysuitweaks.anim.ExitEffect;
 import dev.sysuitweaks.anim.Pose;
 import dev.sysuitweaks.anim.RippleEffect;
 import dev.sysuitweaks.pill.BubbleView;
+import dev.sysuitweaks.pill.Happening;
+import dev.sysuitweaks.pill.IslandView;
 import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.PlayerCard;
 import dev.sysuitweaks.pill.PlayerSheet;
@@ -46,6 +52,9 @@ public final class PreviewView extends FrameLayout {
     private static final int SHORTCUTS_WIDTH_DP = 283;
     private static final int SHORTCUTS_HEIGHT_DP = 433;
     private static final int SHORTCUTS_BOTTOM_DP = 24;
+    /** La cámara de mentira de la isla. */
+    private static final int CAMERA_DP = 30;
+    private static final int CAMERA_TOP_DP = 14;
     private static final int ACCENT = 0xFF9CE5E8;
 
     private final View home;
@@ -67,6 +76,12 @@ public final class PreviewView extends FrameLayout {
     private final Runnable open = () -> setOpen(true);
     private final Runnable close = () -> setOpen(false);
     private final Runnable announce = this::announce;
+    private final View camera = shape(0xFF000000, CAMERA_DP / 2);
+    private final IslandView island;
+    private final Runnable openIsland;
+    private final Runnable closeIsland;
+    private final Runnable charge;
+    private Track track;
     private final ViewTreeObserver.OnPreDrawListener follow = this::followSheet;
     private final int[] place = new int[2];
     private Scenery scenery;
@@ -107,6 +122,31 @@ public final class PreviewView extends FrameLayout {
             @Override
             public void onRelease(float velocity) {}
         });
+        island = new IslandView(context, new IslandView.Listener() {
+            @Override
+            public void onOpen(Happening what) {}
+
+            @Override
+            public void onDeed(PendingIntent intent) {}
+
+            @Override
+            public void onAction(PillView.Action action) {}
+
+            @Override
+            public void onSeek(long position) {}
+
+            @Override
+            public void onPull(MotionEvent event) {}
+
+            @Override
+            public void onSpace(Region touchable, int width) {}
+
+            @Override
+            public void onScreenChange() {}
+        });
+        openIsland = () -> island.setOpen(true);
+        closeIsland = () -> island.setOpen(false);
+        charge = () -> island.setItems(List.of(Happening.charging(0.83f, ""), music()));
         shortcuts = shortcuts();
         addView(shortcuts, new LayoutParams(
                 dp(SHORTCUTS_WIDTH_DP), dp(SHORTCUTS_HEIGHT_DP)));
@@ -126,7 +166,8 @@ public final class PreviewView extends FrameLayout {
     /** @param slowdown 1 para la velocidad real */
     public void play(Prefs.Section section, Bundle settings, int slowdown) {
         stop();
-        if (section.style() == null) showPill(section, settings, slowdown);
+        if (section.title() == R.string.island_title) showIsland(settings, slowdown);
+        else if (section.style() == null) showPill(section, settings, slowdown);
         else if (section.style() == Prefs.EXIT_STYLE) playExit(settings, slowdown);
         else if (section.style() == Prefs.RIPPLE_STYLE) playRipple(settings, slowdown);
         else playBouncer(settings, slowdown);
@@ -143,9 +184,7 @@ public final class PreviewView extends FrameLayout {
         params.bottomMargin = dp(SHORTCUTS_BOTTOM_DP + 24) - pill.heightPx() / 2;
         pill.setLayoutParams(params);
         pill.setTranslationY(-dp(Prefs.PILL_OFFSET.get(settings)));
-        Track track = new Track(getContext().getString(R.string.sample_title),
-                getContext().getString(R.string.sample_artist), sampleArt(), true,
-                80_000, SystemClock.elapsedRealtime(), 1f, 200_000, true);
+        track = sampleTrack();
         pill.setTrack(track);
         showBubble(settings, pill.getVisibility() == VISIBLE);
         sheet.setSettings(settings);
@@ -160,6 +199,44 @@ public final class PreviewView extends FrameLayout {
         postDelayed(open, 700);
         postDelayed(close, 700 + 1500
                 + (long) Prefs.PILL_CARD_DURATION.get(settings) * slowdown);
+    }
+
+    private Track sampleTrack() {
+        return new Track(getContext().getString(R.string.sample_title),
+                getContext().getString(R.string.sample_artist), sampleArt(), true,
+                80_000, SystemClock.elapsedRealtime(), 1f, 200_000, true);
+    }
+
+    /** Aparece, se abre, se cierra y avisa de la carga; con lo que esté activado. */
+    private void showIsland(Bundle settings, int slowdown) {
+        shortcuts.setVisibility(VISIBLE);
+        pill.setVisibility(INVISIBLE);
+        bubble.setVisibility(INVISIBLE);
+        clock.setVisibility(INVISIBLE);
+        notifications.setVisibility(INVISIBLE);
+        for (View side : sides) side.setVisibility(INVISIBLE);
+        home.setAlpha(1f);
+        camera.setVisibility(VISIBLE);
+        float middle = dp(SHORTCUTS_WIDTH_DP) / 2f;
+        island.setHole(new RectF(middle - dp(CAMERA_DP) / 2f, dp(CAMERA_TOP_DP),
+                middle + dp(CAMERA_DP) / 2f, dp(CAMERA_TOP_DP + CAMERA_DP)));
+        island.setSettings(settings);
+        island.setSlowdown(slowdown);
+        if (!Prefs.ISLAND_ENABLED.get(settings)) return;
+        track = sampleTrack();
+        boolean music = Prefs.ISLAND_MUSIC.get(settings);
+        if (music) {
+            island.setItems(List.of(music()));
+            postDelayed(openIsland, 700 + 500L * slowdown);
+            postDelayed(closeIsland, 2700 + 1000L * slowdown);
+        }
+        if (Prefs.ISLAND_CHARGING.get(settings)) {
+            postDelayed(charge, music ? 3500 + 1500L * slowdown : 300);
+        }
+    }
+
+    private Happening music() {
+        return Happening.music("", track, null);
     }
 
     private void showBubble(Bundle settings, boolean above) {
@@ -201,6 +278,12 @@ public final class PreviewView extends FrameLayout {
         row.addView(bubble);
         row.setClipChildren(false); // Sus sombras se salen un poco.
         screen.addView(row, matchParent());
+        LayoutParams hole = new LayoutParams(dp(CAMERA_DP), dp(CAMERA_DP),
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        hole.topMargin = dp(CAMERA_TOP_DP);
+        screen.addView(camera, hole);
+        screen.addView(island, new LayoutParams(
+                LayoutParams.MATCH_PARENT, dp(IslandView.HEIGHT_DP)));
         screen.setPivotX(0f);
         screen.setPivotY(0f);
         screen.setScaleX(SHORTCUTS_SCALE);
@@ -254,7 +337,17 @@ public final class PreviewView extends FrameLayout {
         removeCallbacks(open);
         removeCallbacks(close);
         removeCallbacks(announce);
+        stopIsland();
         super.onDetachedFromWindow();
+    }
+
+    private void stopIsland() {
+        removeCallbacks(openIsland);
+        removeCallbacks(closeIsland);
+        removeCallbacks(charge);
+        island.setItems(List.of());
+        camera.setVisibility(INVISIBLE);
+        for (View side : sides) side.setVisibility(VISIBLE);
     }
 
     private static Bitmap sampleArt() {
@@ -341,6 +434,7 @@ public final class PreviewView extends FrameLayout {
         removeCallbacks(open);
         removeCallbacks(close);
         removeCallbacks(announce);
+        stopIsland();
         sheet.closeNow();
         showLockscreen();
     }
