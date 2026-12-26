@@ -6,9 +6,11 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.os.Bundle;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 
 import java.util.function.Consumer;
 
@@ -50,6 +52,27 @@ final class LevelBar extends View {
 
     boolean isDragging() {
         return dragging;
+    }
+
+    private static String words(float level) {
+        return Math.round(100 * level) + "%";
+    }
+
+    @Override
+    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        Spoken.bar(info, level.target(), words(level.target()));
+    }
+
+    @Override
+    public boolean performAccessibilityAction(int action, Bundle arguments) {
+        float next = Spoken.asked(level.target(), action, arguments);
+        if (Float.isNaN(next)) return super.performAccessibilityAction(action, arguments);
+        next = Math.max(LEAST, next);
+        setLevel(next);
+        onLevel.accept(next);
+        setStateDescription(words(next)); // Así lo lee.
+        return true;
     }
 
     @Override

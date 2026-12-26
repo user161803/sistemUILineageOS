@@ -46,6 +46,7 @@ import com.android.systemui.shade.NotificationShadeWindowView;
 
 import org.json.JSONObject;
 import org.junit.Before;
+import android.view.accessibility.AccessibilityNodeInfo;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -783,6 +784,40 @@ public class PillTest {
         idle(400);
         frame();
         assertEquals(1f, pill().getTransitionAlpha(), 0f);
+        assertNoErrors();
+    }
+
+    @Test
+    public void inAodItIsThereAtOnce() {
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        set(e -> e.putInt(Prefs.PILL_AOD.key(), 1));
+        media.statusBarStateController.mDozeAmount = 1f;
+        frame();
+        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
+        frame();
+        assertEquals("sin fundido, que se quedaría a medias", 1f, pill().getTransitionAlpha(), 0f);
+        assertNoErrors();
+    }
+
+    @Test
+    public void talkBackCanDoWhatTheFingerDoes() {
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
+        idle(400);
+        frame();
+        AccessibilityNodeInfo node = pill().createAccessibilityNodeInfo();
+        assertEquals("Playing", node.getStateDescription());
+        Map<Integer, String> told = new java.util.HashMap<>();
+        for (AccessibilityNodeInfo.AccessibilityAction action : node.getActionList()) {
+            told.put(action.getId(), String.valueOf(action.getLabel()));
+        }
+        assertEquals("Pause", told.get(AccessibilityNodeInfo.ACTION_CLICK));
+        assertEquals("Open the player", told.get(AccessibilityNodeInfo.ACTION_LONG_CLICK));
+        assertEquals("Open the player", told.get(AccessibilityNodeInfo.ACTION_EXPAND));
+        assertTrue(pill().performAccessibilityAction(AccessibilityNodeInfo.ACTION_EXPAND, null));
+        settle();
+        assertEquals("se abre del todo", 1f, progress(), 0.001f);
+        assertEquals("Player", card().getAccessibilityPaneTitle());
         assertNoErrors();
     }
 

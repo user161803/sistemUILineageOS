@@ -342,6 +342,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
             }
         });
 
+        sheet.setSpokenTitle("Player");
         root.getViewTreeObserver().addOnPreDrawListener(this);
         Linger linger = Prefs.PILL_LINGER.get(settings);
         nowPlaying = new NowPlaying(root.getContext(), linger, next -> guard(() -> {
@@ -565,7 +566,12 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         if (visible == wanted) return;
         wanted = visible;
         if (visible) pill.setVisibility(View.VISIBLE);
-        shown.springTo(visible ? 1f : 0f, FADE_MS);
+        fade(shown, visible ? 1f : 0f, dozeAmount() == 1f);
+    }
+
+    /** @param atOnce p. ej. con la pantalla siempre activa: el móvil se duerme y se quedaría a medias */
+    static void fade(Glide glide, float target, boolean atOnce) {
+        if (atOnce) glide.set(target); else glide.springTo(target, FADE_MS);
     }
 
     private Glide shown() {

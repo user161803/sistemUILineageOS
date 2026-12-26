@@ -30,6 +30,7 @@ import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import dev.sysuitweaks.anim.BouncerEffect;
@@ -167,6 +168,10 @@ public final class PreviewView extends FrameLayout {
         });
         showLockscreen();
     }
+
+    /** Es un dibujo: a TalkBack le basta con saber que se puede tocar. */
+    @Override
+    public void addChildrenForAccessibility(ArrayList<View> children) {}
 
     /** @param slowdown 1 para la velocidad real */
     public void play(Prefs.Section section, Bundle settings, int slowdown) {

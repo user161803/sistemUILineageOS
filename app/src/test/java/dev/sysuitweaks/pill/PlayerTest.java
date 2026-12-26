@@ -20,6 +20,10 @@ import android.widget.FrameLayout;
 import android.widget.TextView;
 
 import org.junit.Before;
+import android.animation.ValueAnimator;
+import android.view.accessibility.AccessibilityNodeInfo;
+import org.junit.After;
+import org.robolectric.RuntimeEnvironment;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -398,6 +402,85 @@ public class PlayerTest {
             }
         }
         return step / brightest;
+    }
+
+    private static void animations(float scale) {
+        ReflectionHelpers.callStaticMethod(ValueAnimator.class, "setDurationScale",
+                ReflectionHelpers.ClassParameter.from(float.class, scale));
+    }
+
+    @After
+    public void tearDown() {
+        animations(1f);
+    }
+
+    @Test
+    public void talkBackDrivesThePlayer() {
+        open(track("Mañana en la playa", SurfaceTest.art(0), true, 80_000));
+        View line = field(card, "line");
+        AccessibilityNodeInfo node = line.createAccessibilityNodeInfo();
+        assertEquals("android.widget.SeekBar", node.getClassName());
+        assertTrue(node.getStateDescription().toString(),
+                node.getStateDescription().toString().matches("01:2[0-9] of 03:20"));
+        assertEquals(40f, node.getRangeInfo().getCurrent(), 1f);
+        assertTrue(line.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null));
+        assertEquals("un cinco por ciento más", 91_500, seeks.get(0), 2000);
+        Bundle to = new Bundle();
+        to.putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, 75f);
+        line.performAccessibilityAction(
+                AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.getId(), to);
+        assertEquals(150_000, seeks.get(1), 1);
+        View play = field(card, "play");
+        assertEquals("Pause", play.getContentDescription());
+        sheet.setTrack(track("Mañana en la playa", SurfaceTest.art(0), false, 80_000));
+        assertEquals("Play", play.getContentDescription());
+    }
+
+    @Test
+    public void withoutAnimations_itIsJustThere() {
+        animations(0f);
+        pill.setTrack(track("Una", SurfaceTest.art(0), true, 0));
+        sheet.setTrack(track("Una", SurfaceTest.art(0), true, 0));
+        sheet.setOpen(true);
+        run(3 * FRAME_MS);
+        assertEquals(1f, glide(sheet, "progress"), 0f);
+        assertEquals(1f, card.getAlpha(), 0f);
+        ReflectionHelpers.callInstanceMethod(card, "turn",
+                ReflectionHelpers.ClassParameter.from(int.class, -1),
+                ReflectionHelpers.ClassParameter.from(float.class, -2000f));
+        assertEquals(List.of(PillView.Action.NEXT), actions);
+        assertEquals("la carátula no se va", 0f, glide(card, "aside"), 0f);
+        sheet.setTrack(track("Otra", SurfaceTest.art(1), true, 0));
+        assertEquals("Otra", this.<TextView>field(card, "title").getText().toString());
+        assertEquals(1f, glide(card, "naming"), 0f);
+        sheet.setOpen(false);
+        assertEquals(View.GONE, card.getVisibility());
+    }
+
+    /** Con la letra del sistema al doble, para revisarlo a ojo en app/build/previews. */
+    @Test
+    public void largeText_fits() throws Exception {
+        RuntimeEnvironment.setFontScale(2f);
+        setUp();
+        Bundle big = new Bundle();
+        big.putInt(Prefs.PILL_TEXT_SIZE.key(), Prefs.PILL_TEXT_SIZE.max());
+        pill.setSettings(big);
+        TextView text = field(pill, "text");
+        assertTrue("la letra cabe en la píldora: " + text.getTextSize(),
+                text.getTextSize() <= 0.71f * pill.heightPx());
+        pill.setSettings(Bundle.EMPTY);
+        Bitmap all = Bitmap.createBitmap(2 * WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(all);
+        pill.setTrack(track("Mañana en la playa", SurfaceTest.art(0), true, 80_000));
+        run(100);
+        snap(canvas, 0);
+        open(track("Mañana en la playa", SurfaceTest.art(0), true, 80_000));
+        sheet.setLyrics(song());
+        run(800);
+        snap(canvas, 1);
+        SurfaceTest.save(all, "player_large_text");
+        View cover = field(card, "cover");
+        assertTrue("a la carátula le queda sitio: " + cover.getHeight(), cover.getHeight() > WIDTH / 3);
     }
 
     /** Una lámina para mirarla: sonando, con el dedo en la barra, a medio pausar y en pausa. */

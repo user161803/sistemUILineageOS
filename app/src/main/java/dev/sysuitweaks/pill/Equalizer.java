@@ -1,11 +1,12 @@
 package dev.sysuitweaks.pill;
 
+import android.animation.ValueAnimator;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.os.SystemClock;
 import android.view.View;
 
-/** Tres barras que suben y bajan mientras suena algo. */
+/** Tres barras que suben y bajan mientras suena algo; sin animaciones, se quedan a distinta altura. */
 final class Equalizer {
     private final View view;
     private final int beatMs;
@@ -20,7 +21,8 @@ final class Equalizer {
 
     /** @param moving si no, se quedan bajas */
     void draw(Canvas canvas, float size, Paint paint, boolean moving) {
-        double t = SystemClock.uptimeMillis() / 1000.0;
+        boolean lively = moving && ValueAnimator.areAnimatorsEnabled();
+        double t = lively ? SystemClock.uptimeMillis() / 1000.0 : 0;
         float bar = size / 7f;
         for (int i = 0; i < 3; i++) {
             float level = moving ? (float) (0.55 + 0.4 * Math.sin(t * (5 + 2 * i) + 2 * i)) : 0.25f;
@@ -31,6 +33,6 @@ final class Equalizer {
         }
         // Solo uno pendiente: si cada dibujo dejara el suyo, tras una animación no pararían nunca.
         view.removeCallbacks(beat);
-        if (moving) view.postDelayed(beat, beatMs);
+        if (lively) view.postDelayed(beat, beatMs);
     }
 }

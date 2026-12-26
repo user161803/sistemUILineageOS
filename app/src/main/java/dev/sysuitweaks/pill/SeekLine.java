@@ -7,11 +7,13 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
+import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.format.DateUtils;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.TextView;
 
 import java.util.function.LongConsumer;
@@ -47,7 +49,10 @@ final class SeekLine extends View {
         this.elapsed = elapsed;
         this.total = total;
         this.onSeek = onSeek;
-        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        setContentDescription("Position");
+        // Los tiempos ya los dice la barra.
+        elapsed.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        total.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         colors();
     }
 
@@ -72,6 +77,29 @@ final class SeekLine extends View {
 
     static String time(long millis) {
         return DateUtils.formatElapsedTime(millis / 1000);
+    }
+
+    private String words(float value) {
+        return time((long) (value * track.duration())) + " of " + time(track.duration());
+    }
+
+    @Override
+    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        if (track == null || track.duration() <= 0) return;
+        if (track.seekable()) Spoken.bar(info, value, words(value));
+        else info.setStateDescription(words(value));
+    }
+
+    @Override
+    public boolean performAccessibilityAction(int action, Bundle arguments) {
+        float next = track == null || track.duration() <= 0 || !track.seekable() ? Float.NaN
+                : Spoken.asked(value, action, arguments);
+        if (Float.isNaN(next)) return super.performAccessibilityAction(action, arguments);
+        show(next);
+        onSeek.accept((long) (next * track.duration()));
+        setStateDescription(words(next)); // Así lo lee.
+        return true;
     }
 
     private void show(float next) {

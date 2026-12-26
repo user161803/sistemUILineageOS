@@ -6,6 +6,10 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
+import android.animation.ValueAnimator;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
+import org.junit.After;
 import android.app.Activity;
 import android.app.PendingIntent;
 import android.app.RemoteInput;
@@ -35,6 +39,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
@@ -224,6 +229,32 @@ public class IslandTest {
         return Happening.torch(level, icon(Color.WHITE), () -> { });
     }
 
+    private View handle() {
+        return ReflectionHelpers.getField(island, "handle");
+    }
+
+    private AccessibilityNodeInfo node(View view) {
+        return view.createAccessibilityNodeInfo();
+    }
+
+    /** @return qué dice TalkBack que pasa con eso, o null si no se puede hacer */
+    private static String told(AccessibilityNodeInfo node, int action) {
+        for (AccessibilityNodeInfo.AccessibilityAction one : node.getActionList()) {
+            if (one.getId() == action) return String.valueOf(one.getLabel());
+        }
+        return null;
+    }
+
+    private static void animations(float scale) {
+        ReflectionHelpers.callStaticMethod(ValueAnimator.class, "setDurationScale",
+                ReflectionHelpers.ClassParameter.from(float.class, scale));
+    }
+
+    @After
+    public void tearDown() {
+        animations(1f);
+    }
+
     private View find(String label) {
         ArrayList<View> found = new ArrayList<>();
         island.findViewsWithText(found, label, View.FIND_VIEWS_WITH_TEXT);
@@ -335,7 +366,7 @@ public class IslandTest {
         show(timer(300_000), music(true));
         assertEquals(1f, glide("apart"), 0f);
         assertTrue(width > alone);
-        assertEquals("Pasta, Temporizador, 05:00", island.getContentDescription().toString()
+        assertEquals("Pasta, Temporizador, 05:00", handle().getContentDescription().toString()
                 .replace("04:59", "05:00"));
         // El círculo de la derecha es la música.
         RectF main = shape();
@@ -348,10 +379,10 @@ public class IslandTest {
         // Al tocarlo se abre él, y al cerrarse vuelve a mandar el temporizador.
         tap(main.right + 40, 86);
         assertTrue(island.isOpen());
-        assertTrue(island.getContentDescription().toString().startsWith("Una canción"));
+        assertTrue(handle().getContentDescription().toString().startsWith("Una canción"));
         island.setOpen(false);
         run(1500);
-        assertTrue(island.getContentDescription().toString().startsWith("Pasta"));
+        assertTrue(handle().getContentDescription().toString().startsWith("Pasta"));
 
         show(music(true));
         assertEquals("ya no hay segunda", 0f, glide("apart"), 0f);
@@ -367,7 +398,7 @@ public class IslandTest {
     }
 
     private String told() {
-        return island.getContentDescription().toString().split(",")[0].split(" ")[0];
+        return handle().getContentDescription().toString().split(",")[0].split(" ")[0];
     }
 
     @Test
@@ -599,7 +630,7 @@ public class IslandTest {
         assertFalse("al cambiar de una a otra se cierra", island.isOpen());
         tap(540, 86);
         found.clear();
-        island.findViewsWithText(found, "Play or pause",
+        island.findViewsWithText(found, "Pause",
                 View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
         found.get(0).performClick();
         assertEquals(List.of(PillView.Action.PLAY_PAUSE), actions);
@@ -631,7 +662,7 @@ public class IslandTest {
         run(1500);
         assertFalse(island.isOpen());
         assertEquals("vuelve la música", 1f, glide("grown"), 0f);
-        assertTrue(island.getContentDescription().toString().startsWith("Una canción"));
+        assertTrue(handle().getContentDescription().toString().startsWith("Una canción"));
 
         show(note("a", "Otra vez"), music(true));
         assertTrue("una nueva vuelve a caer", island.isOpen());
@@ -726,7 +757,144 @@ public class IslandTest {
         run(1500);
         assertEquals(0f, glide("shake"), 0f);
         assertFalse(island.isOpen());
-        assertEquals("Ringer, Vibrate", island.getContentDescription());
+        assertEquals("Ringer, Vibrate", handle().getContentDescription());
+    }
+
+    @Test
+    public void withoutAnimations_nothingMoves() {
+        animations(0f);
+        island.setItems(List.of(timer(272_000), music(true)));
+        run(FRAME_MS);
+        assertEquals("ya está fuera", 1f, glide("grown"), 0f);
+        assertEquals("y la segunda, separada", 1f, glide("apart"), 0f);
+        assertEquals(0f, glide("recoil"), 0f);
+        swipe(-140);
+        assertEquals("cambia sin esperar", "Una", told());
+        assertEquals(1f, glide("apart"), 0f);
+        assertEquals(0f, glide("tug"), 0f);
+        run(500);
+        int before = drawn;
+        run(900);
+        assertEquals("el ecualizador está quieto", before, drawn);
+        island.setOpen(true);
+        assertEquals("la tarjeta sale entera", 1f, glide("open"), 0f);
+        assertEquals(1f, glide("drop"), 0f);
+        island.setOpen(false);
+        assertEquals(0f, glide("open"), 0f);
+        show(recording());
+        before = drawn;
+        run(900);
+        assertTrue("el punto de grabar no late", drawn - before <= 1);
+        show();
+        assertEquals(View.GONE, island.getVisibility());
+    }
+
+    @Test
+    public void talkBackReadsAndDrivesIt() {
+        show(timer(272_000), music(true));
+        assertFalse("ocupa mucho más de lo que se ve", island.isImportantForAccessibility());
+        AccessibilityNodeInfo node = node(handle());
+        assertEquals("android.widget.Button", node.getClassName());
+        assertEquals("Show more", told(node, AccessibilityNodeInfo.ACTION_CLICK));
+        String before = node.getContentDescription().toString();
+        run(3000);
+        assertNotEquals("lee la hora de ahora", before, node(handle()).getContentDescription().toString());
+        assertEquals("Open the app", told(node, AccessibilityNodeInfo.ACTION_LONG_CLICK));
+        RectF seen = shape();
+        assertEquals("está donde la isla", seen.left, handle().getLeft(), 2f);
+        assertEquals(seen.right, handle().getRight(), 2f);
+        assertEquals(seen.bottom, handle().getBottom(), 2f);
+
+        int next = 0x7e000001;
+        assertEquals("Switch to Una canción de nombre muy largo", told(node, next));
+        assertTrue(handle().performAccessibilityAction(next, null));
+        run(1500);
+        assertEquals("Una", told());
+
+        assertTrue(handle().performAccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, null));
+        run(1500);
+        assertTrue(island.isOpen());
+        node = node(handle());
+        assertEquals("Open the app", told(node, AccessibilityNodeInfo.ACTION_CLICK));
+        assertEquals("Close", told(node, AccessibilityNodeInfo.ACTION_COLLAPSE));
+        assertNull("abierta no se cambia", told(node, next));
+        assertTrue("va encima del título", handle().getTop() > HOLE.bottom);
+        assertEquals("Pause", ReflectionHelpers.<View>getField(island, "play").getContentDescription());
+        tap(HOLE.centerX(), handle().getTop() + 40);
+        assertEquals("no le quita los toques a la tarjeta", 1, opened.size());
+
+        island.setOpen(true);
+        run(1500);
+        handle().performAccessibilityAction(AccessibilityNodeInfo.ACTION_COLLAPSE, null);
+        run(1500);
+        assertFalse(island.isOpen());
+
+        show(note("a", "¿Vienes?"));
+        island.onRequestSendAccessibilityEvent(handle(), // Sin TalkBack, Android no lo manda.
+                AccessibilityEvent.obtain(AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED));
+        assertTrue("mientras la lee no se la quita", island.isBusy());
+        handle().performAccessibilityAction(AccessibilityNodeInfo.ACTION_DISMISS, null);
+        assertEquals(1, dismissed.size());
+        assertFalse(island.isBusy());
+    }
+
+    @Test
+    public void talkBackMovesTheTorch() {
+        show(torch(0.5f));
+        island.setOpen(true);
+        run(1500);
+        View bar = ReflectionHelpers.getField(island, "level");
+        AccessibilityNodeInfo node = node(bar);
+        assertEquals("android.widget.SeekBar", node.getClassName());
+        assertEquals(50f, node.getRangeInfo().getCurrent(), 0.1f);
+        assertEquals("50%", node.getStateDescription());
+        assertNull("no hay ninguna app detrás",
+                told(node(handle()), AccessibilityNodeInfo.ACTION_LONG_CLICK));
+        assertTrue(bar.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD, null));
+        assertEquals(0.55f, levels.get(levels.size() - 1), 0.001f);
+        for (int i = 0; i < 30; i++) {
+            bar.performAccessibilityAction(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD, null);
+        }
+        assertEquals("nunca se apaga del todo", 0.02f, levels.get(levels.size() - 1), 0.001f);
+    }
+
+    /** Con la letra del sistema al doble, para revisarlo a ojo en app/build/previews. */
+    @Test
+    public void largeText_fits() throws Exception {
+        RuntimeEnvironment.setFontScale(2f);
+        setUp();
+        Happening[] states = {timer(4_000_000), music(true), note("b", "¿Al final quedamos a las nueve en "
+                + "la puerta del cine o prefieres que pase yo a buscarte un poco antes?"), ringing(),
+                torch(0.6f), download(1f),
+                Happening.notice("Headphones", "Disconnected", icon(Color.WHITE), 0xFF5AA9FF), call()};
+        int tall = height();
+        Bitmap sheet = Bitmap.createBitmap(2 * WIDTH, states.length * tall, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(sheet);
+        canvas.drawColor(0xFFE9E4DC);
+        Paint black = new Paint(Paint.ANTI_ALIAS_FLAG);
+        for (int i = 0; i < states.length; i++) {
+            for (int side = 0; side < 2; side++) {
+                show();
+                show(states[i]);
+                island.setOpen(side == 1);
+                run(1500);
+                canvas.drawOval(side * WIDTH + HOLE.left, i * tall + HOLE.top, side * WIDTH + HOLE.right,
+                        i * tall + HOLE.bottom, black);
+                canvas.drawBitmap(draw(), side * WIDTH, i * tall, null);
+                if (side == 0 && states[i].kind() != Kind.NOTE) {
+                    RectF compact = shape();
+                    assertTrue(states[i].kind() + " deja sitio a la hora: " + compact,
+                            compact.left > 0.12f * WIDTH && compact.right < 0.88f * WIDTH);
+                } else {
+                    assertTrue(states[i].kind() + " cabe en su ventana", shape().bottom < tall);
+                }
+            }
+            View names = ReflectionHelpers.getField(island, "names");
+            View title = ReflectionHelpers.getField(island, "title");
+            assertTrue(states[i].kind() + ": queda sitio para el título: " + title.getWidth(),
+                    title.getWidth() > 0.3f * names.getWidth());
+        }
+        SurfaceTest.save(sheet, "island_large_text");
     }
 
     /** Lo que se va a ver en el móvil, para revisarlo a ojo en app/build/previews. */

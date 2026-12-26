@@ -460,12 +460,13 @@ final class BubbleHook {
         boolean visible = !known.isEmpty()
                 && (frame.doze() < 0.5f || Prefs.BUBBLE_AOD.get(settings));
         if (visible) bubble.setVisibility(View.VISIBLE);
-        shown.springTo(visible ? 1f : 0f, FADE_MS);
+        boolean asleep = frame.doze() == 1f;
+        PillHook.fade(shown, visible ? 1f : 0f, asleep);
         if (shown.get() == 0f && !visible) bubble.setVisibility(View.GONE);
         // La primera vez aparece ya en su sitio.
         float target = frame.pillShown() > 0f && frame.pill().getVisibility() == View.VISIBLE
                 || frame.warning() ? 1f : 0f;
-        if (shown.get() == 0f) lift.set(target); else lift.springTo(target, FADE_MS);
+        PillHook.fade(lift, target, asleep || shown.get() == 0f);
 
         PillView pill = frame.pill();
         float above = pill.heightPx() / 2f + dp(GAP_DP) + bubble.heightPx() / 2f;

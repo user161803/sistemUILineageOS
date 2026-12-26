@@ -1,5 +1,6 @@
 package dev.sysuitweaks.pill;
 
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.Configuration;
@@ -15,6 +16,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -136,6 +138,12 @@ public final class PlayerCard extends LinearLayout {
         setWillNotDraw(false);
 
         cover = new View(context) {
+            @Override
+            public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(info);
+                Spoken.button(info);
+            }
+
             @Override
             protected void onDraw(Canvas canvas) {
                 RectF place = coverSquare();
@@ -493,12 +501,18 @@ public final class PlayerCard extends LinearLayout {
 
     /** Pasa de canción con la carátula: se va por donde la lanza el dedo y la siguiente la sigue. */
     private void turn(int way, float speed) {
+        PillView.Action action = way < 0 ? PillView.Action.NEXT : PillView.Action.PREVIOUS;
+        if (!ValueAnimator.areAnimatorsEnabled()) {
+            aside.set(0f);
+            listener.onAction(action);
+            return;
+        }
         turning = way;
         changed = arrived = false;
         aside.springTo(way * cover.getWidth(), speed, TURN_MS);
         removeCallbacks(comeBack);
         postDelayed(comeBack, TURN_WAIT_MS);
-        listener.onAction(way < 0 ? PillView.Action.NEXT : PillView.Action.PREVIOUS);
+        listener.onAction(action);
     }
 
     /** Coloca la carátula apartada, y si ya se ha ido y hay otra canción, trae la suya. */
@@ -544,7 +558,7 @@ public final class PlayerCard extends LinearLayout {
     @Override
     public void onVisibilityAggregated(boolean isVisible) {
         super.onVisibilityAggregated(isVisible);
-        title.setSelected(isVisible);
+        title.setSelected(isVisible && ValueAnimator.areAnimatorsEnabled());
         if (!isVisible) {
             settle();
             aside.set(0f);

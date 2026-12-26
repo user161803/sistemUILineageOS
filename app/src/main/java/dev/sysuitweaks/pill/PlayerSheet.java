@@ -70,6 +70,11 @@ public final class PlayerSheet {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
+    /** TalkBack lo dice al abrirse, y se mete dentro. */
+    public void setSpokenTitle(String title) {
+        card.setAccessibilityPaneTitle(title);
+    }
+
     private void changed() {
         // Al final del recorrido ya solo se ve la píldora, y no puede quedarse con los toques.
         if (progress.get() < CLOSED && progress.target() == 0f) card.setVisibility(View.GONE);

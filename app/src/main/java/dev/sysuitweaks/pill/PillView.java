@@ -1,5 +1,6 @@
 package dev.sysuitweaks.pill;
 
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.Configuration;
@@ -11,10 +12,12 @@ import android.graphics.RectF;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -48,6 +51,10 @@ public final class PillView extends LinearLayout {
         void onRelease(float velocity);
     }
 
+    /** Lo más que puede ocupar la letra, respecto al alto. */
+    static final float TALLEST = 0.7f;
+    /** El tirón que la abre sin dedo, en dp por segundo. */
+    private static final int PULL_DP = 1000;
     /** Por debajo de esto la píldora se está yendo y no debe recibir toques. */
     private static final float TOUCHABLE_ALPHA = 0.9f;
 
@@ -98,7 +105,8 @@ public final class PillView extends LinearLayout {
         iconParams.setMarginEnd(dp(8));
         icon.setLayoutParams(iconParams);
         setPaddingRelative(icon.kind == Icon.NONE ? dp(14) : inset, 0, dp(14), 0);
-        text.setTextSize(Prefs.PILL_TEXT_SIZE.get(settings));
+        text.setTextSize(TypedValue.COMPLEX_UNIT_PX,
+                Type.fit(this, Prefs.PILL_TEXT_SIZE.get(settings), TALLEST * height));
         text.setTypeface(Type.of(this, settings, 500));
         surface.setSettings(settings);
         setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
@@ -143,7 +151,7 @@ public final class PillView extends LinearLayout {
         this.ambient = ambient;
         this.asleep = asleep;
         colors();
-        text.setSelected(moves()); // Solo se desplaza si está seleccionado.
+        text.setSelected(scrolls()); // Solo se desplaza si está seleccionado.
         invalidate();
         icon.invalidate();
     }
@@ -228,9 +236,10 @@ public final class PillView extends LinearLayout {
             // Volver a poner el mismo texto reiniciaría su desplazamiento.
             if (!value.contentEquals(text.getText())) text.setText(value);
             setContentDescription(value);
+            setStateDescription(track.playing() ? "Playing" : "Paused");
             icon.artwork.set(track.art(), !moves());
         }
-        text.setSelected(moves());
+        text.setSelected(scrolls());
         colors();
         invalidate();
         icon.invalidate();
@@ -238,6 +247,43 @@ public final class PillView extends LinearLayout {
 
     private boolean moves() {
         return ambient == 0f && !asleep;
+    }
+
+    private boolean scrolls() {
+        return moves() && ValueAnimator.areAnimatorsEnabled();
+    }
+
+    @Override
+    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        if (pull == null) return;
+        Spoken.button(info);
+        says(info, AccessibilityNodeInfo.ACTION_CLICK, Prefs.PILL_TAP.get(settings));
+        says(info, AccessibilityNodeInfo.ACTION_LONG_CLICK, Prefs.PILL_LONG_PRESS.get(settings));
+        if (pull.isAllowed()) says(info, AccessibilityNodeInfo.ACTION_EXPAND, Action.EXPAND);
+    }
+
+    private void says(AccessibilityNodeInfo info, int gesture, Action action) {
+        switch (action) {
+            case PLAY_PAUSE -> Spoken.says(info, gesture,
+                    track != null && track.playing() ? "Pause" : "Play");
+            case NEXT -> Spoken.says(info, gesture, "Next");
+            case PREVIOUS -> Spoken.says(info, gesture, "Previous");
+            case EXPAND -> Spoken.says(info, gesture, "Open the player");
+            case NOTHING -> info.removeAction(
+                    new AccessibilityNodeInfo.AccessibilityAction(gesture, null));
+        }
+    }
+
+    /** Con TalkBack no se puede tirar de ella: se tira por el usuario. */
+    @Override
+    public boolean performAccessibilityAction(int action, Bundle arguments) {
+        if (action != AccessibilityNodeInfo.ACTION_EXPAND || pull == null || !pull.isAllowed()) {
+            return super.performAccessibilityAction(action, arguments);
+        }
+        pull.onGrab();
+        pull.onRelease(-dp(PULL_DP));
+        return true;
     }
 
     private void colors() {

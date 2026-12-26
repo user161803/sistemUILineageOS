@@ -7,6 +7,7 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.view.View;
+import android.view.accessibility.AccessibilityNodeInfo;
 
 import java.util.function.Consumer;
 
@@ -57,7 +58,7 @@ final class RoundButton extends View {
         setContentDescription(switch (action) {
             case PREVIOUS -> "Previous";
             case NEXT -> "Next";
-            default -> "Play or pause";
+            default -> "Pause";
         });
         setOnClickListener(v -> onClick.accept(action));
     }
@@ -68,6 +69,7 @@ final class RoundButton extends View {
     }
 
     void setPlaying(boolean playing) {
+        setContentDescription(playing ? "Pause" : "Play");
         float next = playing ? 0f : 1f;
         if (isShown()) morph.springTo(next, MORPH_MS); else morph.set(next);
     }
@@ -82,6 +84,12 @@ final class RoundButton extends View {
         } else {
             if (pressed) press.springTo(1f, PRESS_MS); else press.throwTo(0f, 0f, RELEASE_MS);
         }
+    }
+
+    @Override
+    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        Spoken.button(info);
     }
 
     @Override

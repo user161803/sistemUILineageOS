@@ -1,6 +1,7 @@
 package dev.sysuitweaks.pill;
 
 import android.animation.TimeInterpolator;
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.ColorStateList;
@@ -33,6 +34,8 @@ import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.WindowInsets;
 import android.view.animation.PathInterpolator;
+import android.view.accessibility.AccessibilityEvent;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
@@ -175,6 +178,12 @@ public final class IslandView extends FrameLayout {
     private static final int SHAKE_MS = 260;
     private static final float SHAKE_BOUNCE = 0.16f;
     private static final float TINT_LUMINANCE = 0.035f;
+    /** Lo más que crece la letra junto a la cámara: ahí el sitio es el que es. */
+    private static final float LARGEST = 1.3f;
+    /** Lo que se deja siempre a cada lado para el reloj y los iconos del sistema. */
+    private static final int BAR_DP = 56;
+    /** Acción de TalkBack propia, con un número que Android no usa. */
+    private static final int ACTION_SWITCH = 0x7e000001;
 
     private final Listener listener;
     private final Surface surface = new Surface(this);
@@ -201,6 +210,7 @@ public final class IslandView extends FrameLayout {
     private final Artwork artwork = new Artwork(this, this::recolor);
     private final Equalizer equalizer = new Equalizer(this, BEAT_MS);
 
+    private final Handle handle;
     private final LinearLayout body;
     private final LinearLayout names;
     private final TextView title;
@@ -239,6 +249,8 @@ public final class IslandView extends FrameLayout {
     private Happening.Deed writing;
     private boolean keyboard;
     private boolean touching;
+    /** TalkBack está leyendo algo de aquí. */
+    private boolean explored;
     private boolean tucked;
     private boolean isOpen;
     /** 0 dentro de la cámara, 1 ensanchada. */
@@ -294,9 +306,9 @@ public final class IslandView extends FrameLayout {
         super(context);
         this.listener = listener;
         setVisibility(GONE);
-        // Para TalkBack; el dedo va por su cuenta.
-        setClickable(true);
-        setLongClickable(true);
+        // Ocupa mucho más de lo que se ve: TalkBack usa el mando y lo de dentro de la tarjeta.
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        handle = new Handle(context);
         // Al volver de escribir se queda con el foco, y Android oscurecería toda su ventana.
         setDefaultFocusHighlightEnabled(false);
         words.setTextAlign(Paint.Align.RIGHT);
@@ -316,6 +328,8 @@ public final class IslandView extends FrameLayout {
         names.setGravity(Gravity.CENTER_VERTICAL);
         names.addView(title);
         names.addView(text);
+        // Lo mismo que dice el mando.
+        names.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
 
         TextView elapsed = label();
         TextView total = label();
@@ -388,6 +402,7 @@ public final class IslandView extends FrameLayout {
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         params.leftMargin = params.rightMargin = dp(MARGIN_DP);
         addView(body, params);
+        addView(handle, new LayoutParams(0, 0, Gravity.TOP | Gravity.LEFT));
         haze.set(1f);
         mist.set(1f);
         setSettings(Bundle.EMPTY);
@@ -457,7 +472,7 @@ public final class IslandView extends FrameLayout {
 
     /** Si el usuario la tiene entre manos: no es momento de quitársela. */
     public boolean isBusy() {
-        return touching || writing != null;
+        return touching || writing != null || explored;
     }
 
     public boolean isWriting() {
@@ -567,7 +582,7 @@ public final class IslandView extends FrameLayout {
         grow(wanted && !isOpen && next.kind() != Happening.Kind.NOTE ? 1f : 0f, moves);
         part(rest != null && !isOpen && !trading, moves);
         claim(wanted, rest != null && !isOpen);
-        setContentDescription(describe(next));
+        handle.show(wanted, next);
         tick();
         invalidate();
     }
@@ -581,7 +596,7 @@ public final class IslandView extends FrameLayout {
             return;
         }
         if (target > 0f) {
-            postDelayed(shoot, FLARE_WAIT_MS * (long) slowdown);
+            after(FLARE_WAIT_MS, shoot);
         } else {
             flare.set(0f);
         }
@@ -599,8 +614,8 @@ public final class IslandView extends FrameLayout {
             recoil.set(0f);
             apart.set(parts ? 1f : 0f);
         } else if (parts) {
-            postDelayed(lean, RECOIL_WAIT_MS * (long) slowdown);
-            postDelayed(split, (RECOIL_WAIT_MS + RECOIL_MS) * (long) slowdown);
+            after(RECOIL_WAIT_MS, lean);
+            after(RECOIL_WAIT_MS + RECOIL_MS, split);
         } else if (trading) {
             apart.easeTo(0f, MERGE_MS * slowdown, SMOOTH);
             recoil.easeTo(0f, MERGE_MS * slowdown, SMOOTH);
@@ -610,17 +625,31 @@ public final class IslandView extends FrameLayout {
         }
     }
 
+    /** Espera su turno al paso que vayan las animaciones; si están quitadas, no espera. */
+    private void after(int millis, Runnable what) {
+        removeCallbacks(what);
+        long wait = (long) (millis * slowdown * ValueAnimator.getDurationScale());
+        if (wait > 0) postDelayed(what, wait); else what.run();
+    }
+
     /** @param step 1 para poner delante la siguiente, -1 para la anterior */
     private void cycle(int step) {
-        List<Happening> lasting = lasting();
-        int at = find(lasting, main);
-        if (trading || at < 0 || lasting.size() < 2) return;
+        Happening next = next(step);
+        if (trading || next == null) return;
         performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK);
-        upcoming = lasting.get(Math.floorMod(at + step, lasting.size()));
+        upcoming = next;
         trading = true;
         way = step;
         part(false, true);
-        postDelayed(trade, TRADE_WAIT_MS * (long) slowdown);
+        after(TRADE_WAIT_MS, trade);
+    }
+
+    /** @return la que se pondría delante, o null si no hay otra */
+    private Happening next(int step) {
+        List<Happening> lasting = lasting();
+        int at = find(lasting, main);
+        return at < 0 || lasting.size() < 2 ? null
+                : lasting.get(Math.floorMod(at + step, lasting.size()));
     }
 
     /** Con la segunda ya dentro, nadie ve que cambia. */
@@ -628,7 +657,7 @@ public final class IslandView extends FrameLayout {
         preferred = upcoming;
         upcoming = null;
         arrange(true);
-        postDelayed(traded, TRADE_MS * (long) slowdown);
+        after(TRADE_MS, traded);
     }
 
     private void traded() {
@@ -672,9 +701,9 @@ public final class IslandView extends FrameLayout {
             recolor();
             fill();
             body.setVisibility(VISIBLE);
-            title.setSelected(true);
+            title.setSelected(ValueAnimator.areAnimatorsEnabled());
             drop.bounceTo(1f, OPEN_MS * slowdown, OPEN_BOUNCE);
-            postDelayed(bloom, BLOOM_MS * (long) slowdown);
+            after(BLOOM_MS, bloom);
         } else {
             chosen = null;
             open.easeTo(0f, CLOSE_MS * slowdown, CLOSING);
@@ -704,6 +733,7 @@ public final class IslandView extends FrameLayout {
             }
         }
         claimed = width;
+        handle.place();
         listener.onSpace(region, width);
         rest();
     }
@@ -724,9 +754,15 @@ public final class IslandView extends FrameLayout {
         float room = thickness();
         String words = side(item);
         if (words == null) return room;
-        this.words.setTextSize(sp(TIME_SP));
-        // Con ceros, para que no cambie de ancho con cada cifra.
-        return Math.max(room, this.words.measureText(words.replaceAll("[0-9]", "0")) + dp(20));
+        float most = (getWidth() - hole.width()) / 2f - dp(BAR_DP);
+        float wide = Math.max(room, measure(words, TIME_SP) + dp(20));
+        return getWidth() == 0 ? wide : Math.min(wide, Math.max(room, most));
+    }
+
+    /** Con ceros, para que no cambie de ancho con cada cifra. */
+    private float measure(String side, int size) {
+        words.setTextSize(Type.fit(this, size, LARGEST * size * density()));
+        return words.measureText(side.replaceAll("[0-9]", "0"));
     }
 
     /** @return lo que se escribe a la derecha, o null si va un dibujo */
@@ -758,8 +794,10 @@ public final class IslandView extends FrameLayout {
         boolean music = track != null;
         boolean alone = !music && (card.kind() == Happening.Kind.NOTICE
                 || side(card) == null && card.progress() < 0f);
-        names.setPadding(dp(music ? ART_DP : ICON_DP) + dp(12), 0,
-                alone ? 0 : dp(music ? 40 : 88), 0);
+        String side = side(card);
+        int beside = music ? dp(40) : side == null ? dp(88)
+                : Math.max(dp(88), Math.round(measure(side, TIME_OPEN_SP)) + dp(12));
+        names.setPadding(dp(music ? ART_DP : ICON_DP) + dp(12), 0, alone ? 0 : beside, 0);
         spread(card.kind() == Happening.Kind.NOTE);
         names.setMinimumHeight(dp(ROW_DP));
         seek.setVisibility(music && track.duration() > 0 ? VISIBLE : GONE);
@@ -802,6 +840,7 @@ public final class IslandView extends FrameLayout {
         button.setText(deed.label());
         button.setGravity(Gravity.CENTER);
         style(button, 14, 600, 1f);
+        shrink(button);
         button.setBackground(ripple(round(deed.ends() ? Happening.Kind.RECORDING.color
                 : deed.starts() ? Happening.Kind.RINGING.color
                 : PillView.withAlpha(Color.WHITE, 0.16f))));
@@ -814,6 +853,15 @@ public final class IslandView extends FrameLayout {
         params.leftMargin = params.rightMargin = dp(4);
         button.setLayoutParams(params);
         return button;
+    }
+
+    /** Con la letra del sistema grande, antes de cortar lo que pone lo encoge, hasta su tamaño normal. */
+    private void shrink(TextView button) {
+        int least = Math.round(14 * density());
+        int most = Math.round(Math.min(button.getTextSize(), LARGEST * least));
+        if (most <= least) return;
+        button.setAutoSizeTextTypeUniformWithConfiguration(
+                least, most, 1, android.util.TypedValue.COMPLEX_UNIT_PX);
     }
 
     private GradientDrawable round(int color) {
@@ -895,9 +943,15 @@ public final class IslandView extends FrameLayout {
 
         DeedButton(Context context) {
             super(context);
-            setSingleLine();
+            setMaxLines(1); // Con setSingleLine() no podría encogerse.
             setEllipsize(TextUtils.TruncateAt.END);
             setIncludeFontPadding(false);
+        }
+
+        @Override
+        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            Spoken.button(info);
         }
 
         private void squeeze() {
@@ -911,6 +965,122 @@ public final class IslandView extends FrameLayout {
             super.setPressed(pressed);
             if (pressed) press.springTo(1f, 65); else press.bounceTo(0f, 275, 0.48f);
         }
+    }
+
+    /**
+     * Lo que lee y toca TalkBack en lugar de la isla: está justo donde ella, o encima del título de la
+     * tarjeta. Ni se dibuja ni atiende al dedo, que va por su cuenta.
+     */
+    private final class Handle extends View {
+        Handle(Context context) {
+            super(context);
+            setFocusable(false);
+            setVisibility(INVISIBLE);
+        }
+
+        void show(boolean wanted, Happening what) {
+            if (!wanted) explored = false;
+            setVisibility(wanted ? VISIBLE : INVISIBLE);
+            // Un aviso se va enseguida: que lo diga sin tener que ir a buscarlo.
+            setAccessibilityLiveRegion(what.kind() == Happening.Kind.NOTICE
+                    ? ACCESSIBILITY_LIVE_REGION_POLITE : ACCESSIBILITY_LIVE_REGION_NONE);
+            String words = describe(what);
+            if (!words.contentEquals(String.valueOf(getContentDescription()))) {
+                setContentDescription(words);
+            }
+        }
+
+        void place() {
+            if (main == null || hole.isEmpty()) return;
+            if (isOpen) {
+                place(dp(MARGIN_DP), openTop(), IslandView.this.getWidth() - dp(MARGIN_DP),
+                        openTop() + body.getPaddingTop() + names.getMeasuredHeight());
+                return;
+            }
+            float half = hole.width() / 2f + sideOf(main);
+            place(hole.centerX() - half, hole.centerY() - thickness() / 2f,
+                    hole.centerX() + half, hole.centerY() + thickness() / 2f);
+        }
+
+        /** También en sus medidas: si al recolocar la isla encogiera un instante, perdería el foco. */
+        private void place(float left, float top, float right, float bottom) {
+            LayoutParams params = (LayoutParams) getLayoutParams();
+            params.leftMargin = Math.round(left);
+            params.topMargin = Math.round(top);
+            params.width = Math.max(0, Math.round(right) - params.leftMargin);
+            params.height = Math.max(0, Math.round(bottom) - params.topMargin);
+            measure(MeasureSpec.makeMeasureSpec(params.width, MeasureSpec.EXACTLY),
+                    MeasureSpec.makeMeasureSpec(params.height, MeasureSpec.EXACTLY));
+            layout(params.leftMargin, params.topMargin, params.leftMargin + params.width,
+                    params.topMargin + params.height);
+        }
+
+        @Override
+        public boolean dispatchTouchEvent(MotionEvent event) {
+            return false;
+        }
+
+        @Override
+        public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+            super.onInitializeAccessibilityNodeInfo(info);
+            if (main == null || !wanted()) return;
+            Spoken.button(info);
+            info.setContentDescription(describe(main)); // El reloj sigue corriendo.
+            info.setClickable(true);
+            boolean leads = main.kind() != Happening.Kind.NOTICE
+                    && main.kind() != Happening.Kind.CHARGING && main.kind() != Happening.Kind.TORCH;
+            if (isOpen) {
+                if (leads) Spoken.says(info, AccessibilityNodeInfo.ACTION_CLICK, "Open the app");
+                Spoken.says(info, AccessibilityNodeInfo.ACTION_COLLAPSE, "Close");
+                Spoken.says(info, AccessibilityNodeInfo.ACTION_DISMISS, "Close");
+                return;
+            }
+            Spoken.says(info, AccessibilityNodeInfo.ACTION_CLICK, "Show more");
+            Spoken.says(info, AccessibilityNodeInfo.ACTION_EXPAND, "Show more");
+            if (leads) {
+                info.setLongClickable(true);
+                Spoken.says(info, AccessibilityNodeInfo.ACTION_LONG_CLICK, "Open the app");
+            }
+            Happening next = next(1);
+            if (next != null) Spoken.says(info, ACTION_SWITCH, "Switch to " + next.title());
+        }
+
+        @Override
+        public boolean performAccessibilityAction(int action, Bundle arguments) {
+            if (main == null || !wanted()) return super.performAccessibilityAction(action, arguments);
+            switch (action) {
+                case AccessibilityNodeInfo.ACTION_CLICK -> {
+                    if (isOpen) go(main); else expand(main);
+                }
+                case AccessibilityNodeInfo.ACTION_LONG_CLICK -> go(main);
+                case AccessibilityNodeInfo.ACTION_EXPAND -> expand(main);
+                case AccessibilityNodeInfo.ACTION_COLLAPSE, AccessibilityNodeInfo.ACTION_DISMISS ->
+                        putAway();
+                case ACTION_SWITCH -> cycle(1);
+                default -> {
+                    return super.performAccessibilityAction(action, arguments);
+                }
+            }
+            return true;
+        }
+    }
+
+    /** Cierra la tarjeta; si era una notificación, se va del todo. */
+    private void putAway() {
+        if (!isOpen) return;
+        Happening what = main;
+        explored = false;
+        setOpen(false);
+        if (what.kind() == Happening.Kind.NOTE) listener.onDismiss(what);
+    }
+
+    /** Mientras TalkBack esté leyendo la tarjeta, no se le quita. */
+    @Override
+    public boolean onRequestSendAccessibilityEvent(View child, AccessibilityEvent event) {
+        int type = event.getEventType();
+        if (type == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUSED) explored = true;
+        if (type == AccessibilityEvent.TYPE_VIEW_ACCESSIBILITY_FOCUS_CLEARED) explored = false;
+        return super.onRequestSendAccessibilityEvent(child, event);
     }
 
     private TextView label() {
@@ -1006,7 +1176,7 @@ public final class IslandView extends FrameLayout {
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
         body.offsetTopAndBottom(Math.round(openTop()) - body.getTop());
-        if (isOpen) claim(wanted(), false);
+        if (isOpen) claim(wanted(), false); else handle.place();
         invalidate();
     }
 
@@ -1279,7 +1449,7 @@ public final class IslandView extends FrameLayout {
 
     private void drawSide(Canvas canvas, Happening item, String side, float right, float y, int size,
             float alpha) {
-        words.setTextSize(sp(size));
+        words.setTextSize(Type.fit(this, size, LARGEST * size * density()));
         words.setColor(PillView.withAlpha(item.color(), alpha));
         canvas.drawText(side, right, y - (words.ascent() + words.descent()) / 2f, words);
     }
@@ -1304,7 +1474,7 @@ public final class IslandView extends FrameLayout {
         canvas.drawArc(glyph, -90f, 360f * clamp(item.progress()), false, paint);
         paint.setStyle(Paint.Style.FILL);
         if (now <= 0f) return;
-        words.setTextSize(sp(13));
+        words.setTextSize(Type.fit(this, 13, LARGEST * 13 * density()));
         words.setColor(PillView.withAlpha(Color.WHITE, alpha));
         String number = String.valueOf(Math.round(100 * item.progress()));
         canvas.drawText(number, glyph.centerX() + words.measureText(number) / 2f,
@@ -1320,7 +1490,7 @@ public final class IslandView extends FrameLayout {
 
     /** El punto de grabar late: se apaga y se enciende. */
     private float throb() {
-        if (!wanted()) return 1f;
+        if (!wanted() || !ValueAnimator.areAnimatorsEnabled()) return 1f;
         float phase = SystemClock.uptimeMillis() % (2 * THROB_MS) / (float) THROB_MS;
         removeCallbacks(throb);
         postDelayed(throb, BEAT_MS);
@@ -1555,30 +1725,11 @@ public final class IslandView extends FrameLayout {
         setOpen(true);
     }
 
-    @Override
-    public boolean performClick() {
-        super.performClick();
-        if (main == null || !wanted()) return true;
-        if (isOpen) go(main); else expand(main);
-        return true;
-    }
-
-    @Override
-    public boolean performLongClick() {
-        if (main != null && wanted()) go(main);
-        return true;
-    }
-
     private float density() {
         return getResources().getDisplayMetrics().density;
     }
 
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
-    }
-
-    private float sp(int value) {
-        return android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP,
-                value, getResources().getDisplayMetrics());
     }
 }

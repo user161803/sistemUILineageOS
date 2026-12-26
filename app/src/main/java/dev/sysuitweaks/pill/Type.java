@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.content.res.Resources;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.util.TypedValue;
 import android.view.View;
 
 import dev.sysuitweaks.Prefs;
@@ -17,6 +18,17 @@ final class Type {
         String family = Prefs.PILL_FONT.get(settings) ? system(view.getResources())
                 : "sans-serif";
         return Typeface.create(Typeface.create(family, Typeface.NORMAL), weight, false);
+    }
+
+    /**
+     * La letra del sistema puede ser enorme, y hay sitios que no crecen con ella.
+     *
+     * @param sp el tamaño elegido
+     * @param most lo más que cabe, en px
+     */
+    static float fit(View view, int sp, float most) {
+        return Math.min(most, TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp,
+                view.getResources().getDisplayMetrics()));
     }
 
     /** La que usa el resto de SystemUI, que en muchos móviles no es la de Android. */

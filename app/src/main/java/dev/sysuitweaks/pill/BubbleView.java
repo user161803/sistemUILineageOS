@@ -9,14 +9,15 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.TextPaint;
 import android.text.TextUtils;
-import android.util.TypedValue;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.accessibility.AccessibilityNodeInfo;
 
 import java.util.List;
 
@@ -55,7 +56,9 @@ public final class BubbleView extends View {
     private final Glide speech = Glide.fraction(this::invalidate);
     /** 0 con los iconos de antes, 1 con los de ahora. */
     private final Glide swap = Glide.fraction(this::invalidate);
-    private final Runnable hush = () -> speech.springTo(0f, CHANGE_MS);
+    private final Runnable hush = this::hush;
+    /** Cuándo deja de anunciar, según el reloj que sigue contando con el móvil dormido; 0 si calla. */
+    private long until;
     private Bundle settings = Bundle.EMPTY;
     private List<Drawable> icons = List.of();
     private String more = "";
@@ -79,8 +82,8 @@ public final class BubbleView extends View {
 
     public void setSettings(Bundle settings) {
         this.settings = settings;
-        text.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
-                Prefs.PILL_TEXT_SIZE.get(settings), getResources().getDisplayMetrics()));
+        text.setTextSize(Type.fit(this, Prefs.PILL_TEXT_SIZE.get(settings),
+                PillView.TALLEST * heightPx()));
         text.setTypeface(Type.of(this, settings, 500));
         surface.setSettings(settings);
         setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
@@ -121,7 +124,7 @@ public final class BubbleView extends View {
             more = rest;
             // Cambian mientras la cápsula se estira: se funden para que no se vean cortados.
             swap.set(0f);
-            swap.springTo(1f, CHANGE_MS);
+            move(swap, 1f);
         }
         setContentDescription(total == 1 ? "1 notification" : total + " notifications");
         invalidate();
@@ -132,17 +135,43 @@ public final class BubbleView extends View {
         int seconds = Prefs.BUBBLE_ANNOUNCE.get(settings);
         if (seconds == 0) return;
         announced = item;
-        speech.springTo(1f, CHANGE_MS);
+        move(speech, 1f);
+        until = SystemClock.elapsedRealtime() + seconds * 1000L;
         removeCallbacks(hush);
         postDelayed(hush, seconds * 1000L);
         announceForAccessibility(item.app() + ". " + item.text());
         invalidate();
     }
 
+    private void hush() {
+        until = 0;
+        move(speech, 0f);
+    }
+
+    /** Se puede llamar en cada fotograma. */
     public void setAmbient(float ambient) {
-        if (this.ambient == ambient) return;
-        this.ambient = ambient;
-        invalidate();
+        if (this.ambient != ambient) {
+            this.ambient = ambient;
+            for (Glide glide : new Glide[] {width, speech, swap}) move(glide, glide.target());
+            invalidate();
+        }
+        // Con el móvil dormido, la cuenta atrás se queda parada.
+        if (until > 0 && SystemClock.elapsedRealtime() >= until) hush();
+    }
+
+    /**
+     * En la pantalla siempre activa no se mueve nada: el móvil se duerme entre un fotograma y otro, y
+     * se quedaría a medias.
+     */
+    private void move(Glide glide, float target) {
+        if (ambient == 1f) glide.set(target); else glide.springTo(target, CHANGE_MS);
+    }
+
+    @Override
+    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        Spoken.button(info);
+        Spoken.says(info, AccessibilityNodeInfo.ACTION_CLICK, "Show");
     }
 
     public void setMaxWidth(float maxWidth) {
@@ -177,7 +206,7 @@ public final class BubbleView extends View {
         float wide = pad + size + gap + text.measureText(shown, 0, shown.length()) + side;
 
         // La primera vez aparece ya con su tamaño.
-        if (width.get() == 0f) width.set(compact); else width.springTo(compact, CHANGE_MS);
+        if (width.get() == 0f) width.set(compact); else move(width, compact);
         float say = speech.get();
         float now = Math.min(limit, width.get() + (Math.max(height, wide) - width.get()) * say);
         capsule.set((getWidth() - now) / 2f, 0f, (getWidth() + now) / 2f, height);
@@ -309,6 +338,7 @@ public final class BubbleView extends View {
     @Override
     protected void onDetachedFromWindow() {
         removeCallbacks(hush);
+        until = 0;
         speech.set(0f);
         super.onDetachedFromWindow();
     }

@@ -43,6 +43,7 @@ import com.android.systemui.statusbar.notification.stack.AnimationFilter;
 import com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout;
 
 import org.junit.Before;
+import dev.sysuitweaks.pill.Glide;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -451,6 +452,37 @@ public class BubbleTest {
         settle();
         said = (BubbleView.Item) XposedHelpers.getObjectField(bubble(), "announced");
         assertEquals("Luis", said.text());
+        assertNoErrors();
+    }
+
+    /** El móvil se duerme entre un fotograma y otro: lo que se moviera se quedaría a medias. */
+    @Test
+    public void nothingMovesInAod() {
+        enable();
+        post("a", "Ana", false);
+        idle(5000);
+        settle();
+        media.statusBarStateController.mDozeAmount = 1f;
+        frame();
+        draw();
+        float compact = bubble().boundsInParent().width();
+        post("b", "Luis", false);
+        frame();
+        draw();
+        for (String name : new String[] {"width", "speech", "swap"}) {
+            Glide glide = (Glide) XposedHelpers.getObjectField(bubble(), name);
+            assertFalse(name + " se mueve", glide.isMoving());
+        }
+        float wide = bubble().boundsInParent().width();
+        assertTrue("lo anuncia de una vez", wide > 1.5f * compact);
+
+        // Dormido, los avisos pendientes no llegan; solo se dibuja al cambiar el minuto.
+        org.robolectric.util.ReflectionHelpers.setField(bubble(), "until",
+                SystemClock.elapsedRealtime() - 1);
+        frame();
+        draw();
+        assertTrue("y al siguiente minuto calla, sin encogerse poco a poco",
+                bubble().boundsInParent().width() < 0.7f * wide);
         assertNoErrors();
     }
 

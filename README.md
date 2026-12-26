@@ -101,6 +101,18 @@ letting go opens or closes them, at both ends of the progress bar, when swiping 
 opening the island or swiping it to something else. You can turn it off in the advanced options, and it
 respects Android's touch feedback setting.
 
+## Accessibility
+
+- **Remove animations**: everything goes straight to its place, and the equalizer, the recording dot and long
+  titles stay still. The other animation speeds are respected too.
+- **Large text**: the cards, the player and the lyrics grow with the system font. Next to the camera and in
+  the pill, where space is fixed, text grows only as far as it fits.
+- **TalkBack**: reads the pill, the bubble, the player and the island, and offers as actions what the others
+  do with a gesture: opening the player, switching activity, or closing a card. The progress and brightness
+  bars work like any other slider. A notification isn't taken away while it's being read.
+- **Always-on display**: nothing moves there. The phone sleeps between one frame and the next, so changes
+  appear all at once.
+
 ## Install
 
 1. You need root and [Vector](https://github.com/JingMatrix/Vector) 2.1 or later (the successor to LSPosed;

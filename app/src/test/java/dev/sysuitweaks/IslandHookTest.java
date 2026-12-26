@@ -171,7 +171,7 @@ public class IslandHookTest {
         play();
         idle(1500);
         assertShown(true);
-        assertEquals("Canción, Artista", island().getContentDescription());
+        assertEquals("Canción, Artista", handle().getContentDescription());
         int wide = width();
         assertTrue("la barra le hace sitio: " + wide, wide > 200);
         assertEquals("en el centro de la cámara", 540f, ReflectionHelpers.<android.graphics.RectF>
@@ -341,7 +341,8 @@ public class IslandHookTest {
         enable();
         assertFalse(bannerFor(sbn("a", 50, builder("Ana").setOngoing(false).setContentText("Hola")
                 .setContentIntent(intent("chat")))));
-        island().performClick();
+        handle().performAccessibilityAction(
+                android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null);
         idle(1500);
         assertEquals("chat", Shadows.shadowOf(activity.getApplication())
                 .getNextStartedActivity().getAction());
@@ -483,7 +484,8 @@ public class IslandHookTest {
         idle(5000);
         assertShown(true);
         assertEquals("Flashlight, On", described());
-        island().performClick();
+        handle().performAccessibilityAction(
+                android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, null);
         idle(1000);
         ArrayList<View> found = new ArrayList<>();
         island().findViewsWithText(found, "Turn off", View.FIND_VIEWS_WITH_TEXT);
@@ -622,7 +624,7 @@ public class IslandHookTest {
     }
 
     private String described() {
-        return String.valueOf(island().getContentDescription());
+        return String.valueOf(handle().getContentDescription());
     }
 
     private void assertShown(boolean shown) {
@@ -631,6 +633,10 @@ public class IslandHookTest {
     }
 
     /** Está en su propia ventana. */
+    private View handle() {
+        return ReflectionHelpers.getField(island(), "handle");
+    }
+
     private static IslandView island() {
         try {
             Class<?> type = Class.forName("android.view.WindowManagerGlobal");
