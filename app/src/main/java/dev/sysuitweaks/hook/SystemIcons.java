@@ -12,7 +12,17 @@ final class SystemIcons {
     /** @return null si esta versión de Android no lo trae */
     @SuppressLint("DiscouragedApi")
     static Drawable get(Context context, String name) {
-        int id = Resources.getSystem().getIdentifier(name, "drawable", "android");
+        return load(context, Resources.getSystem().getIdentifier(name, "drawable", "android"));
+    }
+
+    /** Los de SystemUI; si alguno ya no está, null. */
+    @SuppressLint("DiscouragedApi")
+    static Drawable own(Context context, String name) {
+        return load(context, context.getResources().getIdentifier(
+                name, "drawable", context.getPackageName()));
+    }
+
+    private static Drawable load(Context context, int id) {
         Drawable found = id == 0 ? null : context.getDrawable(id);
         return found == null ? null : found.mutate();
     }

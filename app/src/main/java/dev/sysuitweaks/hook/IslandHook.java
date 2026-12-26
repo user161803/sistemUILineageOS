@@ -184,7 +184,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
     }
 
     /** Por el número de parámetros: sus tipos son internos de Android. */
-    private static void hook(ClassLoader loader, String type, String method, int parameters,
+    static void hook(ClassLoader loader, String type, String method, int parameters,
             XC_MethodHook hook) {
         for (Method found : XposedHelpers.findClass(type, loader).getDeclaredMethods()) {
             if (!found.getName().equals(method) || found.getParameterCount() != parameters) continue;

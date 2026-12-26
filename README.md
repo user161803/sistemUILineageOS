@@ -127,12 +127,32 @@ It's a window of SystemUI itself: no permissions, no service, no permanent notif
 it moves come from Droidbubble, part of [droidtools](https://github.com/Velocity081/droidtools): same timings
 and bounces; the code is our own.
 
+## Volume
+
+The volume buttons make the edge of the screen flow inwards, right next to them, like a thick black liquid with
+a glass tube inside that fills up to the level. It wobbles when the level changes and stretches when there's
+nothing left to turn up or down.
+
+Slide along it to change the level. Pull it away from the edge, or tap it, and it flows further to let out the
+rest: ring, notifications, alarms, the call you're in and the ringer mode. Push it back to the edge, or touch
+anywhere else, to put it away.
+
+It looks the same on the lock screen (that can be turned off), over the notification panel and in full screen,
+because it's in a window above all of them. You choose the side, how far down it is, its length and its color.
+With the phone sideways the buttons are no longer on that edge, so it's centered, and away from the camera.
+
+Android's panel still shows up with TalkBack or with a pinned app, and the warnings about listening too loud
+are always Android's. SystemUI asks for its panel from a single place,
+`VolumeDialogControllerImpl.C.onShowRequested()`, and that's where the module answers instead. If anything
+fails, the panel comes back on that same press.
+
 ## Settings
 
 Everything is under **Interface** in Android Settings, between Display and Wallpaper. The parts are also where
 you'd look for them, with their own switch and showing whether they're on:
 
 - **Notifications**: the island.
+- **Sound**: the volume.
 - **Lock screen**: the music pill, the notification bubble and the unlock animation.
 
 Settings search finds them too. The app icon opens the same page, and it works without Android Settings.

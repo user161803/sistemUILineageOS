@@ -19,6 +19,7 @@ import dev.sysuitweaks.pill.IslandView;
 import dev.sysuitweaks.pill.Linger;
 import dev.sysuitweaks.pill.Material;
 import dev.sysuitweaks.pill.PillView;
+import dev.sysuitweaks.pill.VolumeView;
 
 /**
  * Todos los ajustes: clave, valor por defecto, límites y en qué pantalla salen. Lo usan la app
@@ -278,6 +279,21 @@ public final class Prefs {
     /** Lo que sobresale de la cámara por arriba y por abajo. */
     public static final IntPref ISLAND_SIZE =
             new IntPref("island_size", R.string.island_size, 3, 0, 8, 1);
+    public static final BoolPref VOLUME_ENABLED =
+            new BoolPref("volume_enabled", R.string.volume_enabled, false);
+    public static final BoolPref VOLUME_LOCKED =
+            new BoolPref("volume_locked", R.string.volume_locked, true);
+    public static final EnumPref<VolumeView.Side> VOLUME_SIDE = new EnumPref<>(
+            "volume_side", R.string.volume_side, R.array.volume_side_names, VolumeView.Side.RIGHT);
+    /** Por donde caen los botones de un Pixel 9a. */
+    public static final IntPref VOLUME_HEIGHT =
+            new IntPref("volume_height", R.string.volume_height, 44, 15, 85, 1);
+    public static final EnumPref<VolumeView.Fill> VOLUME_COLOR = new EnumPref<>(
+            "volume_color", R.string.volume_color, R.array.volume_color_names,
+            VolumeView.Fill.WHITE);
+    public static final IntPref VOLUME_LENGTH =
+            new IntPref("volume_length", R.string.volume_length, 164, 130, 200, 2);
+
     public static final EnumPref<IslandView.Tint> ISLAND_TINT = new EnumPref<>(
             "island_tint", R.string.island_tint, R.array.island_tint_names,
             IslandView.Tint.CONTENT);
@@ -452,6 +468,13 @@ public final class Prefs {
                     new Row(ISLAND_CHIPS, true,
                             b -> ISLAND_ENABLED.get(b) && ISLAND_NOTES.get(b)),
                     new Row(ISLAND_BRACKETS, true, ISLAND_ENABLED::get))),
+            new Section("volume", R.string.volume_title, null, List.of(
+                    new Row(VOLUME_ENABLED, false, b -> true),
+                    new Row(VOLUME_LOCKED, false, VOLUME_ENABLED::get),
+                    new Row(VOLUME_SIDE, false, VOLUME_ENABLED::get),
+                    new Row(VOLUME_HEIGHT, false, VOLUME_ENABLED::get),
+                    new Row(VOLUME_COLOR, false, VOLUME_ENABLED::get),
+                    new Row(VOLUME_LENGTH, true, VOLUME_ENABLED::get))),
             // Lo que comparten todas.
             new Section("style", R.string.style, null, List.of(
                     new Row(MOTION, false, b -> true),

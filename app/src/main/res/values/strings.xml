@@ -3,9 +3,10 @@
     <string name="app_name">SysUI Tweaks</string>
     <!-- Lo que sale en los Ajustes de Android; las palabras clave son para su buscador. -->
     <string name="interface_title">Interface</string>
-    <string name="interface_summary">Island, music pill, unlock animations</string>
-    <string name="interface_keywords">sysui tweaks, systemui, island, pill, bubble, lock screen, animation, fingerprint effect, pin, pattern</string>
+    <string name="interface_summary">Island, volume, music pill, unlock animations</string>
+    <string name="interface_keywords">sysui tweaks, systemui, island, volume, pill, bubble, lock screen, animation, fingerprint effect, pin, pattern</string>
     <string name="island_keywords">dynamic island, camera, punch hole, heads up, banner, now playing, flashlight, charging</string>
+    <string name="volume_keywords">volume panel, slider, media, ring, alarm, silent, vibrate</string>
     <string name="pill_keywords">music, player, now playing, lyrics, media, lock screen</string>
     <string name="bubble_keywords">notifications, lock screen, icons, collapse</string>
     <string name="exit_keywords">lock screen, transition, effect, zoom, slide</string>
@@ -17,7 +18,7 @@
     <string name="original">Original</string>
     <string name="back">Back</string>
     <string name="active">SysUI Tweaks %1$s is active</string>
-    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble and camera island</string>
+    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble, camera island and volume</string>
     <string name="inactive">SystemUI isn\'t responding: the module isn\'t active. Enable it in Vector/LSPosed for “System UI”, then restart SystemUI or the phone. Until then, changes you make here won\'t show when unlocking.</string>
     <string name="outdated">You\'ve updated the app, but SystemUI is still running the previous version of the module. Restart it to load the new one.</string>
     <string name="restart">Restart SystemUI</string>
@@ -178,6 +179,13 @@
     <string name="pill_yield">Make way for important messages (fingerprint, security…)</string>
 
     <string name="haptics">Vibrate on gestures (pill, bubble and island)</string>
+    <string name="volume_title">Volume panel</string>
+    <string name="volume_enabled">Volume that flows out of the edge, instead of Android\'s panel</string>
+    <string name="volume_locked">Also on the lock screen</string>
+    <string name="volume_side">Side of the screen</string>
+    <string name="volume_height">Distance from the top: %1$d%%</string>
+    <string name="volume_color">Color</string>
+    <string name="volume_length">Length: %1$d</string>
     <string name="island_title">Island</string>
     <string name="island_enabled">Island around the camera while the phone is unlocked</string>
     <string name="island_music">Show what\'s playing</string>
@@ -302,6 +310,14 @@
         <item>Automatic</item>
         <item>Music</item>
         <item>The latest</item>
+    </string-array>
+    <string-array name="volume_side_names">
+        <item>Right</item>
+        <item>Left</item>
+    </string-array>
+    <string-array name="volume_color_names">
+        <item>White</item>
+        <item>System accent</item>
     </string-array>
     <string-array name="island_tint_names">
         <item>From what it shows</item>

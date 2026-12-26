@@ -3,7 +3,9 @@ package dev.sysuitweaks;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
+import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
@@ -40,11 +42,13 @@ import dev.sysuitweaks.anim.RippleEffect;
 import dev.sysuitweaks.pill.BubbleView;
 import dev.sysuitweaks.pill.Happening;
 import dev.sysuitweaks.pill.IslandView;
+import dev.sysuitweaks.pill.Loudness;
 import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.PlayerCard;
 import dev.sysuitweaks.pill.PlayerSheet;
 import dev.sysuitweaks.pill.Scenery;
 import dev.sysuitweaks.pill.Track;
+import dev.sysuitweaks.pill.VolumeView;
 
 /** Móvil en miniatura que reproduce los efectos con el mismo código que usa SystemUI. */
 public final class PreviewView extends FrameLayout {
@@ -84,6 +88,7 @@ public final class PreviewView extends FrameLayout {
     private final Runnable announce = this::announce;
     private final View camera = shape(0xFF000000, dp(CAMERA_DP / 2));
     private final IslandView island;
+    private final VolumeView volume;
     private final Runnable openIsland;
     private final Runnable closeIsland;
     private final Runnable charge;
@@ -150,6 +155,16 @@ public final class PreviewView extends FrameLayout {
             @Override
             public void onScreenChange() {}
         });
+        volume = new VolumeView(context, new VolumeView.Listener() {
+            @Override
+            public void onLevel(Loudness what, int level) {}
+
+            @Override
+            public void onRinger(int mode) {}
+
+            @Override
+            public void onSpace(Region touchable) {}
+        });
         openIsland = () -> island.setOpen(true);
         closeIsland = () -> island.setOpen(false);
         charge = () -> island.setItems(List.of(Happening.charging(0.83f, ""), music()));
@@ -178,6 +193,7 @@ public final class PreviewView extends FrameLayout {
         stop();
         if (section.key().equals("style")) tour(settings, slowdown);
         else if (section.key().equals("island")) showIsland(settings, slowdown);
+        else if (section.key().equals("volume")) showVolume(settings, slowdown);
         else if (section.style() == null) showPill(section, settings, slowdown);
         else if (section.style() == Prefs.EXIT_STYLE) playExit(settings, slowdown);
         else if (section.style() == Prefs.RIPPLE_STYLE) playRipple(settings, slowdown);
@@ -284,6 +300,38 @@ public final class PreviewView extends FrameLayout {
         }
     }
 
+    /** Como si se pulsara tres veces el botón de subir; después se tira de él. */
+    private void showVolume(Bundle settings, int slowdown) {
+        unlocked(settings, slowdown);
+        if (!Prefs.VOLUME_ENABLED.get(settings)) return;
+        VolumeView.Side side = Prefs.VOLUME_SIDE.get(settings);
+        LayoutParams params = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | (side == VolumeView.Side.RIGHT ? Gravity.RIGHT : Gravity.LEFT));
+        params.topMargin = VolumeView.top(getContext(), settings, dp(SHORTCUTS_HEIGHT_DP),
+                Prefs.VOLUME_HEIGHT.percent(settings));
+        volume.setSettings(settings);
+        volume.setSlowdown(slowdown);
+        volume.setSide(side);
+        volume.setLayoutParams(params);
+        for (int i = 0; i < 3; i++) {
+            Loudness media = new Loudness(3, "Media", null, 9 + 3 * i, 0, 25);
+            Loudness.Mix mix = new Loudness.Mix(media, List.of(media,
+                    new Loudness(2, "Ring", icon("ic_audio_ring_notif"), 5, 0, 7),
+                    new Loudness(5, "Notifications", icon("ic_audio_notification"), 3, 0, 7),
+                    new Loudness(4, "Alarms", icon("ic_audio_alarm"), 6, 1, 7)), 2);
+            later(500 + 400L * i * slowdown, () -> volume.show(mix));
+        }
+        later(500 + 1700L * slowdown, () -> volume.setOpen(true));
+        later(500 + 3900L * slowdown, volume::hide);
+    }
+
+    /** Uno de Android; en SystemUI son los suyos. Null si no está. */
+    @SuppressLint("DiscouragedApi")
+    private Drawable icon(String name) {
+        int id = Resources.getSystem().getIdentifier(name, "drawable", "android");
+        return id == 0 ? null : getContext().getDrawable(id).mutate();
+    }
+
     private Happening music() {
         return Happening.music("", track, null);
     }
@@ -335,6 +383,7 @@ public final class PreviewView extends FrameLayout {
         screen.addView(camera, hole);
         screen.addView(island, new LayoutParams(
                 LayoutParams.MATCH_PARENT, dp(IslandView.HEIGHT_DP)));
+        screen.addView(volume);
         screen.setPivotX(0f);
         screen.setPivotY(0f);
         screen.setScaleX(SHORTCUTS_SCALE * zoom);
@@ -425,6 +474,7 @@ public final class PreviewView extends FrameLayout {
         removeCallbacks(closeIsland);
         removeCallbacks(charge);
         island.setItems(List.of());
+        volume.vanish();
         camera.setVisibility(INVISIBLE);
         for (View side : sides) side.setVisibility(VISIBLE);
     }

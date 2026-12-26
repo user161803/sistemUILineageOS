@@ -32,6 +32,7 @@ public final class Main implements IXposedHookLoadPackage {
         install("PIN and pattern", () -> new BouncerHook().install(lpp.classLoader));
         install("pill", () -> new PillHook().install(lpp.classLoader));
         install("island", () -> new IslandHook().install(lpp.classLoader));
+        install("volume", () -> new VolumeHook().install(lpp.classLoader));
         install("rules for each app", () -> new AppsHook().install(lpp.classLoader));
     }
 
