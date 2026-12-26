@@ -1,11 +1,31 @@
 package dev.sysuitweaks;
 
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
+import org.robolectric.annotation.Implements;
+import org.robolectric.annotation.Implementation;
+import android.media.projection.MediaProjectionManager;
+import org.robolectric.annotation.ClassName;
+import android.app.PendingIntent;
+import android.app.Person;
+import android.app.RemoteInput;
+import android.bluetooth.BluetoothA2dp;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothProfile;
+import android.hardware.camera2.CameraManager;
+import android.media.AudioManager;
+import android.widget.EditText;
+import com.android.systemui.statusbar.notification.collection.NotificationEntry;
+import com.android.systemui.statusbar.notification.collection.coordinator.HeadsUpCoordinator;
+import java.util.ArrayList;
+import org.robolectric.shadows.ShadowCameraCharacteristics;
 import android.app.Activity;
 import android.app.Notification;
 import android.content.Context;
@@ -70,7 +90,8 @@ import dev.sysuitweaks.pill.IslandView;
 
 /** La isla dentro de SystemUI: cuándo sale, qué cuenta y qué cambia en la barra de estado. */
 @RunWith(RobolectricTestRunner.class)
-@Config(sdk = 35, qualifiers = "w411dp-h891dp-420dpi")
+@Config(sdk = 35, qualifiers = "w411dp-h891dp-420dpi",
+        shadows = IslandHookTest.Projections.class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 public class IslandHookTest {
     private static final int BAR = 0x7f000001;
@@ -87,10 +108,12 @@ public class IslandHookTest {
     private final CommandQueue queue = new CommandQueue();
     private final KeyguardStateControllerImpl keyguard = new KeyguardStateControllerImpl();
     private NotificationListener listener;
+    private final HeadsUpCoordinator coordinator = new HeadsUpCoordinator();
 
     @Before
     public void setUp() {
         ShadowChoreographer.setPaused(true);
+        Projections.active = null;
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
         XposedBridge.reset();
         XC_LoadPackage.LoadPackageParam lpp = new XC_LoadPackage.LoadPackageParam();
@@ -280,6 +303,252 @@ public class IslandHookTest {
         assertEquals(OWN_SPACE, width());
         assertSame(original, new ChipsVisibilityModel(original, true).chips);
         assertNoErrors();
+    }
+
+    @Test
+    public void notificationsFallInsteadOfTheBanner() {
+        assertTrue("sin la isla los enseña Android", bannerFor(message("a", 20, "Hola")));
+        enable();
+        play();
+        idle(1500);
+        StatusBarNotification first = message("a", 21, "Hola");
+        assertFalse("la isla se lo queda: " + XposedBridge.LOG, bannerFor(first));
+        assertTrue(island().isOpen());
+        assertEquals("Ana, Hola", described());
+        idle(5200);
+        assertFalse("se recoge sola", island().isOpen());
+        assertTrue(described().startsWith("Canción"));
+
+        assertFalse(bannerFor(first));
+        listener.onNotificationPosted(message("a", 21, "¿Estás?"), null);
+        idle(100);
+        assertEquals("se pone al día", "Ana, ¿Estás?", described());
+        listener.onNotificationRemoved(first, null, 1);
+        idle(1500);
+        assertFalse("si ya no está, tampoco aquí", island().isOpen());
+
+        assertFalse(bannerFor(first));
+        assertFalse(bannerFor(message("b", 22, "La nueva")));
+        assertEquals("manda la última", "Ana, La nueva", described());
+        send(Intent.ACTION_SCREEN_OFF);
+        send(Intent.ACTION_SCREEN_ON);
+        assertFalse(island().isOpen());
+        assertNoErrors();
+    }
+
+    @Test
+    public void tappingANotificationOpensItsApp() {
+        enable();
+        assertFalse(bannerFor(sbn("a", 50, builder("Ana").setOngoing(false).setContentText("Hola")
+                .setContentIntent(intent("chat")))));
+        island().performClick();
+        idle(1500);
+        assertEquals("chat", Shadows.shadowOf(activity.getApplication())
+                .getNextStartedActivity().getAction());
+        assertFalse(island().isOpen());
+        assertShown(false);
+        assertNotNull("aunque aquí no haya a quién avisar", island());
+    }
+
+    @Test
+    public void whenInDoubtAndroidShowsTheBanner() {
+        enable();
+        StatusBarNotification note = message("a", 21, "Hola");
+        assertTrue("lo ha pedido el usuario", banner(note, true));
+        coordinator.mHeadsUpManager.mIsShadeOrQsExpanded = true;
+        assertTrue("con el panel abierto", bannerFor(note));
+        coordinator.mHeadsUpManager.mIsShadeOrQsExpanded = false;
+        keyguard.notifyKeyguardState(true, false);
+        assertTrue("bloqueado", bannerFor(note));
+        keyguard.notifyKeyguardState(false, false);
+        assertTrue("sin nada que leer", bannerFor(sbn("a", 23, builder(null).setOngoing(false))));
+        assertTrue("una alarma", bannerFor(sbn("reloj", 24, builder("Alarma")
+                .setFullScreenIntent(intent("alarma"), true))));
+        Projections.active = Shadow.newInstanceOf(Projections.INFO);
+        assertTrue("al compartir pantalla", bannerFor(note));
+        Projections.active = null;
+        set(e -> e.putInt(Prefs.ISLAND_BANNERS.key(), 0));
+        assertTrue("desactivado", bannerFor(note));
+        set(e -> e.putInt(Prefs.ISLAND_BANNERS.key(), 1));
+
+        front("otra", false);
+        assertFalse("a pantalla completa también cae", bannerFor(note));
+        assertShown(true);
+        idle(7000);
+        assertShown(false);
+        assertNoErrors();
+
+        // Una versión de SystemUI que lo guarda de otra forma.
+        ReflectionHelpers.setField(coordinator, "mHeadsUpManager", null);
+        assertTrue("si algo no cuadra, tampoco se pierde", bannerFor(note));
+        assertTrue(XposedBridge.LOG.toString(), XposedBridge.LOG.stream()
+                .anyMatch(l -> l.contains("los avisos vuelven a Android")));
+        assertNotNull("y la isla sigue", island());
+    }
+
+    @Test
+    public void anIncomingCallWaitsForAnAnswer() {
+        enable();
+        Notification.Builder call = builder(null).setFullScreenIntent(intent("suena"), true)
+                .setStyle(Notification.CallStyle.forIncomingCall(
+                        new Person.Builder().setName("Luis").build(), intent("no"), intent("si")));
+        StatusBarNotification ringing = sbn("telefono", 30, call);
+        assertFalse("la enseña la isla: " + XposedBridge.LOG, bannerFor(ringing));
+        assertTrue(island().isOpen());
+        assertTrue(described(), described().contains("Llamada entrante"));
+        idle(20_000);
+        assertTrue("no se cansa de esperar", island().isOpen());
+        assertFalse(bannerFor(message("a", 31, "Hola")));
+        assertTrue("un mensaje no la tapa", described().contains("Llamada entrante"));
+
+        ArrayList<View> found = new ArrayList<>();
+        island().findViewsWithText(found, "Contestar", View.FIND_VIEWS_WITH_TEXT);
+        found.get(0).performClick();
+        idle(500);
+        assertEquals("si", Shadows.shadowOf(activity.getApplication())
+                .getNextStartedActivity().getAction());
+        assertEquals("y ahora el mensaje", "Ana, Hola", described());
+        assertNoErrors();
+    }
+
+    @Test
+    public void repliesGoToTheApp() {
+        enable();
+        RemoteInput input = new RemoteInput.Builder("texto").setLabel("Mensaje").build();
+        PendingIntent target = PendingIntent.getActivity(activity, 9, new Intent("responder"),
+                PendingIntent.FLAG_MUTABLE);
+        StatusBarNotification note = sbn("a", 40, builder("Ana").setOngoing(false)
+                .setContentText("¿Vienes?").addAction(new Notification.Action.Builder(
+                        null, "Responder", target).addRemoteInput(input).build()));
+        assertFalse(bannerFor(note));
+        ArrayList<View> found = new ArrayList<>();
+        island().findViewsWithText(found, "Responder", View.FIND_VIEWS_WITH_TEXT);
+        found.get(0).performClick();
+        assertEquals("el teclado necesita el foco", 0, flags()
+                & WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        idle(9000);
+        assertTrue("no se va mientras se escribe", island().isOpen());
+        ReflectionHelpers.<EditText>getField(island(), "field").setText("Ya voy");
+        ReflectionHelpers.<View>getField(island(), "sender").performClick();
+        Intent sent = Shadows.shadowOf(activity.getApplication()).getNextStartedActivity();
+        assertEquals("responder", sent.getAction());
+        assertEquals("Ya voy", String.valueOf(
+                RemoteInput.getResultsFromIntent(sent).getCharSequence("texto")));
+        idle(1500);
+        assertFalse(island().isOpen());
+        assertNotEquals("lo devuelve", 0, flags()
+                & WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        assertNoErrors();
+    }
+
+    @Test
+    public void changesAreToldForAMoment() {
+        enable();
+        tell(new Intent(AudioManager.RINGER_MODE_CHANGED_ACTION)
+                .putExtra(AudioManager.EXTRA_RINGER_MODE, AudioManager.RINGER_MODE_VIBRATE));
+        assertShown(true);
+        assertEquals("Timbre, Vibración", described());
+        tell(new Intent(Intent.ACTION_AIRPLANE_MODE_CHANGED).putExtra("state", true));
+        assertEquals("Modo avión, Activado", described());
+        idle(4000);
+        assertShown(false);
+        tell(new Intent(AudioManager.RINGER_MODE_CHANGED_ACTION)
+                .putExtra(AudioManager.EXTRA_RINGER_MODE, AudioManager.RINGER_MODE_VIBRATE));
+        assertShown(false);
+
+        BluetoothDevice device = BluetoothAdapter.getDefaultAdapter()
+                .getRemoteDevice("00:11:22:33:44:55");
+        Shadows.shadowOf(device).setAlias("Cascos");
+        Intent link = new Intent(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)
+                .putExtra(BluetoothDevice.EXTRA_DEVICE, device);
+        tell(new Intent(link).putExtra(BluetoothProfile.EXTRA_STATE, BluetoothProfile.STATE_CONNECTING));
+        assertShown(false);
+        tell(new Intent(link).putExtra(BluetoothProfile.EXTRA_STATE, BluetoothProfile.STATE_CONNECTED));
+        assertEquals("Cascos, Conectado", described());
+        idle(4000);
+        set(e -> e.putInt(Prefs.ISLAND_NOTICES.key(), 0));
+        assertFalse("desactivado ni escucha", tell(
+                new Intent(Intent.ACTION_AIRPLANE_MODE_CHANGED).putExtra("state", false)));
+        assertShown(false);
+        assertNoErrors();
+    }
+
+    @Test
+    public void torchStaysWhileItShines() throws Exception {
+        CameraManager cameras = activity.getSystemService(CameraManager.class);
+        Shadows.shadowOf(cameras).addCamera("0", ShadowCameraCharacteristics.newCameraCharacteristics());
+        enable();
+        assertShown(false);
+        cameras.setTorchMode("0", true);
+        idle(5000);
+        assertShown(true);
+        assertEquals("Linterna, Encendida", described());
+        island().performClick();
+        idle(1000);
+        ArrayList<View> found = new ArrayList<>();
+        island().findViewsWithText(found, "Apagar", View.FIND_VIEWS_WITH_TEXT);
+        found.get(0).performClick();
+        for (int i = 0; i < 100 && Shadows.shadowOf(cameras).getTorchMode("0"); i++) await();
+        assertFalse(Shadows.shadowOf(cameras).getTorchMode("0"));
+        idle(1500);
+        assertShown(false);
+        assertNoErrors();
+    }
+
+    /** Robolectric no trae el servicio de compartir pantalla. */
+    @Implements(MediaProjectionManager.class)
+    public static final class Projections {
+        static final String INFO = "android.media.projection.MediaProjectionInfo";
+        static Object active;
+
+        @Implementation
+        protected @ClassName(INFO) Object getActiveProjectionInfo() {
+            return active;
+        }
+    }
+
+    private int flags() {
+        return ((WindowManager.LayoutParams) island().getLayoutParams()).flags;
+    }
+
+    private PendingIntent intent(String action) {
+        return PendingIntent.getActivity(activity, action.hashCode(), new Intent(action),
+                PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static StatusBarNotification sbn(String app, int id, Notification.Builder builder) {
+        return new StatusBarNotification(app, app, id, null, 10_000 + id, 1, 0, builder.build(),
+                Process.myUserHandle(), System.currentTimeMillis());
+    }
+
+    private static StatusBarNotification message(String app, int id, String text) {
+        return sbn(app, id, builder("Ana: Ana").setOngoing(false).setContentText(text));
+    }
+
+    /** @return si lo ha acabado enseñando Android */
+    private boolean bannerFor(StatusBarNotification sbn) {
+        return banner(sbn, false);
+    }
+
+    private boolean banner(StatusBarNotification sbn, boolean asked) {
+        coordinator.shown.clear();
+        coordinator.bindForAsyncHeadsUp(new HeadsUpCoordinator.PostedEntry(
+                new NotificationEntry(sbn), asked));
+        idle(1000);
+        return !coordinator.shown.isEmpty();
+    }
+
+    /** @return si alguien lo escuchaba */
+    private boolean tell(Intent intent) {
+        boolean heard = false;
+        for (var receiver : Shadows.shadowOf(activity.getApplication()).getRegisteredReceivers()) {
+            if (!receiver.broadcastReceiver.getClass().getName().endsWith("Notices")
+                    || !receiver.intentFilter.hasAction(intent.getAction())) continue;
+            receiver.broadcastReceiver.onReceive(activity, intent);
+            heard = true;
+        }
+        idle(1000);
+        return heard;
     }
 
     /** Si algo falla, desaparece ella sola y SystemUI sigue como si nada. */

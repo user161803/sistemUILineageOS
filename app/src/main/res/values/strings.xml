@@ -83,6 +83,9 @@
     <string name="island_enabled">Isla alrededor de la cámara, con el móvil desbloqueado</string>
     <string name="island_music">Enseñar lo que suena</string>
     <string name="island_notes">Enseñar llamadas, temporizadores, grabaciones y descargas</string>
+    <string name="island_banners">Que las notificaciones y llamadas caigan de la isla, en lugar del aviso de Android</string>
+    <string name="island_torch">Enseñar la linterna encendida, con su intensidad</string>
+    <string name="island_notices">Avisar al cambiar Bluetooth, sonido, no molestar y modo avión</string>
     <string name="island_charging">Avisar al empezar a cargar</string>
     <string name="island_chips">Quitar de la barra de estado lo que ya enseña la isla</string>
     <string name="island_brackets">Un paréntesis a cada lado de la isla</string>

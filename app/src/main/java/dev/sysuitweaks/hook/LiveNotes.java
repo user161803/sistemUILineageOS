@@ -2,6 +2,7 @@ package dev.sysuitweaks.hook;
 
 import android.app.Notification;
 import android.app.PendingIntent;
+import android.app.RemoteInput;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.Drawable;
@@ -19,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import de.robv.android.xposed.XposedHelpers;
+import dev.sysuitweaks.pill.Faces;
 import dev.sysuitweaks.pill.Happening;
 import dev.sysuitweaks.pill.Happening.Clock;
 import dev.sysuitweaks.pill.Happening.Deed;
@@ -31,6 +33,9 @@ final class LiveNotes {
     /** Ocultas para las apps; ver Notification.CallStyle. */
     private static final String CALL_TYPE = "android.callType";
     private static final String HANG_UP = "android.hangUpIntent";
+    private static final String ANSWER = "android.answerIntent";
+    private static final String DECLINE = "android.declineIntent";
+    private static final int CALL_INCOMING = 1;
     private static final int CALL_ONGOING = 2;
     private static final int MOST_DEEDS = 3;
 
@@ -59,9 +64,89 @@ final class LiveNotes {
                 deeds(note), null);
     }
 
+    /**
+     * Una notificación que Android iba a enseñar como aviso.
+     *
+     * @return null si es mejor que la enseñe él
+     */
+    static Happening arriving(Context context, StatusBarNotification sbn) {
+        Notification note = sbn.getNotification();
+        Bundle extras = note.extras;
+        if (extras == null) return null;
+        String app = sbn.getPackageName();
+        String title = withoutRepeatedName(words(extras, Notification.EXTRA_TITLE));
+        int call = extras.getInt(CALL_TYPE, -1);
+        if (call == CALL_INCOMING) {
+            PendingIntent answer = extras.getParcelable(ANSWER, PendingIntent.class);
+            PendingIntent decline = extras.getParcelable(DECLINE, PendingIntent.class);
+            if (answer == null || decline == null) return null;
+            return new Happening(Kind.RINGING, sbn.getKey(), app,
+                    title.isEmpty() ? name(context, app) : title, "Llamada entrante",
+                    icon(context, sbn, Kind.RINGING), null, -1f, note.contentIntent,
+                    List.of(new Deed("Rechazar", decline, true),
+                            new Deed("Contestar", answer, false, true, null, null)), null);
+        }
+        // Las alarmas y las llamadas que no dicen cómo se contestan, tal como las enseñe su app.
+        if (call != -1 || note.fullScreenIntent != null
+                || Notification.CATEGORY_CALL.equals(note.category)) return null;
+        String text = message(extras);
+        // Sin nada que leer es que la app la dibuja a su manera.
+        if (title.isEmpty() && text.isEmpty()) return null;
+        return new Happening(Kind.NOTE, sbn.getKey(), app,
+                title.isEmpty() ? name(context, app) : title, text, face(context, sbn), null, -1f,
+                note.contentIntent, answers(note), null,
+                note.color == Notification.COLOR_DEFAULT ? 0 : note.color | 0xFF000000);
+    }
+
+    /** En un chat de dos, algunas apps ponen el nombre dos veces: «Ana: Ana». */
+    private static String withoutRepeatedName(String title) {
+        int cut = title.indexOf(": ");
+        if (cut <= 0) return title;
+        String first = title.substring(0, cut).trim();
+        return first.equalsIgnoreCase(title.substring(cut + 2).trim()) ? first : title;
+    }
+
+    private static String message(Bundle extras) {
+        List<Notification.MessagingStyle.Message> all =
+                Notification.MessagingStyle.Message.getMessagesFromBundleArray(
+                        extras.getParcelableArray(Notification.EXTRA_MESSAGES));
+        if (!all.isEmpty() && all.get(all.size() - 1).getText() != null) {
+            return all.get(all.size() - 1).getText().toString().trim();
+        }
+        String text = words(extras, Notification.EXTRA_TEXT);
+        return text.isEmpty() ? words(extras, Notification.EXTRA_BIG_TEXT) : text;
+    }
+
+    /** Responder lo primero; después, los demás botones que quepan. */
+    private static List<Deed> answers(Notification note) {
+        List<Deed> deeds = new ArrayList<>();
+        if (note.actions == null) return deeds;
+        for (Notification.Action action : note.actions) {
+            if (action.actionIntent == null || action.title == null) continue;
+            String label = action.title.toString();
+            RemoteInput[] inputs = action.getRemoteInputs();
+            if (inputs == null || inputs.length == 0) {
+                deeds.add(new Deed(label, action.actionIntent, false));
+            } else if (inputs[0].getAllowFreeFormInput()) {
+                deeds.add(0, new Deed(label, action.actionIntent, false, false, inputs, null));
+            }
+        }
+        return List.copyOf(deeds.subList(0, Math.min(MOST_DEEDS, deeds.size())));
+    }
+
+    private static Drawable face(Context context, StatusBarNotification sbn) {
+        Drawable app = icon(context, sbn, Kind.NOTE);
+        Icon photo = sbn.getNotification().getLargeIcon();
+        // Las que hay que ir a buscar a otra app harían esperar a SystemUI.
+        if (photo == null || photo.getType() == Icon.TYPE_URI
+                || photo.getType() == Icon.TYPE_URI_ADAPTIVE_BITMAP) return app;
+        Drawable loaded = photo.loadDrawable(context);
+        return loaded == null ? app : Faces.of(context, loaded, app);
+    }
+
     private static Kind kind(StatusBarNotification sbn, Clock clock) {
         Notification note = sbn.getNotification();
-        // Las que aún suenan las enseña Android en grande.
+        // Las que aún suenan llegan por otro lado, como aviso.
         int call = note.extras.getInt(CALL_TYPE, -1);
         boolean calling = call == CALL_ONGOING
                 || call == -1 && Notification.CATEGORY_CALL.equals(note.category);
@@ -144,7 +229,7 @@ final class LiveNotes {
 
     private static Drawable icon(Context context, StatusBarNotification sbn, Kind kind) {
         Icon small = sbn.getNotification().getSmallIcon();
-        if (kind == Kind.PROGRESS) {
+        if (kind == Kind.PROGRESS || kind == Kind.NOTE) {
             try {
                 return context.getPackageManager().getApplicationIcon(sbn.getPackageName())
                         .mutate();

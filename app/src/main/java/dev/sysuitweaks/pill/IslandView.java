@@ -2,7 +2,6 @@ package dev.sysuitweaks.pill;
 
 import android.animation.TimeInterpolator;
 import android.annotation.SuppressLint;
-import android.app.PendingIntent;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
@@ -25,13 +24,18 @@ import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.text.InputType;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.WindowInsets;
 import android.view.animation.PathInterpolator;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -43,8 +47,9 @@ import dev.sysuitweaks.Prefs;
 
 /**
  * Isla alrededor de la cámara: en reposo es el propio agujero, y cuando pasa algo se ensancha para
- * contarlo. Al tocarla se mete en la cámara y de ella cae una tarjeta, que se abre debajo. Ocupa todo el
- * ancho de su ventana, pero solo atiende al dedo donde se ve.
+ * contarlo. Al tocarla se mete en la cámara y de ella cae una tarjeta, que se abre debajo; las
+ * notificaciones y las llamadas caen solas. Ocupa todo el ancho de su ventana, pero solo atiende al dedo
+ * donde se ve.
  *
  * <p>Los tiempos y los rebotes son los de Droidbubble con su velocidad de serie.
  */
@@ -53,7 +58,18 @@ public final class IslandView extends FrameLayout {
     public interface Listener {
         void onOpen(Happening what);
 
-        void onDeed(PendingIntent intent);
+        void onDeed(Happening what, Happening.Deed deed);
+
+        default void onReply(Happening what, Happening.Deed deed, String text) {}
+
+        /** El teclado solo sale si la ventana puede tener el foco. */
+        default void onWriting(boolean writing) {}
+
+        /** @param level 0..1, la intensidad de la linterna */
+        default void onLevel(float level) {}
+
+        /** El usuario ha quitado de en medio la notificación que había caído. */
+        default void onDismiss(Happening what) {}
 
         void onAction(PillView.Action action);
 
@@ -143,6 +159,12 @@ public final class IslandView extends FrameLayout {
     /** Al soltarla por encima de esto sigue abierta. */
     private static final float STAYS = 0.7f;
     private static final int BEAT_MS = 50;
+    private static final int NOTE_LINES = 3;
+    private static final int DEED_DP = 42;
+    /** El meneo del icono al avisar de un cambio, en grados. */
+    private static final float SHAKE_PER_SECOND = 420f;
+    private static final int SHAKE_MS = 260;
+    private static final float SHAKE_BOUNCE = 0.16f;
     private static final float TINT_LUMINANCE = 0.035f;
 
     private final Listener listener;
@@ -178,7 +200,11 @@ public final class IslandView extends FrameLayout {
     private final SeekLine line;
     private final LinearLayout buttons;
     private final RoundButton play;
+    private final LevelBar level;
     private final LinearLayout deeds;
+    private final LinearLayout reply;
+    private final EditText field;
+    private final TextView sender;
 
     private Bundle settings = Bundle.EMPTY;
     private List<Happening> items = List.of();
@@ -191,6 +217,12 @@ public final class IslandView extends FrameLayout {
     private Happening leaving;
     /** La que ha abierto el usuario, aunque no sea la más importante. */
     private String chosen;
+    /** La última que ha caído sola: si el usuario la recoge, no vuelve a caer. */
+    private String fallen;
+    /** El botón de responder que se ha pulsado, mientras se escribe. */
+    private Happening.Deed writing;
+    private boolean keyboard;
+    private boolean touching;
     private boolean tucked;
     private boolean isOpen;
     /** 0 dentro de la cámara, 1 ensanchada. */
@@ -213,8 +245,13 @@ public final class IslandView extends FrameLayout {
     private final Glide mist = Glide.fraction(this::changed);
     /** Los grados que lleva girados la carátula. */
     private final Glide flip = new Glide(this::flipped, 1f);
-    private final Glide[] all = {grown, drop, open, apart, swap, side, recoil, flare, haze, mist, flip};
+    /** Lo ladeado que está el icono de un aviso, en grados. */
+    private final Glide shake = new Glide(this::changed, 0.1f);
+    private final Glide[] all = {
+            grown, drop, open, apart, swap, side, recoil, flare, haze, mist, flip, shake};
     private boolean both;
+    /** Lo que ocupaba la isla en la barra de estado antes de la notificación. */
+    private int claimed;
     private boolean brackets;
     private boolean fast;
     private int slowdown = 1;
@@ -239,6 +276,8 @@ public final class IslandView extends FrameLayout {
         // Para TalkBack; el dedo va por su cuenta.
         setClickable(true);
         setLongClickable(true);
+        // Al volver de escribir se queda con el foco, y Android oscurecería toda su ventana.
+        setDefaultFocusHighlightEnabled(false);
         words.setTextAlign(Paint.Align.RIGHT);
         words.setFontFeatureSettings("tnum");
         pen.setStyle(Paint.Style.STROKE);
@@ -278,14 +317,49 @@ public final class IslandView extends FrameLayout {
         addButton(play);
         addButton(new RoundButton(context, PillView.Action.NEXT, 32, listener::onAction));
         for (int i = 0; i < buttons.getChildCount(); i++) ((RoundButton) buttons.getChildAt(i)).lively();
+        level = new LevelBar(context, listener::onLevel);
         deeds = new LinearLayout(context);
+
+        field = new EditText(context);
+        field.setSingleLine();
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                | InputType.TYPE_TEXT_FLAG_AUTO_CORRECT);
+        field.setImeOptions(EditorInfo.IME_ACTION_SEND | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        field.setOnEditorActionListener((v, action, event) -> {
+            sendReply();
+            return true;
+        });
+        field.setPadding(dp(16), 0, dp(16), 0);
+        field.setBackground(round(PillView.withAlpha(Color.WHITE, 0.14f)));
+        sender = new DeedButton(context);
+        sender.setText("Enviar");
+        sender.setGravity(Gravity.CENTER);
+        sender.setPadding(dp(16), 0, dp(16), 0);
+        sender.setBackground(ripple(round(Happening.Kind.RINGING.color)));
+        sender.setOnClickListener(v -> sendReply());
+        reply = new LinearLayout(context);
+        reply.setBaselineAligned(false); // Son de letra distinta: bailarían.
+        reply.addView(field, new LinearLayout.LayoutParams(0, dp(DEED_DP), 1f));
+        LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(DEED_DP));
+        sendParams.leftMargin = dp(8);
+        reply.addView(sender, sendParams);
+        reply.setPadding(0, dp(12), 0, dp(4));
+        reply.setVisibility(GONE);
 
         body = new LinearLayout(context);
         body.setOrientation(LinearLayout.VERTICAL);
         body.addView(names);
         body.addView(seek);
         body.addView(buttons);
-        body.addView(deeds);
+        body.addView(level, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(46)));
+        LinearLayout.LayoutParams deedsParams = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        // Los botones llevan su propio aire: que el primero y el último lleguen al borde.
+        deedsParams.leftMargin = deedsParams.rightMargin = -dp(4);
+        body.addView(deeds, deedsParams);
+        body.addView(reply);
         body.setPadding(dp(PADDING_DP), dp(PADDING_DP), dp(PADDING_DP), dp(12));
         body.setAlpha(0f);
         body.setVisibility(INVISIBLE);
@@ -313,6 +387,9 @@ public final class IslandView extends FrameLayout {
         words.setTypeface(Type.of(this, settings, 600));
         style(title, 17, 700, 1f);
         style(text, 14, 500, PlayerCard.SOFT);
+        style(field, 15, 500, 1f);
+        field.setHintTextColor(PillView.withAlpha(Color.WHITE, 0.5f));
+        style(sender, 14, 600, 1f);
         for (int i = 0; i < seek.getChildCount(); i++) {
             if (!(seek.getChildAt(i) instanceof TextView time)) continue;
             time.setTextSize(12);
@@ -346,7 +423,19 @@ public final class IslandView extends FrameLayout {
     /** @param items de más a menos importante */
     public void setItems(List<Happening> items) {
         this.items = List.copyOf(items);
+        boolean still = false;
+        for (Happening item : items) still |= item.key().equals(fallen);
+        if (!still) fallen = null;
         arrange(true);
+    }
+
+    /** Si el usuario la tiene entre manos: no es momento de quitársela. */
+    public boolean isBusy() {
+        return touching || writing != null;
+    }
+
+    public boolean isWriting() {
+        return writing != null;
     }
 
     public boolean isOpen() {
@@ -375,11 +464,17 @@ public final class IslandView extends FrameLayout {
         boolean wanted = wanted();
         Happening next = main;
         Happening rest = null;
+        boolean falls = false;
         if (wanted) {
             next = items.get(0);
+            falls = next.kind().pops() && !next.key().equals(fallen);
+            if (falls) {
+                fallen = next.key();
+                chosen = fallen;
+            }
             for (Happening item : items) if (item.key().equals(chosen)) next = item;
             for (Happening item : items) {
-                if (item.isSameAs(next) || item.kind() == Happening.Kind.CHARGING) continue;
+                if (item.isSameAs(next) || item.kind().isBrief()) continue;
                 rest = item;
                 break;
             }
@@ -396,11 +491,21 @@ public final class IslandView extends FrameLayout {
             swap.set(1f);
         }
         if (other || !wanted) setOpenQuietly(false);
+        if (wanted && next.kind() == Happening.Kind.NOTICE
+                && (other || !next.text().equals(main.text()))) {
+            shake.set(0f);
+            shake.kick(SHAKE_PER_SECOND / slowdown, SHAKE_MS * slowdown, SHAKE_BOUNCE);
+        }
         if (isOpen && isShown() && isOtherSong(main, next)) {
             flip.set(0f);
             flip.easeTo(TURNS + TOO_FAR, FLIP_MS * slowdown, FLIPPING);
         }
         main = next;
+        if (falls) {
+            // Si había otra abierta, se cambia a la vista: que llegue desenfocada.
+            mist.set(1f);
+            setOpenQuietly(true);
+        }
         // Mientras se cierra sigue enseñando lo suyo.
         if (isOpen || !isCardOut() || card == null || card.isSameAs(next)) card = next;
         if (rest != null) second = rest;
@@ -414,8 +519,8 @@ public final class IslandView extends FrameLayout {
         float wide = sideOf(next);
         if (moves && isShown() && isOut()) side.bounceTo(wide, SPLIT_MS * slowdown, SPLIT_BOUNCE);
         else side.set(wide);
-        // Abierta, la isla y la segunda se quedan dentro de la cámara.
-        grow(wanted && !isOpen ? 1f : 0f, moves);
+        // Abierta, la isla y la segunda se quedan dentro de la cámara. Una notificación solo es tarjeta.
+        grow(wanted && !isOpen && next.kind() != Happening.Kind.NOTE ? 1f : 0f, moves);
         part(rest != null && !isOpen, moves);
         claim(wanted, rest != null && !isOpen);
         setContentDescription(describe(next));
@@ -485,6 +590,7 @@ public final class IslandView extends FrameLayout {
     private void setOpenQuietly(boolean opens) {
         if (isOpen == opens) return;
         isOpen = opens;
+        stopWriting();
         removeCallbacks(bloom);
         if (opens) {
             chosen = main.key();
@@ -510,7 +616,9 @@ public final class IslandView extends FrameLayout {
             float half = hole.width() / 2f + sideOf(main);
             float extra = both ? dp(GAP_DP) + thickness() : 0f;
             float sides = brackets ? dp(BRACKET_GAP_DP) + BRACKET_DP * density() : 0f;
-            width = Math.round(2f * (half + extra + sides));
+            // La notificación se va enseguida: que el reloj no se mueva dos veces.
+            if (main.kind() != Happening.Kind.NOTE) claimed = Math.round(2f * (half + extra + sides));
+            width = claimed;
             if (isOpen) {
                 region.set(dp(MARGIN_DP), Math.round(openTop()), getWidth() - dp(MARGIN_DP),
                         Math.round(openBottom()));
@@ -521,6 +629,7 @@ public final class IslandView extends FrameLayout {
                         Math.round(hole.centerY() + thickness() / 2f) + dp(4));
             }
         }
+        claimed = width;
         listener.onSpace(region, width);
         rest();
     }
@@ -549,6 +658,7 @@ public final class IslandView extends FrameLayout {
     /** @return lo que se escribe a la derecha, o null si va un dibujo */
     private static String side(Happening item) {
         if (item.clock() != null) return item.clock().text();
+        if (item.kind() == Happening.Kind.NOTICE) return item.text();
         return item.kind() == Happening.Kind.CHARGING ? percent(item) : null;
     }
 
@@ -560,7 +670,7 @@ public final class IslandView extends FrameLayout {
         String side = side(item);
         StringBuilder words = new StringBuilder(item.title());
         if (!item.text().isEmpty()) words.append(", ").append(item.text());
-        if (side != null) words.append(", ").append(side);
+        if (side != null && !side.equals(item.text())) words.append(", ").append(side);
         return words.toString();
     }
 
@@ -572,8 +682,11 @@ public final class IslandView extends FrameLayout {
         text.setVisibility(card.text().isEmpty() ? GONE : VISIBLE);
         Track track = card.track();
         boolean music = track != null;
+        boolean alone = !music && (card.kind() == Happening.Kind.NOTICE
+                || side(card) == null && card.progress() < 0f);
         names.setPadding(dp(music ? ART_DP : ICON_DP) + dp(12), 0,
-                dp(music ? 40 : 88), 0);
+                alone ? 0 : dp(music ? 40 : 88), 0);
+        spread(card.kind() == Happening.Kind.NOTE);
         names.setMinimumHeight(dp(ROW_DP));
         seek.setVisibility(music && track.duration() > 0 ? VISIBLE : GONE);
         buttons.setVisibility(music ? VISIBLE : GONE);
@@ -581,12 +694,28 @@ public final class IslandView extends FrameLayout {
             line.setTrack(track);
             play.setPlaying(track.playing());
         }
+        boolean levels = card.kind() == Happening.Kind.TORCH && card.progress() >= 0f;
+        level.setVisibility(levels ? VISIBLE : GONE);
+        if (levels) {
+            level.setColor(card.color());
+            level.setLevel(card.progress());
+        }
         if (card.deeds().equals(deeds.getTag())) return;
         deeds.setTag(card.deeds());
         deeds.removeAllViews();
         for (Happening.Deed deed : card.deeds()) deeds.addView(button(deed));
-        deeds.setVisibility(card.deeds().isEmpty() ? GONE : VISIBLE);
+        deeds.setVisibility(card.deeds().isEmpty() || writing != null ? GONE : VISIBLE);
         deeds.setPadding(0, dp(12), 0, dp(4));
+    }
+
+    /** Lo que dice una notificación se lee entero, no pasando de lado. */
+    private void spread(boolean lines) {
+        if (lines == (text.getMaxLines() == NOTE_LINES)) return;
+        text.setSingleLine(!lines);
+        if (lines) text.setMaxLines(NOTE_LINES);
+        text.setEllipsize(lines ? TextUtils.TruncateAt.END : TextUtils.TruncateAt.MARQUEE);
+        text.setHorizontalFadingEdgeEnabled(!lines);
+        text.setLineSpacing(lines ? dp(2) : 0f, 1f);
     }
 
     /** Volver a poner el mismo texto reiniciaría su desplazamiento. */
@@ -595,22 +724,95 @@ public final class IslandView extends FrameLayout {
     }
 
     private View button(Happening.Deed deed) {
-        int color = deed.ends() ? Happening.Kind.RECORDING.color : Color.WHITE;
         TextView button = new DeedButton(getContext());
         button.setText(deed.label());
         button.setGravity(Gravity.CENTER);
         style(button, 14, 600, 1f);
-        GradientDrawable back = new GradientDrawable();
-        back.setCornerRadius(dp(21));
-        back.setColor(deed.ends() ? color : PillView.withAlpha(color, 0.16f));
-        button.setBackground(new RippleDrawable(
-                ColorStateList.valueOf(PillView.withAlpha(Color.WHITE, 0.25f)), back, null));
+        button.setBackground(ripple(round(deed.ends() ? Happening.Kind.RECORDING.color
+                : deed.starts() ? Happening.Kind.RINGING.color
+                : PillView.withAlpha(Color.WHITE, 0.16f))));
         button.setPadding(dp(10), 0, dp(10), 0);
-        button.setOnClickListener(v -> listener.onDeed(deed.intent()));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        Happening owner = card;
+        button.setOnClickListener(v -> {
+            if (deed.reply() != null) write(deed); else listener.onDeed(owner, deed);
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(DEED_DP), 1f);
         params.leftMargin = params.rightMargin = dp(4);
         button.setLayoutParams(params);
         return button;
+    }
+
+    private GradientDrawable round(int color) {
+        GradientDrawable back = new GradientDrawable();
+        back.setCornerRadius(dp(DEED_DP) / 2f);
+        back.setColor(color);
+        return back;
+    }
+
+    private static RippleDrawable ripple(GradientDrawable back) {
+        return new RippleDrawable(
+                ColorStateList.valueOf(PillView.withAlpha(Color.WHITE, 0.25f)), back, null);
+    }
+
+    /** Cambia los botones por el hueco de escribir. */
+    private void write(Happening.Deed deed) {
+        if (!isOpen) return;
+        writing = deed;
+        keyboard = false;
+        CharSequence hint = deed.reply()[0].getLabel();
+        field.setHint(TextUtils.isEmpty(hint) ? deed.label() : hint);
+        field.setText("");
+        deeds.setVisibility(GONE);
+        reply.setVisibility(VISIBLE);
+        listener.onWriting(true);
+        field.requestFocus();
+        showKeyboard();
+    }
+
+    /** Hasta que la ventana no tiene el foco, no hace caso. */
+    private void showKeyboard() {
+        if (writing == null || !hasWindowFocus()) return;
+        post(() -> {
+            if (writing != null) keys().showSoftInput(field, 0);
+        });
+    }
+
+    private InputMethodManager keys() {
+        return getContext().getSystemService(InputMethodManager.class);
+    }
+
+    private void sendReply() {
+        String words = field.getText().toString().trim();
+        if (writing == null || words.isEmpty()) return;
+        Happening.Deed deed = writing;
+        Happening what = card;
+        stopWriting();
+        listener.onReply(what, deed, words);
+    }
+
+    private void stopWriting() {
+        if (writing == null) return;
+        writing = null;
+        keys().hideSoftInputFromWindow(getWindowToken(), 0);
+        field.clearFocus();
+        reply.setVisibility(GONE);
+        deeds.setVisibility(deeds.getChildCount() == 0 ? GONE : VISIBLE);
+        listener.onWriting(false);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) showKeyboard();
+    }
+
+    /** Al esconder el teclado, con atrás o como sea, se deja de escribir. */
+    @Override
+    public WindowInsets onApplyWindowInsets(WindowInsets insets) {
+        boolean shown = insets.isVisible(WindowInsets.Type.ime());
+        if (keyboard && !shown) post(this::stopWriting);
+        keyboard = shown;
+        return super.onApplyWindowInsets(insets);
     }
 
     /** Se hunde de golpe al pulsarlo y rebota al soltarlo. */
@@ -655,7 +857,7 @@ public final class IslandView extends FrameLayout {
     }
 
     private int color(Happening item) {
-        return item.kind() == Happening.Kind.MUSIC ? artwork.palette.main() : item.kind().color;
+        return item.kind() == Happening.Kind.MUSIC ? artwork.palette.main() : item.color();
     }
 
     /** Arriba es negra, como la isla de la que sale. */
@@ -948,7 +1150,10 @@ public final class IslandView extends FrameLayout {
         }
         float right = compact.right - dp(INSET_DP);
         glyph.set(right - size, y - size / 2f, right, y + size / 2f);
-        if (item.track() != null) drawBeat(canvas, item, alpha); else drawRing(canvas, item, alpha, 0f);
+        if (item.track() != null) drawBeat(canvas, item, alpha);
+        else if (item.progress() >= 0f) drawRing(canvas, item, alpha, 0f);
+        else drawDot(canvas, item.color(), glyph.centerX(), y, size / 5f,
+                    item.kind() == Happening.Kind.RINGING, alpha);
     }
 
     /** Lo que la tarjeta lleva dibujado a los lados del texto. */
@@ -965,9 +1170,12 @@ public final class IslandView extends FrameLayout {
         float right = opened.right - dp(PADDING_DP);
         String side = side(card);
         if (side != null) {
+            // Un aviso ya lo dice debajo del título.
+            if (card.kind() == Happening.Kind.NOTICE) return;
             drawSide(canvas, card, side, right, y, TIME_OPEN_SP, alpha);
             return;
         }
+        if (!music && card.progress() < 0f) return;
         float width = dp(music ? 28 : ICON_DP);
         glyph.set(right - width, y - width / 2f, right, y + width / 2f);
         if (music) drawBeat(canvas, card, alpha); else drawRing(canvas, card, alpha, 1f);
@@ -988,7 +1196,7 @@ public final class IslandView extends FrameLayout {
     private void drawSide(Canvas canvas, Happening item, String side, float right, float y, int size,
             float alpha) {
         words.setTextSize(sp(size));
-        words.setColor(PillView.withAlpha(item.kind().color, alpha));
+        words.setColor(PillView.withAlpha(item.color(), alpha));
         canvas.drawText(side, right, y - (words.ascent() + words.descent()) / 2f, words);
     }
 
@@ -1006,9 +1214,9 @@ public final class IslandView extends FrameLayout {
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(stroke);
         paint.setStrokeCap(Paint.Cap.ROUND);
-        paint.setColor(PillView.withAlpha(item.kind().color, 0.28f * alpha));
+        paint.setColor(PillView.withAlpha(item.color(), 0.28f * alpha));
         canvas.drawOval(glyph, paint);
-        paint.setColor(PillView.withAlpha(item.kind().color, alpha));
+        paint.setColor(PillView.withAlpha(item.color(), alpha));
         canvas.drawArc(glyph, -90f, 360f * clamp(item.progress()), false, paint);
         paint.setStyle(Paint.Style.FILL);
         if (now <= 0f) return;
@@ -1017,6 +1225,13 @@ public final class IslandView extends FrameLayout {
         String number = String.valueOf(Math.round(100 * item.progress()));
         canvas.drawText(number, glyph.centerX() + words.measureText(number) / 2f,
                 glyph.centerY() - (words.ascent() + words.descent()) / 2f, words);
+    }
+
+    private void drawDot(Canvas canvas, int color, float x, float y, float radius, boolean beats,
+            float alpha) {
+        float throb = beats ? throb() : 1f;
+        paint.setColor(PillView.withAlpha(color, lerp(0.35f, 1f, throb) * alpha));
+        canvas.drawCircle(x, y, radius * lerp(0.94f, 1f, throb), paint);
     }
 
     /** El punto de grabar late: se apaga y se enciende. */
@@ -1031,7 +1246,7 @@ public final class IslandView extends FrameLayout {
     /** Lo que lo identifica: la carátula, el icono de la app o su silueta. */
     private void drawLeft(Canvas canvas, Happening item, float corner, float alpha) {
         if (alpha <= 0f) return;
-        int color = item.kind().color;
+        int color = item.color();
         float size = glyph.width();
         canvas.save();
         canvas.translate(glyph.left, glyph.top);
@@ -1050,17 +1265,18 @@ public final class IslandView extends FrameLayout {
             case RECORDING -> {
                 paint.setColor(PillView.withAlpha(color, 0.25f * alpha));
                 canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint);
-                float throb = throb();
-                paint.setColor(PillView.withAlpha(color, lerp(0.35f, 1f, throb) * alpha));
-                canvas.drawCircle(size / 2f, size / 2f, size / 4f * lerp(0.94f, 1f, throb), paint);
+                drawDot(canvas, color, size / 2f, size / 2f, size / 4f, true, alpha);
             }
-            case PROGRESS -> drawIcon(canvas, item, 0f, size, alpha);
+            case PROGRESS, NOTE -> drawIcon(canvas, item, 0f, size, alpha);
             default -> {
                 paint.setColor(PillView.withAlpha(color, 0.25f * alpha));
                 canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint);
                 if (item.icon() != null) {
                     item.icon().setColorFilter(
                             new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+                }
+                if (item.kind() == Happening.Kind.NOTICE) {
+                    canvas.rotate(shake.get(), size / 2f, size / 2f);
                 }
                 drawIcon(canvas, item, 0.2f * size, size, alpha);
             }
@@ -1078,10 +1294,21 @@ public final class IslandView extends FrameLayout {
     }
 
     @Override
+    public boolean dispatchTouchEvent(MotionEvent event) {
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN -> touching = true;
+            case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> touching = false;
+            default -> { }
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    @Override
     public boolean onInterceptTouchEvent(MotionEvent event) {
         if (!isOpen) return true;
         finger.track(event);
-        if (event.getActionMasked() != MotionEvent.ACTION_MOVE || line.isDragging()) return false;
+        if (event.getActionMasked() != MotionEvent.ACTION_MOVE || line.isDragging()
+                || level.isDragging()) return false;
         boolean up = -finger.down() > slop() && -finger.down() > Math.abs(finger.right());
         if (up) grab();
         return up;
@@ -1092,7 +1319,8 @@ public final class IslandView extends FrameLayout {
     public boolean onTouchEvent(MotionEvent event) {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_OUTSIDE) {
-            setOpen(false);
+            // Lo que cae solo llega mientras se usa otra cosa: seguir usándola no lo quita.
+            if (main != null && !main.kind().pops()) setOpen(false);
             return false;
         }
         finger.track(event);
@@ -1171,8 +1399,10 @@ public final class IslandView extends FrameLayout {
             if (closes) {
                 isOpen = false;
                 chosen = null;
+                stopWriting();
                 open.springTo(0f, perSecond, LET_GO_MS);
                 drop.springTo(0f, perSecond, LET_GO_MS);
+                if (main.kind() == Happening.Kind.NOTE) listener.onDismiss(main);
                 arrange(true);
             } else {
                 open.springTo(1f, perSecond, LET_GO_MS);

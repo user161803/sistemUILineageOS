@@ -60,13 +60,22 @@ aparecen las que el sistema deja ver ahí: No molestar, por ejemplo, puede ocult
 ## Isla de la cámara
 
 Desactivada por defecto. Con el móvil desbloqueado, el agujero de la cámara se ensancha para contar lo que
-está pasando: música, llamadas, temporizadores, grabaciones de pantalla, descargas y un aviso breve al
-empezar a cargar. Si hay dos cosas, la menos importante se separa en un círculo. Cada una se puede quitar.
+está pasando: música, llamadas, temporizadores, grabaciones de pantalla, descargas y la linterna, con su
+intensidad. También avisa un momento al empezar a cargar, al conectar unos auriculares y al cambiar el
+timbre, no molestar o el modo avión. Si hay dos cosas, la menos importante se separa en un círculo. Cada una
+se puede quitar.
 
 Al tocarla se abre en una tarjeta debajo de la cámara, con los controles de la música o los botones de la
 notificación; se cierra deslizando hacia arriba o tocando fuera. Mantenerla pulsada, o tocar la tarjeta, abre
-la app. Deslizar hacia abajo desde la isla sigue abriendo el panel. No sale en horizontal, a pantalla completa, ni para la app que ya se tiene
-delante.
+la app. Deslizar hacia abajo desde la isla sigue abriendo el panel. No sale en horizontal, a pantalla
+completa, ni para la app que ya se tiene delante.
+
+Las notificaciones que Android enseñaría como aviso caen de la isla como una gota, con sus botones, y se puede
+responder sin salir de donde se esté. Se recogen solas a los cinco segundos o deslizando hacia arriba. Las
+llamadas entrantes esperan hasta que se contestan; al deslizarlas se quedan en la isla, sonando.
+
+Android decide qué merece un aviso, como siempre, y lo sigue enseñando él cuando la isla no puede: con el
+móvil bloqueado o en horizontal, con el panel abierto, al compartir pantalla, y las alarmas.
 
 La barra de estado le hace sitio, y los avisos de Android que repetiría se quitan mientras se ve. Los de
 compartir o enviar la pantalla se quedan siempre.

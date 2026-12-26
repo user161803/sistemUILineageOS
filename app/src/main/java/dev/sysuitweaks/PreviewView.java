@@ -3,7 +3,6 @@ package dev.sysuitweaks;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
-import android.app.PendingIntent;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -133,7 +132,7 @@ public final class PreviewView extends FrameLayout {
             public void onOpen(Happening what) {}
 
             @Override
-            public void onDeed(PendingIntent intent) {}
+            public void onDeed(Happening what, Happening.Deed deed) {}
 
             @Override
             public void onAction(PillView.Action action) {}

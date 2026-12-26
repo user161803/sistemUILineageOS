@@ -5,6 +5,7 @@ import android.app.AndroidAppHelper;
 import android.app.KeyguardManager;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.RemoteInput;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -14,6 +15,7 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Region;
+import android.media.projection.MediaProjectionManager;
 import android.os.BatteryManager;
 import android.os.Bundle;
 import android.os.Handler;
@@ -32,6 +34,7 @@ import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
 import android.view.WindowManager;
+import android.view.accessibility.AccessibilityManager;
 
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -62,13 +65,25 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
     private static final String RECORDING_CHIP = "ScreenRecord";
     /** WindowManager.LayoutParams.TYPE_STATUS_BAR_ADDITIONAL, oculto para las apps. */
     private static final int ABOVE_STATUS_BAR = 2041;
+    private static final String COORDINATOR =
+            STATUS_BAR + "notification.collection.coordinator.HeadsUpCoordinator";
     private static final long CHARGING_MS = 3500;
+    private static final long NOTICE_MS = 2600;
+    /** Lo que deja Android los suyos. */
+    private static final int NOTE_MS = 5000;
+    /** Si justo entonces la está tocando, se vuelve a mirar. */
+    private static final long BUSY_MS = 1500;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable charged = () -> guard(() -> {
         charging = null;
         show();
     });
+    private final Runnable noticed = () -> guard(() -> {
+        notice = null;
+        show();
+    });
+    private final Runnable noted = () -> guard(this::noteOver);
     private final BroadcastReceiver events = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -89,6 +104,14 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
     private NowPlaying nowPlaying;
     private Track track;
     private Happening charging;
+    private Happening notice;
+    private Happening lit;
+    /** La llamada que suena, la notificación recién llegada y la que espera su turno. */
+    private Happening ringing;
+    private Happening arrived;
+    private Happening waiting;
+    private Torch torch;
+    private Notices notices;
     /** La app que tiene el usuario delante. */
     private String front = "";
     private boolean barVisible = true;
@@ -140,7 +163,11 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         Main.onSettingsChanged(() -> guard(this::apply));
 
         // Sin lo que sigue funciona, pero con menos cosas que enseñar.
-        optional("llamadas, temporizadores y descargas", () -> readNotifications(loader));
+        optional("llamadas, temporizadores y descargas", () -> {
+            readNotifications(loader);
+            // Sin lo anterior no se sabría cuándo se han ido.
+            optional("notificaciones que caen de la isla", () -> catchBanners(loader));
+        });
         optional("quitar los avisos repetidos", () -> dropChips(loader));
     }
 
@@ -181,7 +208,9 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
                 String key = ((StatusBarNotification) param.args[0]).getKey();
-                onMain(() -> note(key, null));
+                onMain(() -> {
+                    if (forget(key) | note(key, null)) show();
+                });
             }
         });
         hook(loader, type, "onListenerConnected", 0, new XC_MethodHook() {
@@ -209,7 +238,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
                     Main.log("isla: no se entiende la notificación de " + sbn.getPackageName(), t);
                 }
             }
-            note(sbn.getKey(), found);
+            if (note(sbn.getKey(), found) | refresh(reader, sbn)) show();
         });
     }
 
@@ -219,13 +248,129 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
                 && rank.getImportance() <= NotificationManager.IMPORTANCE_MIN;
     }
 
-    private void note(String key, Happening found) {
-        if (found == null && !notes.containsKey(key)) return;
+    /** @return si hay algo que cambiar en la isla */
+    private boolean note(String key, Happening found) {
+        if (found == null && !notes.containsKey(key)) return false;
         if (found == null) notes.remove(key); else notes.put(key, found);
         if (found == null) noteKeys.remove(key); else noteKeys.add(key);
         if (found != null && found.kind() == Happening.Kind.RECORDING) recordings.add(key);
         else recordings.remove(key);
+        return true;
+    }
+
+    /** Android ha decidido enseñar un aviso: si la isla puede, lo enseña ella. */
+    private void catchBanners(ClassLoader loader) {
+        XC_MethodHook hook = new XC_MethodHook() {
+            private boolean works = true;
+
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                if (!works) return;
+                try {
+                    if (takes(param.thisObject, param.args[0])) param.setResult(null);
+                } catch (Throwable t) {
+                    works = false;
+                    Main.log("isla: los avisos vuelven a Android", t);
+                }
+            }
+        };
+        hook(loader, COORDINATOR, "bindForAsyncHeadsUp", 1, hook);
+    }
+
+    /** Ante la duda, false: así no se pierde ninguno. */
+    private boolean takes(Object coordinator, Object posted) {
+        if (broken || island == null || locked || asleep || !Looper.getMainLooper().isCurrentThread()
+                || !Prefs.ISLAND_BANNERS.get(settings) || camera().isEmpty()) return false;
+        // Lo ha pedido el usuario tocando el aviso de la barra de estado.
+        if (XposedHelpers.getBooleanField(posted, "isFromUserAction")) return false;
+        // Con el panel abierto ya se ve en la lista.
+        Object banners = XposedHelpers.getObjectField(coordinator, "mHeadsUpManager");
+        if (XposedHelpers.getBooleanField(banners, "mIsShadeOrQsExpanded")) return false;
+        // Android tapa en los suyos lo que no se debe ver al compartir pantalla.
+        if (isSharing()) return false;
+        Object entry = XposedHelpers.getObjectField(posted, "entry");
+        StatusBarNotification sbn = (StatusBarNotification) XposedHelpers.getObjectField(entry, "mSbn");
+        Happening found;
+        try {
+            found = LiveNotes.arriving(context, sbn);
+        } catch (Throwable t) {
+            Main.log("isla: no se entiende el aviso de " + sbn.getPackageName(), t);
+            return false;
+        }
+        if (found == null) return false;
+        guard(() -> arrive(found));
+        return !broken;
+    }
+
+    private boolean isSharing() {
+        return XposedHelpers.callMethod(context.getSystemService(MediaProjectionManager.class),
+                "getActiveProjectionInfo") != null;
+    }
+
+    private void arrive(Happening found) {
+        if (found.kind() == Happening.Kind.RINGING) {
+            ringing = found;
+        } else if (!isSame(arrived, found.key()) && (ringing != null || island.isWriting())) {
+            waiting = found;
+        } else {
+            arrived = found;
+            handler.removeCallbacks(noted);
+            handler.postDelayed(noted, context.getSystemService(AccessibilityManager.class)
+                    .getRecommendedTimeoutMillis(NOTE_MS, AccessibilityManager.FLAG_CONTENT_TEXT
+                            | AccessibilityManager.FLAG_CONTENT_CONTROLS));
+        }
         show();
+    }
+
+    private void noteOver() {
+        if (island != null && island.isBusy()) {
+            handler.postDelayed(noted, BUSY_MS);
+            return;
+        }
+        arrived = null;
+        show();
+    }
+
+    private static boolean isSame(Happening one, String key) {
+        return one != null && one.key().equals(key);
+    }
+
+    private boolean isArrival(String key) {
+        return isSame(ringing, key) || isSame(arrived, key) || isSame(waiting, key);
+    }
+
+    /** Ya no está, o el usuario ha hecho algo con ella. */
+    private boolean forget(String key) {
+        if (!isArrival(key)) return false;
+        if (isSame(ringing, key)) ringing = null;
+        if (isSame(waiting, key)) waiting = null;
+        if (isSame(arrived, key)) {
+            arrived = null;
+            handler.removeCallbacks(noted);
+        }
+        return true;
+    }
+
+    /** Ha cambiado mientras se enseña: otro mensaje, o la llamada que por fin se contesta. */
+    private boolean refresh(Context reader, StatusBarNotification sbn) {
+        String key = sbn.getKey();
+        if (!isArrival(key)) return false;
+        Happening now;
+        try {
+            now = LiveNotes.arriving(reader, sbn);
+        } catch (Throwable t) {
+            now = null;
+        }
+        if (now == null || (now.kind() == Happening.Kind.RINGING) != isSame(ringing, key)) {
+            forget(key);
+        } else if (isSame(ringing, key)) {
+            ringing = now;
+        } else if (isSame(arrived, key)) {
+            arrived = now;
+        } else {
+            waiting = now;
+        }
+        return true;
     }
 
     /** Android pone los suyos junto al reloj: con la isla estarían dos veces. */
@@ -307,6 +452,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         }
         if (island == null) add();
         island.setSettings(settings);
+        watch();
         nowPlaying.setLinger(Prefs.ISLAND_LINGER.get(settings));
         show();
     }
@@ -320,8 +466,33 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
             }
 
             @Override
-            public void onDeed(PendingIntent intent) {
-                send(intent);
+            public void onDeed(Happening what, Happening.Deed deed) {
+                guard(() -> perform(what, deed));
+            }
+
+            @Override
+            public void onReply(Happening what, Happening.Deed deed, String text) {
+                guard(() -> reply(what, deed, text));
+            }
+
+            @Override
+            public void onWriting(boolean writing) {
+                guard(() -> focus(writing));
+            }
+
+            @Override
+            public void onLevel(float level) {
+                guard(() -> {
+                    if (torch != null) torch.setLevel(level);
+                });
+            }
+
+            @Override
+            public void onDismiss(Happening what) {
+                guard(() -> {
+                    forget(what.key());
+                    show();
+                });
             }
 
             @Override
@@ -368,6 +539,51 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         nowPlaying.start();
     }
 
+    /** Escucha solo lo que se vaya a enseñar. */
+    private void watch() {
+        boolean lights = Prefs.ISLAND_TORCH.get(settings);
+        if (lights && torch == null) {
+            torch = new Torch(context, next -> onMain(() -> {
+                lit = next;
+                show();
+            }));
+            Torch started = torch;
+            optional("linterna", () -> started.start(handler));
+        } else if (!lights && torch != null) {
+            unlight();
+        }
+        boolean tells = Prefs.ISLAND_NOTICES.get(settings);
+        if (tells && notices == null) {
+            notices = new Notices(context, next -> guard(() -> {
+                notice = next;
+                handler.removeCallbacks(noticed);
+                handler.postDelayed(noticed, NOTICE_MS);
+                show();
+            }));
+            optional("avisos de cambios", notices::start);
+        } else if (!tells && notices != null) {
+            quiet();
+        }
+        if (Prefs.ISLAND_BANNERS.get(settings)) return;
+        ringing = arrived = waiting = null;
+        handler.removeCallbacks(noted);
+    }
+
+    private void unlight() {
+        Torch old = torch;
+        torch = null;
+        lit = null;
+        if (old != null) old.stop();
+    }
+
+    private void quiet() {
+        Notices old = notices;
+        notices = null;
+        notice = null;
+        handler.removeCallbacks(noticed);
+        if (old != null) old.stop();
+    }
+
     private WindowManager.LayoutParams params() {
         WindowManager.LayoutParams params = new WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -381,15 +597,30 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
                 PixelFormat.TRANSLUCENT);
         params.gravity = Gravity.TOP;
         params.setTitle("SysuiTweaksIsland");
+        // El teclado queda muy por debajo: nada que apartar.
+        params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING;
         params.setFitInsetsTypes(0);
         params.layoutInDisplayCutoutMode =
                 WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
         return params;
     }
 
+    /** Solo mientras se escribe: con el foco aquí, a la app de debajo no le llegan las teclas. */
+    private void focus(boolean wanted) {
+        if (island == null || !island.isAttachedToWindow()) return;
+        WindowManager.LayoutParams params = (WindowManager.LayoutParams) island.getLayoutParams();
+        if (wanted) params.flags &= ~WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        else params.flags |= WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+        context.getSystemService(WindowManager.class).updateViewLayout(island, params);
+        // Lo que estuviera esperando a que acabara.
+        if (!wanted && waiting != null) handler.post(() -> guard(this::show));
+    }
+
     private void remove() {
         handler.removeCallbacks(charged);
+        handler.removeCallbacks(noted);
         charging = null;
+        ringing = arrived = waiting = null;
         if (nowPlaying != null) nowPlaying.stop(); // Avisa una última vez.
         nowPlaying = null;
         track = null;
@@ -404,13 +635,23 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         space();
         spacer = null;
         context.unregisterReceiver(events);
+        unlight();
+        quiet();
     }
 
     /** Decide qué enseña la isla ahora mismo. */
     private void show() {
         if (island == null) return;
+        if (waiting != null && ringing == null && arrived == null && !island.isWriting()) {
+            Happening next = waiting;
+            waiting = null;
+            arrive(next);
+            return;
+        }
         List<Happening> items = new ArrayList<>();
-        if (charging != null) items.add(charging);
+        for (Happening one : new Happening[] {ringing, arrived, charging, notice, lit}) {
+            if (one != null) items.add(one);
+        }
         if (track != null && Prefs.ISLAND_MUSIC.get(settings) && !nowPlaying.app().equals(front)) {
             items.add(Happening.music(nowPlaying.app(), track, nowPlaying.opens()));
         }
@@ -424,7 +665,9 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         // Con el móvil tumbado no hay isla: que los enseñe Android.
         hidesChips = !camera.isEmpty() && Prefs.ISLAND_NOTES.get(settings)
                 && Prefs.ISLAND_CHIPS.get(settings);
-        island.setTucked(locked || asleep || !barVisible || camera.isEmpty());
+        // Los avisos también salen a pantalla completa, como los de Android.
+        boolean calls = ringing != null || arrived != null;
+        island.setTucked(locked || asleep || !barVisible && !calls || camera.isEmpty());
         island.setItems(items);
     }
 
@@ -480,10 +723,52 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         spacer.setLayoutParams(params);
     }
 
+    private void perform(Happening what, Happening.Deed deed) {
+        if (deed.action() != null) deed.action().run(); else send(deed.intent(), null);
+        forget(what.key());
+        show();
+    }
+
+    private void reply(Happening what, Happening.Deed deed, String text) {
+        Bundle words = new Bundle();
+        for (RemoteInput input : deed.reply()) {
+            if (input.getAllowFreeFormInput()) words.putCharSequence(input.getResultKey(), text);
+        }
+        Intent filled = new Intent().addFlags(Intent.FLAG_RECEIVER_FOREGROUND);
+        RemoteInput.addResultsToIntent(deed.reply(), filled, words);
+        RemoteInput.setResultsSource(filled, RemoteInput.SOURCE_FREE_FORM_INPUT);
+        send(deed.intent(), filled);
+        forget(what.key());
+        show();
+    }
+
+    /** Como si se hubiera tocado en la lista: Android quita las que se quitan al abrirlas. */
+    private static void clicked(String key) {
+        try {
+            Class<?> services = XposedHelpers.findClass("android.os.ServiceManager", null);
+            Object binder = XposedHelpers.callStaticMethod(services, "getService", "statusbar");
+            Object service = XposedHelpers.callStaticMethod(XposedHelpers.findClass(
+                    "com.android.internal.statusbar.IStatusBarService$Stub", null),
+                    "asInterface", binder);
+            Object seen = XposedHelpers.callStaticMethod(XposedHelpers.findClass(
+                    "com.android.internal.statusbar.NotificationVisibility", null),
+                    "obtain", key, 0, 1, true);
+            XposedHelpers.callMethod(service, "onNotificationClick", key, seen);
+        } catch (Throwable t) {
+            // La app se abre igual; solo se queda en la lista.
+            Main.log("isla: no se puede quitar la notificación abierta", t);
+        }
+    }
+
     private void open(Happening what) {
+        if (what.kind() == Happening.Kind.NOTE) {
+            clicked(what.key());
+            forget(what.key());
+            show();
+        }
         PendingIntent intent = what.open();
         if (intent != null) {
-            send(intent);
+            send(intent, null);
             return;
         }
         Intent launch = what.app().isEmpty() ? null
@@ -491,11 +776,12 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         if (launch != null) context.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
-    private void send(PendingIntent intent) {
+    /** @param filled lo que se le añade, o null */
+    private void send(PendingIntent intent, Intent filled) {
         try {
             Bundle options = ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(
                     ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle();
-            intent.send(context, 0, null, null, null, null, options);
+            intent.send(context, 0, filled, null, null, null, options);
         } catch (PendingIntent.CanceledException e) {
             Main.log("isla: la app ya no atiende: " + e);
         }
@@ -503,7 +789,11 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
 
     private void onEvent(Intent intent) {
         switch (String.valueOf(intent.getAction())) {
-            case Intent.ACTION_SCREEN_OFF -> asleep = true;
+            case Intent.ACTION_SCREEN_OFF -> {
+                asleep = true;
+                arrived = waiting = null;
+                handler.removeCallbacks(noted);
+            }
             case Intent.ACTION_SCREEN_ON -> asleep = false;
             case Intent.ACTION_POWER_CONNECTED -> {
                 if (!Prefs.ISLAND_CHARGING.get(settings)) return;

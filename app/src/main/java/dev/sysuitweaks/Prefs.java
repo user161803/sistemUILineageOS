@@ -219,6 +219,12 @@ public final class Prefs {
             new BoolPref("island_notes", R.string.island_notes, true);
     public static final BoolPref ISLAND_CHARGING =
             new BoolPref("island_charging", R.string.island_charging, true);
+    public static final BoolPref ISLAND_BANNERS =
+            new BoolPref("island_banners", R.string.island_banners, true);
+    public static final BoolPref ISLAND_TORCH =
+            new BoolPref("island_torch", R.string.island_torch, true);
+    public static final BoolPref ISLAND_NOTICES =
+            new BoolPref("island_notices", R.string.island_notices, true);
     public static final BoolPref ISLAND_CHIPS =
             new BoolPref("island_chips", R.string.island_chips, true);
     public static final BoolPref ISLAND_BRACKETS =
@@ -362,8 +368,11 @@ public final class Prefs {
             new Section(R.string.island_title, null, List.of(
                     new Row(ISLAND_ENABLED, false, b -> true),
                     new Row(ISLAND_MUSIC, false, ISLAND_ENABLED::get),
+                    new Row(ISLAND_BANNERS, false, ISLAND_ENABLED::get),
                     new Row(ISLAND_NOTES, false, ISLAND_ENABLED::get),
                     new Row(ISLAND_CHARGING, false, ISLAND_ENABLED::get),
+                    new Row(ISLAND_TORCH, false, ISLAND_ENABLED::get),
+                    new Row(ISLAND_NOTICES, false, ISLAND_ENABLED::get),
                     new Row(ISLAND_LINGER, false,
                             b -> ISLAND_ENABLED.get(b) && ISLAND_MUSIC.get(b)),
                     new Row(ISLAND_CHIPS, true,

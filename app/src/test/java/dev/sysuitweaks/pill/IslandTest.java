@@ -1,5 +1,6 @@
 package dev.sysuitweaks.pill;
 
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
@@ -7,6 +8,7 @@ import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
 import android.app.PendingIntent;
+import android.app.RemoteInput;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -15,6 +17,7 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Region;
 import android.graphics.RenderNode;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -24,6 +27,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 
 import org.junit.Before;
@@ -63,7 +67,11 @@ public class IslandTest {
     /** Cuántas veces se ha pintado. */
     private int drawn;
     private final List<Happening> opened = new ArrayList<>();
-    private final List<PendingIntent> deeds = new ArrayList<>();
+    private final List<Deed> deeds = new ArrayList<>();
+    private final List<Happening> dismissed = new ArrayList<>();
+    private final List<String> replies = new ArrayList<>();
+    private final List<Boolean> writing = new ArrayList<>();
+    private final List<Float> levels = new ArrayList<>();
     private final List<PillView.Action> actions = new ArrayList<>();
     private final List<Integer> pulled = new ArrayList<>();
 
@@ -79,8 +87,28 @@ public class IslandTest {
             }
 
             @Override
-            public void onDeed(PendingIntent intent) {
-                deeds.add(intent);
+            public void onDeed(Happening what, Deed deed) {
+                deeds.add(deed);
+            }
+
+            @Override
+            public void onReply(Happening what, Deed deed, String text) {
+                replies.add(what.key() + ": " + text);
+            }
+
+            @Override
+            public void onWriting(boolean now) {
+                writing.add(now);
+            }
+
+            @Override
+            public void onLevel(float level) {
+                levels.add(level);
+            }
+
+            @Override
+            public void onDismiss(Happening what) {
+                dismissed.add(what);
             }
 
             @Override
@@ -175,6 +203,31 @@ public class IslandTest {
         return new Happening(Kind.RECORDING, "rec", "com.android.systemui", "Grabando pantalla", "",
                 null, new Clock(SystemClock.elapsedRealtime() - 12_000, false, null), -1f, null,
                 List.of(deed("Detener", false)), null);
+    }
+
+    private Happening note(String key, String text) {
+        Deed reply = new Deed("Responder", deed("Responder", false).intent(), false, false,
+                new RemoteInput[] {new RemoteInput.Builder("texto").setLabel("Mensaje").build()}, null);
+        return new Happening(Kind.NOTE, key, "mensajes", "Ana", text, Faces.of(activity,
+                new BitmapDrawable(activity.getResources(), SurfaceTest.art(1)), icon(0xFF25D366)),
+                null, -1f, null, List.of(reply, deed("Marcar como leído", false)), null, 0xFF25D366);
+    }
+
+    private Happening ringing() {
+        return new Happening(Kind.RINGING, "call", "telefono", "Ana", "Llamada entrante",
+                icon(Color.WHITE), null, -1f, null, List.of(deed("Rechazar", true),
+                new Deed("Contestar", deed("Contestar", false).intent(), false, true, null, null)),
+                null);
+    }
+
+    private Happening torch(float level) {
+        return Happening.torch(level, icon(Color.WHITE), () -> { });
+    }
+
+    private View find(String label) {
+        ArrayList<View> found = new ArrayList<>();
+        island.findViewsWithText(found, label, View.FIND_VIEWS_WITH_TEXT);
+        return found.isEmpty() ? null : found.get(0);
     }
 
     private void show(Happening... items) {
@@ -458,6 +511,173 @@ public class IslandTest {
                 View.FIND_VIEWS_WITH_CONTENT_DESCRIPTION);
         found.get(0).performClick();
         assertEquals(List.of(PillView.Action.PLAY_PAUSE), actions);
+    }
+
+    @Test
+    public void aNotificationFallsByItself_andTheMusicComesBack() {
+        show(music(true));
+        int before = width;
+        island.setItems(List.of(note("a", "¿Vienes?"), music(true)));
+        run(4 * FRAME_MS);
+        assertTrue("sin tocar nada", island.isOpen());
+        assertTrue("cae de la cámara", glide("drop") > 0f);
+        run(1500);
+        assertEquals("la barra de estado no se mueve", before, width);
+        assertEquals(0f, glide("grown"), 0f);
+        assertTrue(find("¿Vienes?").isShown());
+        touch(MotionEvent.ACTION_OUTSIDE, 0, 0);
+        run(500);
+        assertTrue("se puede seguir usando el móvil", island.isOpen());
+
+        island.setItems(List.of(note("a", "¿Vienes?"), music(true)));
+        island.setItems(List.of(note("a", "¿O no?"), music(true)));
+        run(500);
+        assertTrue(island.isOpen());
+        assertTrue("se pone al día", find("¿O no?").isShown());
+
+        island.setItems(List.of(music(true)));
+        run(1500);
+        assertFalse(island.isOpen());
+        assertEquals("vuelve la música", 1f, glide("grown"), 0f);
+        assertTrue(island.getContentDescription().toString().startsWith("Una canción"));
+
+        show(note("a", "Otra vez"), music(true));
+        assertTrue("una nueva vuelve a caer", island.isOpen());
+        assertTrue(dismissed.isEmpty());
+        drag(300, 330, 130);
+        assertFalse(island.isOpen());
+        assertEquals("subirla la quita", 1, dismissed.size());
+        assertTrue(opened.isEmpty());
+    }
+
+    @Test
+    public void tappingTheNotificationOpensIt() {
+        show(note("a", "Hola"));
+        tap(300, 230);
+        assertEquals("a", opened.get(0).key());
+        assertFalse(island.isOpen());
+    }
+
+    @Test
+    public void aCallStays_evenPutAside() {
+        show(ringing());
+        assertTrue(island.isOpen());
+        drag(300, 330, 130);
+        assertFalse(island.isOpen());
+        assertTrue("recogerla no la rechaza", dismissed.isEmpty() && deeds.isEmpty());
+        assertEquals("sigue en la isla", 1f, glide("grown"), 0f);
+        show(ringing());
+        assertFalse("y no vuelve a caer", island.isOpen());
+        tap(540, 86);
+        find("Contestar").performClick();
+        assertTrue(deeds.get(0).starts());
+    }
+
+    @Test
+    public void repliesWithoutLeaving() {
+        show(note("a", "¿Vienes?"));
+        assertFalse(island.isBusy());
+        find("Responder").performClick();
+        assertTrue(island.isWriting() && island.isBusy());
+        assertEquals(List.of(true), writing);
+        assertNull("los botones dejan sitio", find("Marcar como leído"));
+        EditText field = ReflectionHelpers.getField(island, "field");
+        assertTrue(field.isShown());
+        assertEquals("Mensaje", field.getHint().toString());
+        find("Enviar").performClick();
+        assertTrue("vacía no se manda", replies.isEmpty());
+        field.setText(" Ya voy ");
+        island.setItems(List.of(note("a", "¿Vienes ya?")));
+        assertEquals("un mensaje nuevo no borra lo escrito", " Ya voy ", field.getText().toString());
+        assertNull(find("Marcar como leído"));
+        find("Enviar").performClick();
+        assertEquals(List.of("a: Ya voy"), replies);
+        assertEquals("devuelve el teclado", List.of(true, false), writing);
+        assertFalse(island.isWriting());
+
+        find("Responder").performClick();
+        island.setItems(List.of());
+        assertFalse("si se va, se deja de escribir", island.isWriting());
+        assertFalse("ni se oscurece al recuperar el foco", island.getDefaultFocusHighlightEnabled());
+    }
+
+    @Test
+    public void torchLevelFollowsTheFinger() {
+        show(torch(0.5f));
+        assertFalse("no cae sola", island.isOpen());
+        tap(540, 86);
+        LevelBar bar = ReflectionHelpers.getField(island, "level");
+        assertTrue(bar.isShown());
+        float y = bar.getTop() + ((View) bar.getParent()).getTop() + bar.getHeight() / 2f;
+        drag(400, y, y);
+        assertTrue("sin moverlo no cambia", levels.isEmpty());
+        touch(MotionEvent.ACTION_DOWN, 400, y);
+        touch(MotionEvent.ACTION_MOVE, 600, y);
+        assertTrue("" + levels, levels.get(0) > 0.6f && levels.get(0) < 0.8f);
+        touch(MotionEvent.ACTION_MOVE, -2000, y - 400);
+        assertTrue("nunca se apaga arrastrando", levels.get(levels.size() - 1) > 0f);
+        touch(MotionEvent.ACTION_UP, -2000, y - 400);
+        run(500);
+        assertTrue("ni se cierra", island.isOpen());
+        assertFalse(island.isBusy());
+        show(torch(-1f));
+        assertFalse("sin niveles no hay barra", bar.isShown());
+    }
+
+    @Test
+    public void aNoticeIsReadInTheIsland() {
+        show(music(true));
+        Happening bell = Happening.notice("Timbre", "Vibración", icon(Color.WHITE), 0xFFFFFFFF);
+        island.setItems(List.of(bell, music(true)));
+        run(3 * FRAME_MS);
+        assertNotEquals("el icono se menea", 0f, glide("shake"), 0f);
+        run(1500);
+        assertEquals(0f, glide("shake"), 0f);
+        assertFalse(island.isOpen());
+        assertEquals("Timbre, Vibración", island.getContentDescription());
+    }
+
+    /** Lo que se va a ver en el móvil, para revisarlo a ojo en app/build/previews. */
+    @Test
+    public void renderArrivals() throws Exception {
+        Happening off = Happening.notice("No molestar", "Desactivado", icon(Color.WHITE), 0xFFB4B4BA);
+        String talk = "¿Al final quedamos a las nueve en la puerta del cine o prefieres que pase yo "
+                + "a buscarte un poco antes? Dímelo con tiempo, que tengo que aparcar.";
+        Runnable[] states = {() -> show(note("a", "¿Vienes?")), () -> show(note("b", talk)),
+                () -> {
+                    show(note("c", "¿Vienes?"));
+                    find("Responder").performClick();
+                    ReflectionHelpers.<EditText>getField(island, "field").setText("Ya voy");
+                },
+                () -> show(ringing()), () -> {
+                    show(ringing());
+                    island.setOpen(false);
+                },
+                () -> show(torch(0.6f)), () -> {
+                    show(torch(0.6f));
+                    island.setOpen(true);
+                },
+                () -> show(Happening.notice("Timbre", "Vibración", icon(Color.WHITE), 0xFFFFFFFF),
+                        music(true)),
+                () -> show(Happening.notice("Auriculares", "Conectado", icon(Color.WHITE), 0xFF5AA9FF)),
+                () -> show(off)};
+        int tall = height();
+        Bitmap sheet = Bitmap.createBitmap(
+                2 * WIDTH, (states.length + 1) / 2 * tall, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(sheet);
+        Bitmap wallpaper = Bitmap.createScaledBitmap(SurfaceTest.wallpaper(0), WIDTH, tall, true);
+        Paint black = new Paint(Paint.ANTI_ALIAS_FLAG);
+        for (int i = 0; i < states.length; i++) {
+            show();
+            states[i].run();
+            run(1500);
+            float x = i % 2 * WIDTH;
+            float y = i / 2 * tall;
+            canvas.drawBitmap(wallpaper, x, y, null);
+            canvas.drawOval(x + HOLE.left, y + HOLE.top, x + HOLE.right, y + HOLE.bottom, black);
+            canvas.drawBitmap(draw(), x, y, null);
+        }
+        SurfaceTest.save(sheet, "island_arrivals");
     }
 
     /** Lo que se va a ver en el móvil, para revisarlo a ojo en app/build/previews. */

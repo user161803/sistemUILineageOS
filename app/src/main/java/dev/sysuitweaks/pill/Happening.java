@@ -1,6 +1,7 @@
 package dev.sysuitweaks.pill;
 
 import android.app.PendingIntent;
+import android.app.RemoteInput;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 
@@ -16,21 +17,36 @@ import java.util.List;
  * @param progress 0..1, o -1 si no tiene
  * @param open lo que abre al tocarla, o null
  * @param track solo si es música
+ * @param tint su color, o 0 para el de su tipo
  */
 public record Happening(Kind kind, String key, String app, String title, String text,
         Drawable icon, Clock clock, float progress, PendingIntent open, List<Deed> deeds,
-        Track track) {
+        Track track, int tint) {
     /** De más a menos importante: la primera se queda con la isla. */
     public enum Kind {
-        /** Pasajero: por eso va delante. */
-        CHARGING(0xFF30D158),
+        /** Alguien llama, y espera respuesta. */
+        RINGING(0xFF30D158),
+        /** Una notificación que acaba de llegar. */
+        NOTE(0xFFFFFFFF),
+        /** Pasajeros: por eso van delante de lo que dura. */
+        CHARGING(0xFF30D158), NOTICE(0xFFFFFFFF),
         CALL(0xFF30D158), TIMER(0xFFFF9F0A), RECORDING(0xFFFF453A), MUSIC(0xFFFFFFFF),
-        PROGRESS(0xFF64B5F6);
+        TORCH(0xFFFFD66B), PROGRESS(0xFF64B5F6);
 
         final int color;
 
         Kind(int color) {
             this.color = color;
+        }
+
+        /** Si cae de la isla ya abierta en cuanto llega. */
+        boolean pops() {
+            return this == RINGING || this == NOTE;
+        }
+
+        /** Si se va solo enseguida: no merece quedarse de segunda. */
+        boolean isBrief() {
+            return pops() || this == CHARGING || this == NOTICE;
         }
     }
 
@@ -38,8 +54,16 @@ public record Happening(Kind kind, String key, String app, String title, String 
      * Un botón de su notificación.
      *
      * @param ends si acaba con ella, como colgar
+     * @param starts si la acepta, como contestar
+     * @param reply si pide escribir algo, para mandarlo con {@code intent}
+     * @param action si no es de una notificación, lo que hace
      */
-    public record Deed(String label, PendingIntent intent, boolean ends) {}
+    public record Deed(String label, PendingIntent intent, boolean ends, boolean starts,
+            RemoteInput[] reply, Runnable action) {
+        public Deed(String label, PendingIntent intent, boolean ends) {
+            this(label, intent, ends, false, null, null);
+        }
+    }
 
     /**
      * @param base cuándo empezó o cuándo acaba, según el reloj elapsedRealtime
@@ -62,6 +86,15 @@ public record Happening(Kind kind, String key, String app, String title, String 
         }
     }
 
+    public Happening(Kind kind, String key, String app, String title, String text, Drawable icon,
+            Clock clock, float progress, PendingIntent open, List<Deed> deeds, Track track) {
+        this(kind, key, app, title, text, icon, clock, progress, open, deeds, track, 0);
+    }
+
+    int color() {
+        return tint != 0 ? tint : kind.color;
+    }
+
     public static Happening music(String app, Track track, PendingIntent open) {
         boolean named = !track.title().isEmpty();
         return new Happening(Kind.MUSIC, "music", app, named ? track.title() : track.artist(),
@@ -72,6 +105,18 @@ public record Happening(Kind kind, String key, String app, String title, String 
     public static Happening charging(float level, String text) {
         return new Happening(Kind.CHARGING, "charging", "", "Cargando", text, null, null, level,
                 null, List.of(), null);
+    }
+
+    /** Algo que acaba de cambiar en el móvil; en la isla se lee {@code text}. */
+    public static Happening notice(String title, String text, Drawable icon, int tint) {
+        return new Happening(Kind.NOTICE, title, "", title, text, icon, null, -1f, null, List.of(),
+                null, tint);
+    }
+
+    /** @param level 0..1, o -1 si solo se puede encender y apagar */
+    public static Happening torch(float level, Drawable icon, Runnable off) {
+        return new Happening(Kind.TORCH, "torch", "", "Linterna", "Encendida", icon, null, level,
+                null, List.of(new Deed("Apagar", null, false, false, null, off)), null);
     }
 
     boolean isSameAs(Happening other) {
