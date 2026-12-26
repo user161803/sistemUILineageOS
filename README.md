@@ -86,10 +86,21 @@ It's a window of SystemUI itself: no permissions, no service, no permanent notif
 it moves come from Droidbubble, part of [droidtools](https://github.com/Velocity081/droidtools): same timings
 and bounces; the code is our own.
 
-## Settings app
+## Settings
 
-Each part has its own tab, with a preview that runs the same code as SystemUI; tap it to play it again. The
+Everything is under **Interface** in Android Settings, between Display and Wallpaper. The parts are also where
+you'd look for them, with their own switch and showing whether they're on:
+
+- **Notifications**: the island.
+- **Lock screen**: the music pill, the notification bubble and the unlock animation.
+
+Settings search finds them too. The app icon opens the same page, and it works without Android Settings.
+
+Each part has its own page, with a preview that runs the same code as SystemUI; tap it to play it again. The
 pill comes with three ready-made looks (Subtle, Glass and Vivid) that you can fine-tune afterwards.
+
+Android Settings can already show entries that other apps declare in their manifest, but only if they come
+with the system. The module makes an exception for this one (`SettingsHook`); it changes nothing else there.
 
 The preview shows your lock screen wallpaper. The app can't read it, so the module hands it over while the
 app is open. It isn't stored and never leaves the phone.
@@ -117,7 +128,8 @@ respects Android's touch feedback setting.
 
 1. You need root and [Vector](https://github.com/JingMatrix/Vector) 2.1 or later (the successor to LSPosed;
    earlier versions don't support Android 17).
-2. Install the APK and enable the module in Vector for **System UI**.
+2. Install the APK and enable the module in Vector for **System UI**, and for **Settings** if you want the
+   entries in Android Settings.
 3. Restart the phone. From then on, settings apply on the next unlock.
 
 In the Vector log, each part writes `SysuiTweaks: active: …` or `NOT available on this version: …`, and each

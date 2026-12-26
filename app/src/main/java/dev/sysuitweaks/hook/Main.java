@@ -9,11 +9,16 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam;
 
 public final class Main implements IXposedHookLoadPackage {
     private static final String SYSTEMUI = "com.android.systemui";
+    private static final String SETTINGS = "com.android.settings";
 
     private static RemoteSettings settings;
 
     @Override
     public void handleLoadPackage(LoadPackageParam lpp) {
+        if (SETTINGS.equals(lpp.packageName)) {
+            install("entries in Android Settings",
+                    () -> new SettingsHook().install(lpp.classLoader));
+        }
         if (!SYSTEMUI.equals(lpp.packageName) || !SYSTEMUI.equals(lpp.processName)) return;
         // SystemUI se vuelve a cargar a sí mismo con otro ClassLoader, donde no están sus clases.
         if (!hasClass(lpp.classLoader, "com.android.systemui.shade.NotificationShadeWindowView")) {

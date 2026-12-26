@@ -176,7 +176,7 @@ public final class PreviewView extends FrameLayout {
     /** @param slowdown 1 para la velocidad real */
     public void play(Prefs.Section section, Bundle settings, int slowdown) {
         stop();
-        if (section.title() == R.string.island_title) showIsland(settings, slowdown);
+        if (section.key().equals("island")) showIsland(settings, slowdown);
         else if (section.style() == null) showPill(section, settings, slowdown);
         else if (section.style() == Prefs.EXIT_STYLE) playExit(settings, slowdown);
         else if (section.style() == Prefs.RIPPLE_STYLE) playRipple(settings, slowdown);
@@ -200,7 +200,7 @@ public final class PreviewView extends FrameLayout {
         sheet.setSettings(settings);
         sheet.setSlowdown(slowdown);
         sheet.setTrack(track);
-        if (section.title() == R.string.bubble_title) {
+        if (section.key().equals("bubble")) {
             postDelayed(announce, 700);
             return;
         }

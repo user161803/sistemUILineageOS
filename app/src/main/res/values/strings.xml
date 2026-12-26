@@ -1,22 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SysUI Tweaks</string>
+    <!-- Lo que sale en los Ajustes de Android; las palabras clave son para su buscador. -->
+    <string name="interface_title">Interface</string>
+    <string name="interface_summary">Island, music pill, unlock animations</string>
+    <string name="interface_keywords">sysui tweaks, systemui, island, pill, bubble, lock screen, animation, fingerprint effect, pin, pattern</string>
+    <string name="island_keywords">dynamic island, camera, punch hole, heads up, banner, now playing, flashlight, charging</string>
+    <string name="pill_keywords">music, player, now playing, lyrics, media, lock screen</string>
+    <string name="bubble_keywords">notifications, lock screen, icons, collapse</string>
+    <string name="exit_keywords">lock screen, transition, effect, zoom, slide</string>
+    <string name="group_unlocked">While you use your phone</string>
+    <string name="group_locked">On the lock screen</string>
+    <string name="group_unlocking">When you unlock</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="original">Original</string>
+    <string name="back">Back</string>
+    <string name="active">SysUI Tweaks %1$s is active</string>
     <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble and camera island</string>
     <string name="inactive">SystemUI isn\'t responding: the module isn\'t active. Enable it in Vector/LSPosed for “System UI”, then restart SystemUI or the phone. Until then, changes you make here won\'t show when unlocking.</string>
     <string name="outdated">You\'ve updated the app, but SystemUI is still running the previous version of the module. Restart it to load the new one.</string>
     <string name="restart">Restart SystemUI</string>
     <string name="restarting">Restarting SystemUI… The screen will flicker and you may have to unlock your phone.</string>
     <string name="no_root">Couldn\'t restart SystemUI: root permission is missing. Grant it to this app in Magisk/KernelSU, or restart the phone.</string>
-    <string name="active_short">Module active</string>
-    <string name="checking_short">Checking the module…</string>
     <string name="look">Look</string>
     <string name="look_sober">Subtle</string>
     <string name="look_glass">Glass</string>
     <string name="look_vivid">Vivid</string>
     <string name="look_help">Changes the material and colors of the pill, the bubble and the player all at once. You can fine-tune anything afterwards.</string>
-    <string name="exit_title">Lock screen</string>
-    <string name="ripple_title">Fingerprint</string>
-    <string name="bouncer_title">PIN/pattern</string>
+    <string name="exit_title">Unlock animation</string>
+    <string name="ripple_title">Fingerprint and face effect</string>
+    <string name="bouncer_title">PIN and pattern animation</string>
     <string name="style">Style</string>
     <string name="play">Try it</string>
     <string name="reset">Reset</string>
@@ -47,7 +61,7 @@
     <string name="hide_dwell">Hide the effect while holding your finger down</string>
     <string name="order">Key order</string>
     <string name="key_stagger">Gap between keys: %1$d%%</string>
-    <string name="pill_title">Pill</string>
+    <string name="pill_title">Music pill</string>
     <string name="pill_enabled">Show what\'s playing between the shortcuts</string>
     <string name="pill_hide_player">Hide the large lock screen player</string>
     <string name="pill_material">Material</string>
@@ -89,7 +103,7 @@
     <string name="island_charging">Show when charging starts</string>
     <string name="island_chips">Remove from the status bar what the island already shows</string>
     <string name="island_brackets">A bracket on each side of the island</string>
-    <string name="bubble_title">Notifications</string>
+    <string name="bubble_title">Notification bubble</string>
     <string name="bubble_enabled">Gather lock screen notifications in a bubble</string>
     <string name="bubble_icons">Icons in the bubble: %1$d</string>
     <string name="bubble_announce">Announce new ones for: %1$d s</string>
@@ -103,6 +117,7 @@
 
     <string-array name="xposed_scope">
         <item>com.android.systemui</item>
+        <item>com.android.settings</item>
     </string-array>
     <!-- Cada lista sigue el orden de su enum; lo comprueba SettingsTest. -->
     <string-array name="exit_names">

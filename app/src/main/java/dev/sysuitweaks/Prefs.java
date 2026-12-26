@@ -1,6 +1,7 @@
 package dev.sysuitweaks;
 
 import android.content.SharedPreferences;
+import android.content.res.Resources;
 import android.graphics.Color;
 import android.os.Bundle;
 
@@ -61,8 +62,25 @@ public final class Prefs {
     /** Un control de la app; {@code when} decide si tiene sentido con los ajustes actuales. */
     public record Row(Setting setting, boolean advanced, Predicate<Bundle> when) {}
 
-    /** @param style lista principal, o null si la parte no tiene estilos */
-    public record Section(int title, EnumPref<?> style, List<Row> rows) {}
+    /**
+     * @param key con la que la piden las entradas de los Ajustes de Android; ver el manifiesto
+     * @param style lista principal, o null si en vez de estilos tiene un interruptor
+     */
+    public record Section(String key, int title, EnumPref<?> style, List<Row> rows) {
+        /** El que la enciende entera, que va el primero; null si lo que tiene son estilos. */
+        BoolPref main() {
+            return style == null ? (BoolPref) rows.get(0).setting() : null;
+        }
+
+        /** Cómo está, en una palabra o dos. */
+        String summary(Resources resources, Bundle b) {
+            if (style == null) return resources.getString(main().get(b) ? R.string.on : R.string.off);
+            Enum<?> now = style.get(b);
+            // En su lista lleva además una aclaración.
+            if (now.name().equals("STOCK")) return resources.getString(R.string.original);
+            return resources.getStringArray(style.names())[now.ordinal()];
+        }
+    }
 
     public static final EnumPref<ExitEffect> EXIT_STYLE = new EnumPref<>(
             "exit_style", R.string.style, R.array.exit_names, ExitEffect.ZOOM);
@@ -283,7 +301,7 @@ public final class Prefs {
             b -> BOUNCER_STYLE.get(b).isPerKey() || BOUNCER_STYLE.get(b) == BouncerEffect.RANDOM;
 
     public static final List<Section> SECTIONS = List.of(
-            new Section(R.string.exit_title, EXIT_STYLE, List.of(
+            new Section("exit", R.string.exit_title, EXIT_STYLE, List.of(
                     new Row(EXIT_DURATION, false, EXIT_MOVES),
                     new Row(EXIT_INTENSITY, false, EXIT_MOVES.and(EXIT_CUSTOM.negate())),
                     new Row(EXIT_SCALE, false, EXIT_CUSTOM),
@@ -297,7 +315,7 @@ public final class Prefs {
                     new Row(EXIT_CURVE, true, EXIT_MOVES),
                     new Row(EXIT_STAGGER, true, EXIT_MOVES),
                     new Row(EXIT_FADE_START, true, EXIT_MOVES))),
-            new Section(R.string.ripple_title, RIPPLE_STYLE, List.of(
+            new Section("ripple", R.string.ripple_title, RIPPLE_STYLE, List.of(
                     new Row(RIPPLE_DURATION, false, RIPPLE_DRAWS),
                     new Row(RIPPLE_COLOR, false, RIPPLE_DRAWS),
                     new Row(RIPPLE_HUE, false, RIPPLE_CUSTOM_COLOR),
@@ -314,14 +332,14 @@ public final class Prefs {
                             RippleEffect.RANDOM)),
                     new Row(RIPPLE_CURVE, true, RIPPLE_DRAWS),
                     new Row(RIPPLE_HIDE_DWELL, true, b -> true))),
-            new Section(R.string.bouncer_title, BOUNCER_STYLE, List.of(
+            new Section("bouncer", R.string.bouncer_title, BOUNCER_STYLE, List.of(
                     new Row(BOUNCER_DURATION, false, BOUNCER_MOVES),
                     new Row(BOUNCER_INTENSITY, false, BOUNCER_MOVES.and(
                             b -> BOUNCER_STYLE.get(b) != BouncerEffect.POP)),
                     new Row(BOUNCER_ORDER, true, BOUNCER_KEYS),
                     new Row(BOUNCER_STAGGER, true, BOUNCER_KEYS),
                     new Row(BOUNCER_CURVE, true, BOUNCER_MOVES))),
-            new Section(R.string.pill_title, null, List.of(
+            new Section("pill", R.string.pill_title, null, List.of(
                     new Row(PILL_ENABLED, false, b -> true),
                     new Row(PILL_HIDE_PLAYER, false, PILL_ENABLED::get),
                     new Row(PILL_MATERIAL, false, PILL_ENABLED::get),
@@ -356,7 +374,7 @@ public final class Prefs {
                     new Row(PILL_PROGRESS, true, PILL_ENABLED::get),
                     new Row(PILL_YIELD, true, PILL_ENABLED::get))),
             // Los colores, el borde y el tamaño del texto son los de la píldora.
-            new Section(R.string.bubble_title, null, List.of(
+            new Section("bubble", R.string.bubble_title, null, List.of(
                     new Row(BUBBLE_ENABLED, false, b -> true),
                     new Row(BUBBLE_ICONS, false, BUBBLE_ENABLED::get),
                     new Row(BUBBLE_ANNOUNCE, false, BUBBLE_ENABLED::get),
@@ -365,7 +383,7 @@ public final class Prefs {
                     new Row(BUBBLE_DURATION, true, BUBBLE_ENABLED::get),
                     new Row(HAPTICS, true, BUBBLE_ENABLED::get))),
             // El borde y la tipografía son los de la píldora.
-            new Section(R.string.island_title, null, List.of(
+            new Section("island", R.string.island_title, null, List.of(
                     new Row(ISLAND_ENABLED, false, b -> true),
                     new Row(ISLAND_MUSIC, false, ISLAND_ENABLED::get),
                     new Row(ISLAND_BANNERS, false, ISLAND_ENABLED::get),
@@ -381,6 +399,11 @@ public final class Prefs {
                     new Row(HAPTICS, true, ISLAND_ENABLED::get))));
 
     private Prefs() {}
+
+    /** @return null si no hay ninguna */
+    static Section section(String key) {
+        return SECTIONS.stream().filter(s -> s.key().equals(key)).findFirst().orElse(null);
+    }
 
     public static int customColor(Bundle b) {
         return Color.HSVToColor(new float[] {RIPPLE_HUE.get(b), RIPPLE_SATURATION.percent(b),
