@@ -95,6 +95,21 @@
         <item>Purple</item>
         <item>Pink</item>
     </string-array>
+    <string name="moments_title">Automatic style</string>
+    <string name="moments_none">The same style all the time</string>
+    <string name="moments_help">Another style takes over while it lasts, and then yours comes back. What you change in Style meanwhile is yours, so you\'ll see it then.</string>
+    <string name="moment_none">No change</string>
+    <string name="moment_night">At night</string>
+    <string name="moment_now">Right now: %1$s, with the style “%2$s”</string>
+    <string name="moment_modes">With a mode on</string>
+    <string name="moment_modes_help">Only the modes you have enabled in Android are here. They win over the night. With several on at once, the first one in this list wins.</string>
+    <string name="night_by">Night is</string>
+    <string name="night_from">From</string>
+    <string name="night_to">To</string>
+    <string-array name="night_by_names">
+        <item>Between two hours</item>
+        <item>While the dark theme is on</item>
+    </string-array>
     <string name="save">Save</string>
     <string name="delete">Delete</string>
     <string name="motion">Motion</string>

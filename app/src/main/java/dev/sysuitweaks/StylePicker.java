@@ -1,5 +1,6 @@
 package dev.sysuitweaks;
 
+import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputFilter;
@@ -94,6 +95,9 @@ final class StylePicker {
                 // Según de dónde venga el archivo, Android no sabe que es JSON.
                 () -> importer.launch(new String[] {JSON, "text/*", "application/octet-stream"}));
         page.make.note(parent, page.getString(R.string.look_help));
+        page.make.link(page.make.group(parent), R.drawable.ic_moments, R.color.blue_front,
+                R.color.blue_back, R.string.moments_title, MomentsActivity.summary(page),
+                () -> page.startActivity(new Intent(page, MomentsActivity.class)), null, null);
     }
 
     private void askName() {
@@ -122,6 +126,7 @@ final class StylePicker {
             return;
         }
         Styles.save(page, new Styles.Style(name, page.current()));
+        SettingsProvider.notifyChanged(page); // Puede ser el de algún momento, que ha cambiado.
         onPicked.run();
     }
 
@@ -130,11 +135,16 @@ final class StylePicker {
                 .setTitle(page.getString(R.string.style_delete_title, name))
                 .setMessage(R.string.style_delete_help)
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.delete, (dialog, which) -> {
-                    Styles.delete(page, name);
-                    onPicked.run();
-                })
+                .setPositiveButton(R.string.delete, (dialog, which) -> delete(name))
                 .show();
+    }
+
+    void delete(String name) {
+        Styles.delete(page, name);
+        var edit = page.prefs.edit();
+        Moments.forget(page.prefs, edit, name);
+        page.save(edit);
+        onPicked.run();
     }
 
     /** @param where null si el usuario se ha echado atrás */

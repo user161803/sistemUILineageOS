@@ -28,6 +28,10 @@ You can save your own styles and share them as a file. A style keeps how everyth
 the unlock effects and the sizes, but not what each part shows, its gestures or whether it's on. Values in an
 imported file go through the same limits as the controls, and anything that isn't part of a style is ignored.
 
+**Automatic style**, in the same page, puts another style on at night (between two hours, or while the dark theme
+is on) or with one of Android's modes, such as Sleeping or Do Not Disturb, and brings yours back afterwards. A
+mode wins over the night, and has to be enabled in Android to be listed. It changes how things look, never whether they're on. The phone isn't woken up for it.
+
 With automatic text color, backgrounds get darker if the wallpaper is too bright. With a live wallpaper there is
 no way to know what is behind them, so they look plain, with the edge and the shadow.
 
@@ -204,6 +208,12 @@ through R8: after changing something in the settings app, open it on a phone or 
 Declare it once in `Prefs.java` (key, limits and when it's shown); the app creates the control and SystemUI
 receives it with no other changes. If it's about how something looks, add it to `APPEARANCE` too, so that saved
 styles keep it.
+
+## Automatic styles
+
+The app keeps which style goes with each moment and sends its values along with the settings; SystemUI puts them
+on top while it lasts (`Moments`, `MomentWatcher`). The modes come from `NotificationManager.getZenModeConfig()`,
+which only the system can read. If that ever changes, the night still works.
 
 ## Adding or fixing hooks
 

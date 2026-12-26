@@ -38,6 +38,15 @@ final class Styles {
                 Prefs.put(edit, setting, Prefs.valueOf(setting, values));
             }
         }
+
+        /** Todo lo que cambia, también lo que lleva como de serie. */
+        Bundle all() {
+            Bundle all = new Bundle();
+            for (Prefs.Setting setting : Prefs.APPEARANCE) {
+                Prefs.put(all, setting, Prefs.valueOf(setting, values));
+            }
+            return all;
+        }
     }
 
     private Styles() {}

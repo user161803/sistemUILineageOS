@@ -44,6 +44,9 @@
         <activity
             android:name=".AppActivity"
             android:exported="false" />
+        <activity
+            android:name=".MomentsActivity"
+            android:exported="false" />
 
         <!-- Las entradas de los Ajustes de Android. Los nombres y los valores son los que esperan
              ellos (TileUtils). Solo admiten apps del sistema: SettingsHook hace que valga esta. -->

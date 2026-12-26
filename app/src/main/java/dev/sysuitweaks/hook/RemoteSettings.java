@@ -12,10 +12,13 @@ import android.os.Looper;
 import android.os.Process;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import dev.sysuitweaks.BuildConfig;
+import dev.sysuitweaks.Moments;
 import dev.sysuitweaks.Prefs;
 import dev.sysuitweaks.SettingsProvider;
 
@@ -28,6 +31,10 @@ final class RemoteSettings {
     private static final int PREVIEW_WIDTH = 540;
 
     private volatile Bundle current = Bundle.EMPTY;
+    /** Los de siempre, sin el estilo del momento. */
+    private Bundle usual = Bundle.EMPTY;
+    private MomentWatcher moments;
+    private String ruling;
     /** Se llaman en el hilo principal. */
     final List<Runnable> listeners = new CopyOnWriteArrayList<>();
     private Handler worker;
@@ -60,10 +67,14 @@ final class RemoteSettings {
                         load();
                     }
                 });
+                moments = new MomentWatcher(context, worker, this::onMoment);
+                moments.start();
                 observing = true;
             }
+            moments.setSettings(usual);
             Bundle told = new Bundle();
             told.putStringArrayList(SettingsProvider.RECENT_APPS, RecentApps.list());
+            told.putParcelableArrayList(SettingsProvider.MODES, modes());
             Bundle loaded = context.getContentResolver().call(
                     SettingsProvider.URI, SettingsProvider.METHOD_GET,
                     String.valueOf(BuildConfig.VERSION_CODE), told);
@@ -74,10 +85,12 @@ final class RemoteSettings {
                     + (Prefs.PILL_ENABLED.get(loaded) ? ", pill" : "")
                     + (Prefs.BUBBLE_ENABLED.get(loaded) ? ", bubble" : "")
                     + (Prefs.ISLAND_ENABLED.get(loaded) ? ", island" : "");
-            current = loaded;
-            Handler main = new Handler(Looper.getMainLooper());
-            for (Runnable listener : listeners) main.post(listener);
-            Main.log("settings read: " + summary);
+            usual = loaded;
+            moments.setSettings(loaded);
+            use(moments.ruling());
+            Main.log("settings read: " + summary
+                    + (moments.modes().isEmpty() ? "" : ", " + moments.modes().size() + " modes")
+                    + (ruling == null ? "" : ", with the style for " + ruling));
             if (loaded.getString(SettingsProvider.WALLPAPER_REQUEST) != null) sendWallpaper(context);
             // La petición que ya estaba al arrancar es la que causó este arranque, o una antigua.
             String request = loaded.getString(SettingsProvider.RESTART_REQUEST);
@@ -93,6 +106,32 @@ final class RemoteSettings {
             Main.log("couldn't read the settings, retrying: " + t);
             worker.postDelayed(this::load, RETRY_MS);
         }
+    }
+
+    private void onMoment() {
+        String next = moments.ruling();
+        if (Objects.equals(next, ruling)) return;
+        use(next);
+        Main.log("style for: " + (next == null ? "the rest of the time" : next));
+    }
+
+    private void use(String moment) {
+        ruling = moment;
+        current = Moments.apply(usual, moment);
+        Handler main = new Handler(Looper.getMainLooper());
+        for (Runnable listener : listeners) main.post(listener);
+    }
+
+    private ArrayList<Bundle> modes() {
+        ArrayList<Bundle> all = new ArrayList<>();
+        for (Moments.Mode mode : moments.modes()) {
+            Bundle one = new Bundle();
+            one.putString(SettingsProvider.MODE_ID, mode.id());
+            one.putString(SettingsProvider.MODE_NAME, mode.name());
+            one.putBoolean(SettingsProvider.MODE_ON, mode.on());
+            all.add(one);
+        }
+        return all;
     }
 
     /** La app lo pide al abrirse, para que la vista previa se parezca a este móvil. */

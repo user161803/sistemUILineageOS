@@ -149,6 +149,13 @@ public final class SectionActivity extends PageActivity {
         showRows();
     }
 
+    /** Al volver de los estilos automáticos, su resumen puede ser otro. */
+    @Override
+    protected void onResume() {
+        super.onResume();
+        showLooks();
+    }
+
     private void showLooks() {
         looks.removeAllViews();
         if (picker != null) picker.show(looks);
@@ -222,7 +229,7 @@ public final class SectionActivity extends PageActivity {
                 refresh();
             });
         } else if (setting instanceof Prefs.EnumPref<?> pref) {
-            make.choice(parent, pref.label(), getResources().getStringArray(pref.names()),
+            make.choice(parent, getString(pref.label()), getResources().getStringArray(pref.names()),
                     pref.get(now).ordinal(), which -> put(pref, which));
         } else if (setting instanceof Prefs.IntPref pref) {
             make.slider(parent, pref, pref.get(now), value -> {

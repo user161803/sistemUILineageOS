@@ -289,14 +289,24 @@ public final class Prefs {
             PILL_CORNERS, PILL_BORDER, PILL_TEXT_COLOR, PILL_PROGRESS, PLAYER_TINT, PLAYER_BLUR,
             PLAYER_DIM, ISLAND_TINT, ISLAND_OUTLINE);
 
-    /** @param values lo que tiene distinto; lo demás de {@link #LOOK}, como de serie */
-    public record Look(int name, Map<Setting, Object> values) {
+    /**
+     * @param key con la que se guarda; no puede cambiar
+     * @param values lo que tiene distinto; lo demás de {@link #LOOK}, como de serie
+     */
+    public record Look(String key, int name, Map<Setting, Object> values) {
         public boolean isOn(Bundle b) {
             return LOOK.stream().allMatch(setting -> value(setting).equals(valueOf(setting, b)));
         }
 
         public void put(SharedPreferences.Editor edit) {
             for (Setting setting : LOOK) Prefs.put(edit, setting, value(setting));
+        }
+
+        /** Todo lo que cambia, también lo que lleva como de serie. */
+        Bundle all() {
+            Bundle all = new Bundle();
+            for (Setting setting : LOOK) Prefs.put(all, setting, value(setting));
+            return all;
         }
 
         private Object value(Setting setting) {
@@ -306,13 +316,13 @@ public final class Prefs {
     }
 
     public static final List<Look> LOOKS = List.of(
-            new Look(R.string.look_sober, Map.of()),
-            new Look(R.string.look_glass, Map.of(PILL_MATERIAL, Material.GLASS, PILL_OPACITY, 15,
+            new Look("subtle", R.string.look_sober, Map.of()),
+            new Look("glass", R.string.look_glass, Map.of(PILL_MATERIAL, Material.GLASS, PILL_OPACITY, 15,
                     PLAYER_BLUR, 20, PLAYER_DIM, 35, MOTION, Motion.SPRINGY)),
-            new Look(R.string.look_vivid, Map.of(PILL_BACKGROUND, PillView.Background.ART,
+            new Look("vivid", R.string.look_vivid, Map.of(PILL_BACKGROUND, PillView.Background.ART,
                     PILL_OPACITY, 60, PLAYER_BLUR, 45, PLAYER_DIM, 40, PILL_PROGRESS, true,
                     MOTION, Motion.SPRINGY, ISLAND_OUTLINE, true)),
-            new Look(R.string.look_minimal, Map.of(PILL_MATERIAL, Material.PLAIN,
+            new Look("minimal", R.string.look_minimal, Map.of(PILL_MATERIAL, Material.PLAIN,
                     PILL_OPACITY, 60, PLAYER_TINT, false, PLAYER_DIM, 70, MOTION, Motion.CRISP,
                     ISLAND_TINT, IslandView.Tint.BLACK)));
 
@@ -321,6 +331,12 @@ public final class Prefs {
         if (setting instanceof IntPref pref) return pref.get(b);
         if (setting instanceof BoolPref pref) return pref.get(b);
         return ((EnumPref<?>) setting).get(b);
+    }
+
+    static void put(Bundle b, Setting setting, Object value) {
+        if (value instanceof Integer number) b.putInt(setting.key(), number);
+        if (value instanceof Boolean on) b.putInt(setting.key(), on ? 1 : 0);
+        if (value instanceof Enum<?> option) b.putString(setting.key(), option.name());
     }
 
     static void put(SharedPreferences.Editor edit, Setting setting, Object value) {
