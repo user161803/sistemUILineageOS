@@ -150,6 +150,8 @@ public final class Prefs {
     public static final EnumPref<PillView.Action> PILL_LONG_PRESS = new EnumPref<>(
             "pill_long_press", R.string.pill_long_press, R.array.pill_action_names,
             PillView.Action.EXPAND);
+    public static final BoolPref PILL_SWIPE =
+            new BoolPref("pill_swipe", R.string.pill_swipe, true);
     public static final BoolPref PLAYER_LYRICS =
             new BoolPref("player_lyrics", R.string.player_lyrics, true);
     public static final IntPref PLAYER_LYRICS_SIZE =
@@ -259,6 +261,7 @@ public final class Prefs {
                     new Row(PILL_ICON, false, PILL_ENABLED::get),
                     new Row(PILL_TAP, false, PILL_ENABLED::get),
                     new Row(PILL_LONG_PRESS, false, PILL_ENABLED::get),
+                    new Row(PILL_SWIPE, false, PILL_ENABLED::get),
                     new Row(PLAYER_LYRICS, false, Prefs::opensControls),
                     new Row(PILL_LINGER, false, PILL_ENABLED::get),
                     new Row(PILL_AOD, false, PILL_ENABLED::get),
@@ -304,7 +307,8 @@ public final class Prefs {
 
     /** Si hay píldora y algo de ella abre el reproductor. */
     static boolean opensControls(Bundle b) {
-        return PILL_ENABLED.get(b) && (PILL_TAP.get(b) == PillView.Action.EXPAND
+        return PILL_ENABLED.get(b) && (PILL_SWIPE.get(b)
+                || PILL_TAP.get(b) == PillView.Action.EXPAND
                 || PILL_LONG_PRESS.get(b) == PillView.Action.EXPAND);
     }
 

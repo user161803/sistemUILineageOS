@@ -17,7 +17,7 @@ import dev.sysuitweaks.SettingsProvider;
 import dev.sysuitweaks.pill.Lyrics;
 import dev.sysuitweaks.pill.Track;
 
-/** Pide las letras a la app del módulo: SystemUI no tiene permiso para usar internet. */
+/** Pide las letras a la app del módulo: así se puede cortar su acceso a internet sin tocar SystemUI. */
 final class LyricsFinder {
     private static final int KEPT = 20;
     /** Al pasar canciones deprisa solo se busca la última. */

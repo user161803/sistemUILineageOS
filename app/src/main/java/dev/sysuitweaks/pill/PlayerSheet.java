@@ -1,7 +1,6 @@
 package dev.sysuitweaks.pill;
 
 import android.graphics.Insets;
-import android.graphics.RectF;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
@@ -17,16 +16,21 @@ import dev.sysuitweaks.Prefs;
 public final class PlayerSheet {
     private static final int GAP_DP = 16;
     /** Cuanto mayor, antes se cambia la píldora por el reproductor. */
-    private static final float SWAP = 4f;
-    /** Parte de la pantalla que hay que bajar el dedo para cerrarlo del todo. */
-    private static final float DRAG = 0.5f;
+    private static final float SWAP = 8f;
     private static final int FLING_DP = 500;
+    private static final float CLOSED = 0.005f;
+    /** Lo que encoge la píldora cuando el reproductor se cierra lanzado, y como mucho. */
+    private static final float SQUASH = 1.5f;
+    private static final float SQUASHED = 0.92f;
 
     private final ViewGroup root;
     private final ViewGroup window;
     private final PlayerCard card;
-    /** 0 cerrado, 1 abierto. */
-    private final Slide progress;
+    /** 0 cerrado, 1 abierto. Al cerrarse lanzado baja un poco de 0. */
+    private final Glide progress = new Glide(this::changed, 1f / 2000);
+    /** Lo que recorre su borde de arriba, que es el que lleva el dedo. */
+    private float travel;
+    private float grabbed;
     private Bundle settings = Bundle.EMPTY;
     private int slowdown = 1;
 
@@ -38,19 +42,24 @@ public final class PlayerSheet {
         card.setVisibility(View.GONE);
         card.setDrag(new PlayerCard.Drag() {
             @Override
+            public boolean isMoving() {
+                return progress.isMoving();
+            }
+
+            @Override
+            public void onGrab() {
+                grab();
+            }
+
+            @Override
             public void onDrag(float down) {
-                progress.set(1f - Math.min(1f, down / (DRAG * window.getHeight())));
+                drag(down);
             }
 
             @Override
             public void onRelease(float velocity) {
-                boolean fling = Math.abs(velocity) > dp(FLING_DP);
-                setOpen(fling ? velocity < 0f : progress.get() > 0.6f);
+                release(velocity);
             }
-        });
-        progress = new Slide(() -> {
-            if (progress().get() == 0f && progress().target() == 0f) card.setVisibility(View.GONE);
-            root.invalidate();
         });
         View below = notifications != null && notifications.getParent() == window
                 ? notifications : root;
@@ -58,8 +67,10 @@ public final class PlayerSheet {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     }
 
-    private Slide progress() {
-        return progress;
+    private void changed() {
+        // Al final del recorrido ya solo se ve la píldora, y no puede quedarse con los toques.
+        if (progress.get() < CLOSED && progress.target() == 0f) card.setVisibility(View.GONE);
+        root.invalidate();
     }
 
     public void setSettings(Bundle settings) {
@@ -82,12 +93,52 @@ public final class PlayerSheet {
     }
 
     public void setOpen(boolean open) {
-        if (open && card.getVisibility() == View.GONE) {
-            card.setAlpha(0f);
-            card.setVisibility(View.VISIBLE);
-        }
-        progress.to(open ? 1f : 0f, (long) Prefs.PILL_CARD_DURATION.get(settings) * slowdown);
+        if (open) show();
+        progress.springTo(open ? 1f : 0f, millis());
         root.invalidate();
+    }
+
+    private void show() {
+        if (card.getVisibility() != View.GONE) return;
+        card.setAlpha(0f);
+        card.setVisibility(View.VISIBLE);
+    }
+
+    private float millis() {
+        return (float) Prefs.PILL_CARD_DURATION.get(settings) * slowdown;
+    }
+
+    /** Lo coge el dedo, esté como esté: aún cerrado, abierto o a medio camino. */
+    public void grab() {
+        progress.stop();
+        grabbed = Math.max(0f, progress.get());
+    }
+
+    /** @param down lo que ha bajado el dedo desde que lo cogió; negativo si ha subido */
+    public void drag(float down) {
+        float next = Math.max(0f, Math.min(1f, grabbed - down / travel()));
+        if (next > 0f) show();
+        progress.set(next);
+    }
+
+    /** @param velocity hacia abajo, en píxeles por segundo */
+    public void release(float velocity) {
+        float speed = -velocity / travel();
+        boolean fling = Math.abs(velocity) > dp(FLING_DP);
+        boolean open = fling ? velocity < 0f : Glide.landing(progress.get(), speed) > 0.5f;
+        if (open) show();
+        // Abierto ocupa la pantalla entera: ahí un rebote no se vería, solo tardaría más.
+        if (fling && !open) progress.throwTo(0f, speed, millis());
+        else progress.springTo(open ? 1f : 0f, speed, millis());
+        root.invalidate();
+    }
+
+    private float travel() {
+        return travel > 0f ? travel : Math.max(1, window.getHeight());
+    }
+
+    public boolean isMoving() {
+        return progress.isMoving();
     }
 
     public boolean isOpen() {
@@ -104,6 +155,7 @@ public final class PlayerSheet {
      * @param fingerprint icono de la huella o del candado
      */
     public void follow(float alpha, PillView pill, View fingerprint) {
+        travel = pill.getY();
         if (card.getVisibility() == View.GONE) return;
         if (alpha < 0.05f) {
             closeNow();
@@ -125,18 +177,27 @@ public final class PlayerSheet {
             card.setAlpha(0f);
             return;
         }
-        card.setShape(progress.get(), pill.boundsInParent(), pill);
-        card.setAlpha(alpha * Math.min(1f, progress.get() * SWAP));
+        card.setShape(shown(), pill.boundsInParent(), pill);
+        card.setAlpha(alpha * Math.min(1f, shown() * SWAP));
+    }
+
+    private float shown() {
+        return Math.max(0f, Math.min(1f, progress.get()));
     }
 
     /** Lo que queda de la píldora: el reproductor la releva nada más empezar a crecer. */
     public float pillAlpha() {
-        return Math.max(0f, 1f - progress.get() * SWAP);
+        return Math.max(0f, 1f - shown() * SWAP);
     }
 
     /** Lo que queda del bloqueo: el reproductor es translúcido, así que se tiene que ir. */
     public float behindAlpha() {
-        return Math.max(0f, 1f - progress.get() * 2f);
+        return Math.max(0f, 1f - shown() * 2f);
+    }
+
+    /** Tamaño de la píldora: acusa el golpe cuando el reproductor le cae encima. */
+    public float pillScale() {
+        return Math.max(SQUASHED, 1f + SQUASH * Math.min(0f, progress.get()));
     }
 
     public void closeNow() {

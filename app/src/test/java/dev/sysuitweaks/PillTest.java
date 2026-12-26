@@ -71,6 +71,7 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 import dev.sysuitweaks.hook.Main;
+import dev.sysuitweaks.pill.Glide;
 import dev.sysuitweaks.pill.Linger;
 import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.PlayerCard;
@@ -344,6 +345,189 @@ public class PillTest {
         assertNull("quitarla abierta también quita el reproductor", card());
         assertEquals(1f, start.getTransitionAlpha(), 0f);
         assertNoErrors();
+    }
+
+    @Test
+    public void playerFollowsTheFinger() throws Exception {
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
+        idle(400);
+        frame();
+        PlayerCard card = card();
+        PillView pill = pill();
+        float x = pill.getX() + pill.getWidth() / 2f;
+        float y = centerY(pill);
+
+        // Tirar de la píldora lo abre a la vez que sube el dedo.
+        touch(MotionEvent.ACTION_DOWN, x, y);
+        pull(x, y, y - dp(300), 20);
+        assertEquals(View.VISIBLE, card.getVisibility());
+        float half = progress();
+        assertTrue("va con el dedo: " + half, half > 0.25f && half < 0.45f);
+        save("player_pulled", 891);
+        pull(x, y - dp(300), y - dp(150), 10);
+        assertTrue("también hacia atrás", progress() < half);
+        pull(x, y - dp(150), y - dp(500), 20);
+        touch(MotionEvent.ACTION_UP, x, y - dp(500));
+        settle();
+        assertEquals(1f, progress(), 0f);
+        assertEquals(0f, pill.getTransitionAlpha(), 0f);
+
+        // Abierto y quieto no puede pedir un fotograma detrás de otro.
+        assertTrue("al moverse sí", window.invalidations > 0);
+        window.invalidations = 0;
+        for (int i = 0; i < 10; i++) frame();
+        assertEquals("se redibuja sin parar", 0, window.invalidations);
+
+        // Si se está cerrando, basta con tocarlo para pararlo.
+        press(window.getWidth() / 2f, dp(200));
+        idle(64);
+        frame();
+        float caught = progress();
+        assertTrue("a medias: " + caught, caught > 0f && caught < 1f);
+        touch(MotionEvent.ACTION_DOWN, dp(12), dp(400));
+        idle(200);
+        assertEquals("se queda donde se ha cogido", caught, progress(), 0f);
+        pull(dp(12), dp(400), dp(60), 10);
+        assertTrue(progress() > caught);
+        touch(MotionEvent.ACTION_UP, dp(12), dp(60));
+        settle();
+        assertEquals(1f, progress(), 0f);
+
+        // Lanzado hacia abajo se cierra aunque se haya movido poco, y la píldora lo acusa.
+        fling(dp(12), dp(300), dp(380));
+        float smallest = 1f;
+        for (int i = 0; i < 50; i++) {
+            idle(16);
+            frame();
+            smallest = Math.min(smallest, pill.getScaleX());
+        }
+        assertEquals(View.GONE, card.getVisibility());
+        assertTrue("encoge un poco: " + smallest, smallest < 1f && smallest >= 0.92f);
+        assertEquals("y vuelve", 1f, pill.getScaleX(), 0f);
+
+        // Un tirón corto y rápido abre; sin el ajuste, no hace nada.
+        fling(x, y, y - dp(80));
+        settle();
+        assertEquals(1f, progress(), 0f);
+        tap(window.getWidth() / 2f, dp(200));
+        settle();
+        set(e -> e.putInt(Prefs.PILL_SWIPE.key(), 0));
+        fling(x, y, y - dp(80));
+        settle();
+        assertEquals(View.GONE, card.getVisibility());
+        assertNoErrors();
+    }
+
+    @Test
+    public void swipingTheCoverChangesSong() {
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
+        idle(400);
+        frame();
+        openPlayer();
+        View cover = card().getChildAt(0);
+        float rest = cover.getTranslationX();
+        float x = window.getWidth() / 2f;
+        List<PillView.Action> actions = actions();
+
+        touch(MotionEvent.ACTION_DOWN, x, dp(250));
+        for (int i = 1; i <= 10; i++) {
+            idle(16);
+            touch(MotionEvent.ACTION_MOVE, x - i * dp(6), dp(250));
+        }
+        frame();
+        assertTrue("la carátula va con el dedo", cover.getTranslationX() < rest - dp(30));
+        idle(200);
+        touch(MotionEvent.ACTION_MOVE, x - dp(61), dp(250));
+        idle(200);
+        touch(MotionEvent.ACTION_UP, x - dp(61), dp(250));
+        settle();
+        assertEquals("poco y sin impulso, vuelve", rest, cover.getTranslationX(), 0.5f);
+        assertEquals(List.of(), actions);
+
+        sideways(x, x - dp(200));
+        assertEquals(List.of(PillView.Action.NEXT), actions);
+        idle(100);
+        skipTo("Otra");
+        settle();
+        assertEquals("la siguiente ocupa su sitio", rest, cover.getTranslationX(), 0.5f);
+        assertEquals(1f, cover.getAlpha(), 0f);
+
+        // Si la app no cambia de canción, vuelve la misma.
+        sideways(x, x + dp(200));
+        assertEquals(List.of(PillView.Action.NEXT, PillView.Action.PREVIOUS), actions);
+        idle(500);
+        frame();
+        assertTrue(cover.getAlpha() < 0.5f);
+        idle(500);
+        settle();
+        assertEquals(rest, cover.getTranslationX(), 0.5f);
+        assertEquals(View.VISIBLE, card().getVisibility());
+        assertNoErrors();
+    }
+
+    /** Lo que se le va pidiendo a la app que suena. */
+    private List<PillView.Action> actions() {
+        List<PillView.Action> actions = new ArrayList<>();
+        var real = (PlayerCard.Listener) XposedHelpers.getObjectField(card(), "listener");
+        XposedHelpers.setObjectField(card(), "listener", new PlayerCard.Listener() {
+            @Override
+            public void onAction(PillView.Action action) {
+                actions.add(action);
+                real.onAction(action);
+            }
+
+            @Override
+            public void onSeek(long position) {
+                real.onSeek(position);
+            }
+
+            @Override
+            public void onClose() {
+                real.onClose();
+            }
+        });
+        return actions;
+    }
+
+    private void sideways(float from, float to) {
+        touch(MotionEvent.ACTION_DOWN, from, dp(250));
+        for (int i = 1; i <= 8; i++) {
+            idle(16);
+            touch(MotionEvent.ACTION_MOVE, from + (to - from) * i / 8, dp(250));
+        }
+        touch(MotionEvent.ACTION_UP, to, dp(250));
+    }
+
+    private float progress() {
+        Object sheet = XposedHelpers.getObjectField(card(), "drag");
+        Object owner = XposedHelpers.getObjectField(sheet, "this$0");
+        return ((Glide) XposedHelpers.getObjectField(owner, "progress")).get();
+    }
+
+    private long touchDown;
+
+    private void touch(int action, float x, float y) {
+        long now = SystemClock.uptimeMillis();
+        if (action == MotionEvent.ACTION_DOWN) touchDown = now;
+        MotionEvent event = MotionEvent.obtain(touchDown, now, action, x, y, 0);
+        window.dispatchTouchEvent(event);
+        event.recycle();
+    }
+
+    private void pull(float x, float fromY, float toY, int steps) {
+        for (int i = 1; i <= steps; i++) {
+            idle(16);
+            touch(MotionEvent.ACTION_MOVE, x, fromY + (toY - fromY) * i / steps);
+            frame();
+        }
+    }
+
+    private void fling(float x, float fromY, float toY) {
+        touch(MotionEvent.ACTION_DOWN, x, fromY);
+        pull(x, fromY, toY, 4);
+        touch(MotionEvent.ACTION_UP, x, toY);
     }
 
     /** Va por debajo de la huella, a su ritmo y sin preguntar por ella si no se está viendo. */

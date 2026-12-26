@@ -1,9 +1,7 @@
 package dev.sysuitweaks.hook;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.ValueAnimator;
 import android.graphics.Rect;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.MotionEvent;
 import android.view.View;
@@ -19,6 +17,8 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import dev.sysuitweaks.Prefs;
 import dev.sysuitweaks.pill.BubbleView;
+import dev.sysuitweaks.pill.Glide;
+import dev.sysuitweaks.pill.Linger;
 import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.PlayerCard;
 import dev.sysuitweaks.pill.PlayerSheet;
@@ -71,10 +71,14 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     private Bundle settings = Bundle.EMPTY;
     private Object indications;
     private Object statusBar;
-    private ValueAnimator fade;
     private boolean wanted;
     /** 0..1: aparición y desaparición propias. */
-    private float shown;
+    private final Glide shown = Glide.fraction(() -> {
+        if (pill == null) return;
+        if (!wanted && shown().get() == 0f) pill.setVisibility(View.GONE);
+        root.invalidate();
+    });
+    private boolean fast;
     /** Alfa que SystemUI da a los accesos rápidos. */
     private float follow = 1f;
     /** Lo que deja ver del bloqueo el reproductor abierto. */
@@ -288,6 +292,30 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
             perform(Prefs.PILL_LONG_PRESS.get(settings));
             return true;
         });
+        pill.setPull(new PillView.Pull() {
+            @Override
+            public boolean isAllowed() {
+                return Prefs.PILL_SWIPE.get(settings);
+            }
+
+            @Override
+            public void onGrab() {
+                guard(() -> {
+                    notifications.setOpen(false);
+                    sheet.grab();
+                });
+            }
+
+            @Override
+            public void onPull(float down) {
+                guard(() -> sheet.drag(down));
+            }
+
+            @Override
+            public void onRelease(float velocity) {
+                guard(() -> sheet.release(velocity));
+            }
+        });
         root.addView(pill, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -310,7 +338,8 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         });
 
         root.getViewTreeObserver().addOnPreDrawListener(this);
-        nowPlaying = new NowPlaying(root.getContext(), Prefs.PILL_LINGER.get(settings), next -> guard(() -> {
+        Linger linger = Prefs.PILL_LINGER.get(settings);
+        nowPlaying = new NowPlaying(root.getContext(), linger, next -> guard(() -> {
             track = next;
             if (pill == null) return;
             pill.setTrack(next);
@@ -382,7 +411,6 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     }
 
     private void remove() {
-        if (fade != null) fade.cancel();
         if (nowPlaying != null) nowPlaying.stop(); // Avisa una última vez.
         if (lyrics != null) lyrics.stop();
         lyrics = null;
@@ -402,7 +430,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         track = null;
         start = end = indicationArea = fingerprint = shared = null;
         wanted = false;
-        shown = 0f;
+        shown.set(0f);
     }
 
     @Override
@@ -430,12 +458,15 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         }
         float doze = dozeAmount();
         float ambient = Prefs.PILL_AOD.get(settings) ? doze : 0f;
-        pill.setAmbient(ambient);
+        pill.setAmbient(ambient, doze == 1f);
         shiftWithIndication();
         // Solo con el reproductor abierto: buscarla es contarle a alguien lo que suena.
         lyrics.follow(sheet.isOpen() && Prefs.PLAYER_LYRICS.get(settings) ? track : null);
         sheet.follow(doze > 0f ? 0f : follow * root.getAlpha(), pill, fingerprint);
-        pill.setTransitionAlpha(shown * Math.max(follow, ambient) * sheet.pillAlpha());
+        pill.setTransitionAlpha(shown.get() * Math.max(follow, ambient) * sheet.pillAlpha());
+        pill.setScaleX(sheet.pillScale());
+        pill.setScaleY(sheet.pillScale());
+        hurry(sheet.isMoving() || notifications.isMoving() || shown.isMoving());
         behind(sheet.behindAlpha());
         notifications.follow(new BubbleHook.Frame(follow, doze, pill, wanted ? 1f : 0f,
                 hasWarning(), start, end, fingerprint, behind));
@@ -513,22 +544,20 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     private void fadeTo(boolean visible) {
         if (visible == wanted) return;
         wanted = visible;
-        if (fade != null) fade.cancel();
         if (visible) pill.setVisibility(View.VISIBLE);
-        ValueAnimator animator = ValueAnimator.ofFloat(shown, visible ? 1f : 0f);
-        animator.setDuration(FADE_MS);
-        animator.addUpdateListener(a -> {
-            shown = (float) a.getAnimatedValue();
-            root.invalidate();
-        });
-        animator.addListener(new AnimatorListenerAdapter() {
-            @Override
-            public void onAnimationEnd(Animator animation) {
-                if (animation == fade && !wanted && pill != null) pill.setVisibility(View.GONE);
-            }
-        });
-        fade = animator;
-        animator.start();
+        shown.springTo(visible ? 1f : 0f, FADE_MS);
+    }
+
+    private Glide shown() {
+        return shown;
+    }
+
+    /** La pantalla va a su frecuencia más alta solo mientras se mueve algo nuestro. */
+    private void hurry(boolean fast) {
+        if (this.fast == fast || Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return;
+        this.fast = fast;
+        root.setRequestedFrameRate(fast ? View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+                : View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT);
     }
 
     private View find(String name) {

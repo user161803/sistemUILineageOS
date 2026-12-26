@@ -19,9 +19,13 @@ Desactivada por defecto. Muestra entre los dos accesos rápidos del bloqueo lo q
 (cualquier app con controles multimedia) y puede ocultar el reproductor grande. No reconoce la música
 del ambiente, como hace «Now Playing» en los Pixel. En pausa se queda 10 minutos, o lo que se elija.
 
-Tocarla pausa o reanuda. Al mantenerla pulsada crece hasta ser un reproductor a pantalla completa, con
-la carátula grande, la barra y los botones sobre el fondo de pantalla borroso. Los dos gestos se pueden
-cambiar, y el desenfoque, el oscurecido y la duración están en las opciones avanzadas.
+Tocarla pausa o reanuda. Al deslizarla hacia arriba o mantenerla pulsada crece hasta ser un reproductor
+a pantalla completa, con la carátula grande, la barra y los botones sobre el fondo de pantalla borroso.
+Deslizarla se puede desactivar y los otros dos gestos se pueden cambiar; el desenfoque, el oscurecido y
+la duración están en las opciones avanzadas.
+
+El reproductor sigue al dedo y se puede coger a medio camino. Se cierra deslizando hacia abajo o tocando
+la carátula, y deslizando la carátula hacia los lados se cambia de canción.
 
 Debajo de la huella, el reproductor muestra la letra sincronizada si la hay. La busca la app del módulo
 en [LRCLIB](https://lrclib.net), a la que envía el título, el artista y la duración, y solo con el

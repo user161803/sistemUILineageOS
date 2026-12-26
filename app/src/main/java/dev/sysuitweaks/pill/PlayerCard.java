@@ -18,7 +18,6 @@ import android.text.TextUtils;
 import android.text.format.DateUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
-import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.widget.LinearLayout;
@@ -42,13 +41,25 @@ public final class PlayerCard extends LinearLayout {
 
     /** Arrastre hacia abajo para cerrarlo. */
     interface Drag {
+        /** Si se está abriendo o cerrando: entonces basta con tocarlo para cogerlo. */
+        boolean isMoving();
+
+        void onGrab();
+
+        /** @param down lo que ha bajado el dedo desde que lo cogió */
         void onDrag(float down);
 
+        /** @param velocity hacia abajo, en px por segundo */
         void onRelease(float velocity);
     }
 
     private static final int CORNER_DP = 40;
     private static final int COVER_CORNER_DP = 20;
+    private static final int TURN_MS = 380;
+    /** Lo que se espera a que la app cambie de canción antes de devolver la carátula a su sitio. */
+    private static final int TURN_WAIT_MS = 900;
+    /** Parte de su ancho que tiene que recorrer la carátula para pasar de canción. */
+    private static final float TURN = 0.4f;
 
     private final Listener listener;
     private final Backdrop backdrop = new Backdrop(this);
@@ -73,10 +84,17 @@ public final class PlayerCard extends LinearLayout {
     private Track track;
     private final int foreground = Color.WHITE;
     private Drag drag;
-    private VelocityTracker velocity;
-    private float downX;
-    private float downY;
+    private final Finger finger = new Finger();
     private boolean dragging;
+    private boolean swiping;
+    /** Lo que se ha apartado la carátula hacia la derecha, en px. */
+    private final Glide aside = new Glide(this::turned, 1f);
+    /** Hacia dónde se ha ido la carátula, hasta que llegue la siguiente; 0 si no se ha ido. */
+    private int turning;
+    private boolean arrived;
+    private final Runnable comeBack = this::comeBack;
+    /** Hay que recolocarlo todo aunque la forma sea la misma. */
+    private boolean stale = true;
     /** Forma actual, en coordenadas propias: de la píldora al panel entero. */
     private final RectF shape = new RectF();
     private final Path clip = new Path();
@@ -84,6 +102,10 @@ public final class PlayerCard extends LinearLayout {
     private float progress;
     private float coverCorner;
     private View fingerprint;
+    private final RectF pillShape = new RectF();
+    /** Sitio y opacidad de la huella la última vez que se dibujó. */
+    private final RectF fingerprintLook = new RectF();
+    private final RectF look = new RectF();
 
     public PlayerCard(Context context, Listener listener) {
         super(context);
@@ -157,7 +179,9 @@ public final class PlayerCard extends LinearLayout {
      * @param fingerprint o null si no hay o no está en la parte de abajo
      */
     void setFingerprint(View fingerprint) {
+        if (this.fingerprint == fingerprint) return;
         this.fingerprint = fingerprint;
+        invalidate();
     }
 
     /** Hueco que no se debe ocupar: la barra de estado arriba, y la huella abajo. */
@@ -193,6 +217,7 @@ public final class PlayerCard extends LinearLayout {
         super.onLayout(changed, left, top, right, bottom);
         lyrics.layout(getPaddingLeft(), lyricsTop, getPaddingLeft() + lyrics.getMeasuredWidth(),
                 lyricsTop + lyrics.getMeasuredHeight());
+        stale = true;
     }
 
     /** La carátula es cuadrada y va centrada en el hueco que le dejan los controles. */
@@ -204,11 +229,21 @@ public final class PlayerCard extends LinearLayout {
     }
 
     /**
+     * Se llama antes de dibujar cada fotograma, así que si no cambia nada no puede pedir otro.
+     *
      * @param progress 0 con la forma de la píldora, 1 a pantalla completa
      * @param from sitio de la píldora, en coordenadas de esta vista
      */
     void setShape(float progress, RectF from, PillView pill) {
+        if (fingerprint != null) {
+            look.set(fingerprint.getX(), fingerprint.getY(), fingerprint.getAlpha(), 0f);
+            if (!look.equals(fingerprintLook) || fingerprint.isDirty()) invalidate();
+            fingerprintLook.set(look);
+        }
+        if (!stale && progress == this.progress && from.equals(pillShape)) return;
+        stale = false;
         this.progress = progress;
+        pillShape.set(from);
         shape.set(lerp(from.left, 0, progress), lerp(from.top, 0, progress),
                 lerp(from.right, getWidth(), progress), lerp(from.bottom, getHeight(), progress));
         // Las esquinas no se cierran hasta llegar a las de la pantalla.
@@ -239,6 +274,11 @@ public final class PlayerCard extends LinearLayout {
                     - cover.getTop() - scale * square.top);
             coverCorner = lerp(pill.iconCorner(), dp(COVER_CORNER_DP), progress) / scale;
             cover.setAlpha(1f);
+        }
+        if (aside.get() != 0f) {
+            cover.setTranslationX(cover.getTranslationX() + aside.get());
+            cover.setAlpha(cover.getAlpha()
+                    * Math.max(0f, 1f - Math.abs(aside.get()) / Math.max(1, cover.getWidth())));
         }
         cover.invalidate();
         for (View view : new View[] {names, line, times, buttons, lyrics}) view.setAlpha(shown);
@@ -298,9 +338,13 @@ public final class PlayerCard extends LinearLayout {
 
     public void setTrack(Track track) {
         if (track == null) return;
+        boolean other = this.track == null || !track.title().equals(this.track.title())
+                || !track.artist().equals(this.track.artist());
         this.track = track;
         lyrics.setTrack(track);
+        if (turning != 0 && other) arrived = true;
         update();
+        turned();
     }
 
     private void update() {
@@ -308,7 +352,8 @@ public final class PlayerCard extends LinearLayout {
             title.setText(track.title().isEmpty() ? track.artist() : track.title());
             artist.setText(track.title().isEmpty() ? "" : track.artist());
             artist.setVisibility(artist.length() == 0 ? GONE : VISIBLE);
-            artwork.set(track.art());
+            // La que se va se lleva su imagen; la nueva la trae al entrar.
+            if (turning == 0) artwork.set(track.art());
             // Una emisora en directo no tiene duración.
             int known = track.duration() > 0 ? VISIBLE : GONE;
             line.setVisibility(known);
@@ -323,7 +368,43 @@ public final class PlayerCard extends LinearLayout {
         total.setTextColor(soft);
         for (Button button : new Button[] {previous, play, next}) button.colors();
         cover.invalidate();
+        stale = true;
         tick();
+    }
+
+    /** Pasa de canción con la carátula: se va por donde la lanza el dedo y la siguiente la sigue. */
+    private void turn(int way, float speed) {
+        turning = way;
+        arrived = false;
+        aside.springTo(way * cover.getWidth(), speed, TURN_MS);
+        removeCallbacks(comeBack);
+        postDelayed(comeBack, TURN_WAIT_MS);
+        listener.onAction(way < 0 ? PillView.Action.NEXT : PillView.Action.PREVIOUS);
+    }
+
+    /** Coloca la carátula apartada, y si ya se ha ido y hay otra canción, trae la suya. */
+    private void turned() {
+        if (arrived && Math.abs(aside.get()) > 0.8f * cover.getWidth()) {
+            int way = turning;
+            settle();
+            aside.set(-way * 0.8f * cover.getWidth());
+            aside.springTo(0f, TURN_MS);
+        }
+        stale = true;
+        invalidate();
+    }
+
+    /** P. ej. si era la última, o si la app vuelve al principio de la misma. */
+    private void comeBack() {
+        settle();
+        aside.springTo(0f, TURN_MS);
+    }
+
+    private void settle() {
+        removeCallbacks(comeBack);
+        turning = 0;
+        arrived = false;
+        if (track != null) artwork.set(track.art());
     }
 
     private final Runnable tick = this::tick;
@@ -349,6 +430,10 @@ public final class PlayerCard extends LinearLayout {
     public void onVisibilityAggregated(boolean isVisible) {
         super.onVisibilityAggregated(isVisible);
         title.setSelected(isVisible);
+        if (!isVisible) {
+            settle();
+            aside.set(0f);
+        }
         if (isVisible) tick(); else removeCallbacks(tick);
     }
 
@@ -378,41 +463,54 @@ public final class PlayerCard extends LinearLayout {
     @SuppressLint("ClickableViewAccessibility")
     @Override
     public boolean onTouchEvent(MotionEvent event) {
-        followDrag(event);
+        // El primer toque ya ha pasado por onInterceptTouchEvent.
+        if (event.getActionMasked() != MotionEvent.ACTION_DOWN) followDrag(event);
         return true; // Los toques entre botones no deben llegar a lo que hay debajo.
     }
 
-    /** @return si el gesto es el de cerrar, y no de lo que haya debajo del dedo */
+    /** @return si el gesto es nuestro, y no de lo que haya debajo del dedo */
     private boolean followDrag(MotionEvent event) {
         int action = event.getActionMasked();
+        finger.track(event);
         if (action == MotionEvent.ACTION_DOWN) {
             getParent().requestDisallowInterceptTouchEvent(true);
-            velocity = VelocityTracker.obtain();
-            downX = event.getX();
-            downY = event.getY();
-            dragging = false;
+            swiping = false;
+            dragging = drag != null && drag.isMoving();
+            if (dragging) drag.onGrab();
         }
-        if (velocity == null) return false;
-        velocity.addMovement(event);
-        float down = event.getY() - downY;
+        if (!finger.isDown()) return false;
         if (action == MotionEvent.ACTION_MOVE) {
-            int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
-            if (!dragging && !line.dragging && down > slop
-                    && down > Math.abs(event.getX() - downX)) {
-                dragging = true;
-                downY = event.getY();
-                down = 0f;
-            }
-            if (dragging && drag != null) drag.onDrag(Math.max(0f, down));
+            if (!dragging && !swiping && !line.dragging) decide(event);
+            if (dragging) drag.onDrag(finger.down());
+            if (swiping) aside.set(finger.right());
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            if (dragging && drag != null) {
-                velocity.computeCurrentVelocity(1000);
-                drag.onRelease(action == MotionEvent.ACTION_UP ? velocity.getYVelocity() : 0f);
-            }
-            velocity.recycle();
-            velocity = null;
+            boolean up = action == MotionEvent.ACTION_UP;
+            if (dragging) drag.onRelease(up ? finger.speedDown() : 0f);
+            if (swiping) letGo(up ? finger.speedRight() : 0f);
+            finger.lift();
         }
-        return dragging;
+        return dragging || swiping;
+    }
+
+    /** Si el dedo ya ha elegido un sentido: hacia abajo cierra, y de lado pasa de canción. */
+    private void decide(MotionEvent event) {
+        int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+        float side = Math.abs(finger.right());
+        if (drag != null && finger.down() > slop && finger.down() > side) {
+            dragging = true;
+            drag.onGrab();
+        } else if (side > slop && side > Math.abs(finger.down()) && turning == 0
+                && event.getY() - finger.down() < names.getTop()) {
+            swiping = true;
+        }
+        if (dragging || swiping) finger.restart();
+    }
+
+    private void letGo(float speed) {
+        float landing = Glide.landing(aside.get(), speed);
+        boolean far = Math.abs(landing) > TURN * cover.getWidth()
+                && Math.signum(landing) == Math.signum(aside.get());
+        if (far) turn(landing < 0f ? -1 : 1, speed); else aside.throwTo(0f, speed, TURN_MS);
     }
 
     private TextView text(String font) {

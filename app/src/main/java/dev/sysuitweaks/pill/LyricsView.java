@@ -29,8 +29,8 @@ final class LyricsView extends View {
 
     private final TextPaint paint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Runnable sync = this::sync;
-    private final Slide move = new Slide(this::invalidate);
-    private final Slide appear = new Slide(this::invalidate);
+    private final Glide move = Glide.fraction(this::invalidate);
+    private final Glide appear = Glide.fraction(this::invalidate);
     private Lyrics lyrics = Lyrics.NONE;
     private Track track;
     private StaticLayout[] texts = {};
@@ -58,7 +58,7 @@ final class LyricsView extends View {
         if (this.lyrics.equals(lyrics)) return;
         this.lyrics = lyrics;
         appear.set(0f);
-        appear.to(1f, APPEAR_MS);
+        appear.springTo(1f, APPEAR_MS);
         layOut();
     }
 
@@ -106,7 +106,7 @@ final class LyricsView extends View {
         before = jump ? index : current;
         current = index;
         move.set(jump ? 1f : 0f);
-        move.to(1f, MOVE_MS);
+        move.springTo(1f, MOVE_MS);
         jump = false;
         setContentDescription(lyrics.lines().get(index).text());
         invalidate();

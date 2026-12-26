@@ -1,5 +1,6 @@
 package dev.sysuitweaks.pill;
 
+import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
@@ -15,6 +16,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewOutlineProvider;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -36,6 +38,19 @@ public final class PillView extends LinearLayout {
 
     public enum Action { PLAY_PAUSE, NEXT, PREVIOUS, NOTHING, EXPAND }
 
+    /** Tirar de ella hacia arriba. */
+    public interface Pull {
+        boolean isAllowed();
+
+        void onGrab();
+
+        /** @param down lo que ha bajado el dedo desde que la cogió; negativo si ha subido */
+        void onPull(float down);
+
+        /** @param velocity hacia abajo, en px por segundo */
+        void onRelease(float velocity);
+    }
+
     /** Por debajo de esto la píldora se está yendo y no debe recibir toques. */
     private static final float TOUCHABLE_ALPHA = 0.9f;
 
@@ -51,6 +66,13 @@ public final class PillView extends LinearLayout {
     private int maxWidth = Integer.MAX_VALUE;
     private int foreground;
     private float ambient;
+    private boolean asleep;
+    private final Finger finger = new Finger();
+    private Pull pull;
+    private boolean watching;
+    private boolean pulling;
+    /** Ya se ha mantenido pulsada: que el dedo tiemble no es tirar de ella. */
+    private boolean held;
 
     public PillView(Context context) {
         super(context);
@@ -101,14 +123,74 @@ public final class PillView extends LinearLayout {
         update();
     }
 
-    /** @param ambient 0 con la pantalla encendida, 1 en la pantalla siempre activa */
-    public void setAmbient(float ambient) {
-        if (this.ambient == ambient) return;
+    /**
+     * @param ambient 0 con la pantalla encendida, 1 en la pantalla siempre activa
+     * @param asleep con la pantalla en reposo nada se mueve, se vea o no: gastaría batería
+     */
+    public void setAmbient(float ambient, boolean asleep) {
+        if (this.ambient == ambient && this.asleep == asleep) return;
         this.ambient = ambient;
+        this.asleep = asleep;
         colors();
-        text.setSelected(ambient == 0f); // Solo se desplaza si está seleccionado.
+        text.setSelected(moves()); // Solo se desplaza si está seleccionado.
         invalidate();
         icon.invalidate();
+    }
+
+    public void setPull(Pull pull) {
+        this.pull = pull;
+    }
+
+    @Override
+    public boolean performLongClick() {
+        held = true;
+        return super.performLongClick();
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {
+        if (pull == null) return super.onTouchEvent(event);
+        finger.track(event);
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN -> {
+                held = pulling = false;
+                // Si no, SystemUI entiende que se quiere desbloquear y se queda con el gesto.
+                watching = pull.isAllowed();
+                getParent().requestDisallowInterceptTouchEvent(watching);
+            }
+            case MotionEvent.ACTION_MOVE -> {
+                int slop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                float up = -finger.down();
+                float side = Math.abs(finger.right());
+                if (watching && !pulling && !held && up > slop && up > side) {
+                    pulling = true;
+                    finger.restart();
+                    pull.onGrab();
+                    MotionEvent cancel = MotionEvent.obtain(event);
+                    cancel.setAction(MotionEvent.ACTION_CANCEL);
+                    super.onTouchEvent(cancel);
+                    cancel.recycle();
+                } else if (watching && !pulling && Math.max(side, -up) > slop) {
+                    watching = false;
+                    getParent().requestDisallowInterceptTouchEvent(false);
+                }
+                if (pulling) {
+                    pull.onPull(finger.down());
+                    return true;
+                }
+            }
+            case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                if (pulling) {
+                    pull.onRelease(event.getActionMasked() == MotionEvent.ACTION_UP
+                            ? finger.speedDown() : 0f);
+                }
+                finger.lift();
+                if (pulling) return true;
+            }
+            default -> { }
+        }
+        return super.onTouchEvent(event);
     }
 
     public void setMaxWidth(int maxWidth) {
@@ -137,10 +219,14 @@ public final class PillView extends LinearLayout {
             setContentDescription(value);
             icon.artwork.set(track.art());
         }
-        text.setSelected(ambient == 0f);
+        text.setSelected(moves());
         colors();
         invalidate();
         icon.invalidate();
+    }
+
+    private boolean moves() {
+        return ambient == 0f && !asleep;
     }
 
     private void colors() {
@@ -173,7 +259,7 @@ public final class PillView extends LinearLayout {
         if (progress < 0f) return;
         paint.setColor(withAlpha(foreground, 0.8f));
         canvas.drawRect(0, getHeight() - dp(2), getWidth() * progress, getHeight(), paint);
-        if (track.playing()) postInvalidateDelayed(1000);
+        if (track.playing() && moves()) postInvalidateDelayed(1000);
     }
 
     /** Al ocultarse se deja de dibujar y se corta la animación: aquí se retoma. */
@@ -270,7 +356,7 @@ public final class PillView extends LinearLayout {
         }
 
         private void equalizer(Canvas canvas, float size) {
-            boolean moving = track != null && track.playing() && ambient == 0f;
+            boolean moving = track != null && track.playing() && moves();
             double t = SystemClock.uptimeMillis() / 1000.0;
             float bar = size / 7f;
             for (int i = 0; i < 3; i++) {

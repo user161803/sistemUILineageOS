@@ -32,7 +32,6 @@ import dev.sysuitweaks.Prefs;
 import dev.sysuitweaks.pill.BubbleView;
 import dev.sysuitweaks.pill.Glide;
 import dev.sysuitweaks.pill.PillView;
-import dev.sysuitweaks.pill.Slide;
 
 /**
  * Recoge las notificaciones del bloqueo en una burbuja. Al tocarla o subirla, la lista sale de detrás
@@ -73,10 +72,10 @@ final class BubbleHook {
     private final Glide list = new Glide(() -> {
         move();
         invalidate();
-    });
-    private final Slide shown = new Slide(invalidate);
+    }, 1f);
+    private final Glide shown = Glide.fraction(invalidate);
     /** 0 en el hueco de la píldora, 1 encima. */
-    private final Slide lift = new Slide(invalidate);
+    private final Glide lift = Glide.fraction(invalidate);
     private final Matrix matrix = new Matrix();
     private final Rect clip = new Rect();
     /** Las notificaciones que están cruzando un borde, y cuánto se ve de cada una. */
@@ -455,12 +454,12 @@ final class BubbleHook {
         boolean visible = !known.isEmpty()
                 && (frame.doze() < 0.5f || Prefs.BUBBLE_AOD.get(settings));
         if (visible) bubble.setVisibility(View.VISIBLE);
-        shown.to(visible ? 1f : 0f, FADE_MS);
+        shown.springTo(visible ? 1f : 0f, FADE_MS);
         if (shown.get() == 0f && !visible) bubble.setVisibility(View.GONE);
         // La primera vez aparece ya en su sitio.
         float target = frame.pillShown() > 0f && frame.pill().getVisibility() == View.VISIBLE
                 || frame.warning() ? 1f : 0f;
-        if (shown.get() == 0f) lift.set(target); else lift.to(target, FADE_MS);
+        if (shown.get() == 0f) lift.set(target); else lift.springTo(target, FADE_MS);
 
         PillView pill = frame.pill();
         float above = pill.heightPx() / 2f + dp(GAP_DP) + bubble.heightPx() / 2f;
@@ -801,6 +800,10 @@ final class BubbleHook {
             list.fling(speed, travel, end());
         }
         invalidate();
+    }
+
+    boolean isMoving() {
+        return dragging || list.isMoving() || shown.isMoving() || lift.isMoving();
     }
 
     private void invalidate() {

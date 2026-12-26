@@ -51,12 +51,12 @@ public final class BubbleView extends View {
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Path clip = new Path();
     private final RectF capsule = new RectF();
-    private final Slide width = new Slide(this::invalidate);
+    private final Glide width = new Glide(this::invalidate, 1f);
     /** 0 con los iconos, 1 anunciando una notificación. */
-    private final Slide speech = new Slide(this::invalidate);
+    private final Glide speech = Glide.fraction(this::invalidate);
     /** 0 con los iconos de antes, 1 con los de ahora. */
-    private final Slide swap = new Slide(this::invalidate);
-    private final Runnable hush = () -> speech.to(0f, CHANGE_MS);
+    private final Glide swap = Glide.fraction(this::invalidate);
+    private final Runnable hush = () -> speech.springTo(0f, CHANGE_MS);
     private Bundle settings = Bundle.EMPTY;
     private List<Drawable> icons = List.of();
     private String more = "";
@@ -100,7 +100,7 @@ public final class BubbleView extends View {
             more = rest;
             // Cambian mientras la cápsula se estira: se funden para que no se vean cortados.
             swap.set(0f);
-            swap.to(1f, CHANGE_MS);
+            swap.springTo(1f, CHANGE_MS);
         }
         setContentDescription(total == 1 ? "1 notificación" : total + " notificaciones");
         invalidate();
@@ -111,7 +111,7 @@ public final class BubbleView extends View {
         int seconds = Prefs.BUBBLE_ANNOUNCE.get(settings);
         if (seconds == 0) return;
         announced = item;
-        speech.to(1f, CHANGE_MS);
+        speech.springTo(1f, CHANGE_MS);
         removeCallbacks(hush);
         postDelayed(hush, seconds * 1000L);
         announceForAccessibility(item.app() + ". " + item.text());
@@ -156,7 +156,7 @@ public final class BubbleView extends View {
         float wide = pad + size + gap + text.measureText(shown, 0, shown.length()) + side;
 
         // La primera vez aparece ya con su tamaño.
-        if (width.get() == 0f) width.set(compact); else width.to(compact, CHANGE_MS);
+        if (width.get() == 0f) width.set(compact); else width.springTo(compact, CHANGE_MS);
         float say = speech.get();
         float now = Math.min(limit, width.get() + (Math.max(height, wide) - width.get()) * say);
         capsule.set((getWidth() - now) / 2f, 0f, (getWidth() + now) / 2f, height);

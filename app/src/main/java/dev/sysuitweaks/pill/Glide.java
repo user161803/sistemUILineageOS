@@ -4,33 +4,46 @@ import android.animation.ValueAnimator;
 import android.view.Choreographer;
 
 /**
- * Un recorrido en píxeles que sigue al dedo y, al soltarlo, continúa con la velocidad que llevaba:
- * con un muelle sin rebote si va a un sitio fijo, o frenando poco a poco si se desliza una lista.
+ * Un valor que va hacia su destino con un muelle. Si cambia de destino a medias o lo coge el dedo,
+ * continúa con la velocidad que llevaba. También puede deslizarse como una lista, frenando poco a poco.
  */
 public final class Glide {
     /** Lo que frena por segundo: lo mismo que las listas de iOS (0,998 por milisegundo). */
     private static final float FRICTION = 2f;
     private static final float BOUND_MS = 420f;
-    private static final float STILL_PX = 0.5f;
+    /** Amortiguación de lo que se lanza con el dedo: se pasa un poco y vuelve. 1 es sin rebote. */
+    private static final float THROWN = 0.8f;
+    private static final float STILL = 0.5f;
     private static final float STILL_SPEED = 20f;
     private static final float FIRST_STEP = 0.008f;
     private static final float LONGEST_STEP = 0.034f;
 
     private final Runnable onChange;
+    private final float unit;
     private final Choreographer.FrameCallback tick = this::tick;
     private float value;
     private float target;
     private float speed;
     private float stiffness;
+    private float damping = 1f;
     private float min;
     private float max;
     private boolean coasting;
     private boolean moving;
     private long last;
 
-    /** @param onChange se llama antes de dibujar cada fotograma en que cambia */
-    public Glide(Runnable onChange) {
+    /**
+     * @param onChange se llama antes de dibujar cada fotograma en que cambia
+     * @param unit lo que vale un píxel: 1 si se mide en píxeles, mucho menos si va de 0 a 1
+     */
+    public Glide(Runnable onChange, float unit) {
         this.onChange = onChange;
+        this.unit = unit;
+    }
+
+    /** De 0 a 1, para fundidos y cambios pequeños. */
+    public static Glide fraction(Runnable onChange) {
+        return new Glide(onChange, 1f / 125);
     }
 
     public float get() {
@@ -78,10 +91,24 @@ public final class Glide {
     }
 
     public void springTo(float target, float speed, float millis) {
+        spring(target, speed, millis, 1f);
+    }
+
+    /** Como {@link #springTo}, pero se nota que se ha lanzado. */
+    public void throwTo(float target, float speed, float millis) {
+        spring(target, speed, millis, THROWN);
+    }
+
+    private void spring(float target, float speed, float millis, float damping) {
         this.target = target;
+        this.damping = damping;
         coasting = false;
-        stiffness = (float) (2 * Math.PI) * 1000f / Math.max(1f, millis);
+        stiffness = stiffness(millis * ValueAnimator.getDurationScale());
         start(speed);
+    }
+
+    private static float stiffness(float millis) {
+        return (float) (2 * Math.PI) * 1000f / Math.max(1f, millis);
     }
 
     /** Se desliza hasta pararse solo o llegar a un extremo. */
@@ -129,22 +156,33 @@ public final class Glide {
             // El extremo lo frena en vez de pararlo en seco.
             target = value > max ? max : min;
             coasting = false;
-            stiffness = (float) (2 * Math.PI) * 1000f / BOUND_MS;
-        } else if (Math.abs(speed) < STILL_SPEED) {
+            damping = 1f;
+            stiffness = stiffness(BOUND_MS);
+        } else if (Math.abs(speed) < STILL_SPEED * unit) {
             moving = false;
             speed = 0f;
             target = value;
         }
     }
 
-    /** Solución exacta de un muelle con amortiguación crítica: no depende de los fotogramas. */
+    /** Solución exacta del muelle: no depende de los fotogramas. */
     private void spring(float seconds) {
         float away = value - target;
-        float push = speed + stiffness * away;
-        float left = (float) Math.exp(-stiffness * seconds);
-        value = target + (away + push * seconds) * left;
-        speed = (speed - stiffness * push * seconds) * left;
-        if (Math.abs(value - target) < STILL_PX && Math.abs(speed) < STILL_SPEED) {
+        float fade = damping * stiffness;
+        float push = speed + fade * away;
+        float left = (float) Math.exp(-fade * seconds);
+        if (damping >= 1f) {
+            value = target + (away + push * seconds) * left;
+            speed = (speed - stiffness * push * seconds) * left;
+        } else {
+            float wave = stiffness * (float) Math.sqrt(1f - damping * damping);
+            float cos = (float) Math.cos(wave * seconds);
+            float sin = (float) Math.sin(wave * seconds);
+            float now = left * (away * cos + push / wave * sin);
+            value = target + now;
+            speed = left * (push * cos - away * wave * sin) - fade * now;
+        }
+        if (Math.abs(value - target) < STILL * unit && Math.abs(speed) < STILL_SPEED * unit) {
             value = target;
             moving = false;
             speed = 0f;
