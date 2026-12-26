@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -470,6 +471,8 @@ final class BubbleHook {
         bubble.setTranslationY(pill.getTranslationY() - lift.get() * above - up);
         float ambient = Prefs.BUBBLE_AOD.get(settings) ? frame.doze() : 0f;
         bubble.setAmbient(ambient);
+        bubble.setArtColor(frame.pillShown() > 0f ? pill.artColor() : Color.BLACK);
+        bubble.look();
         bubble.setTransitionAlpha(shown.get() * Math.max(frame.follow(), ambient)
                 * (1f - up / fade) * Math.max(0f, 1f - 3f * shade)
                 * frame.behind());

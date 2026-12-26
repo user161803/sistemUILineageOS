@@ -45,6 +45,7 @@
     <string name="pill_title">Píldora</string>
     <string name="pill_enabled">Mostrar lo que suena entre los accesos rápidos</string>
     <string name="pill_hide_player">Ocultar el reproductor grande del bloqueo</string>
+    <string name="pill_material">Material</string>
     <string name="pill_background">Color de fondo</string>
     <string name="pill_opacity">Opacidad del fondo: %1$d %%</string>
     <string name="pill_content">Texto</string>
@@ -55,6 +56,7 @@
     <string name="pill_card_duration">Duración al abrir y cerrar el reproductor: %1$d ms</string>
     <string name="player_lyrics">Letra sincronizada en el reproductor (se busca en lrclib.net)</string>
     <string name="player_lyrics_size">Tamaño de la letra de la canción: %1$d</string>
+    <string name="player_tint">Teñir el reproductor con los colores de la carátula</string>
     <string name="player_blur">Desenfoque detrás del reproductor: %1$d</string>
     <string name="player_dim">Oscurecer detrás del reproductor: %1$d %%</string>
     <string name="pill_linger">Al pausar la música, quitarla</string>
@@ -153,6 +155,11 @@
         <item>Del centro hacia fuera</item>
         <item>De fuera al centro</item>
         <item>Al azar</item>
+    </string-array>
+    <string-array name="pill_material_names">
+        <item>Liso</item>
+        <item>Esmerilado</item>
+        <item>Cristal (en pruebas)</item>
     </string-array>
     <string-array name="pill_background_names">
         <item>Negro</item>

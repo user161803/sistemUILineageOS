@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
+import android.app.WallpaperManager;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.SharedPreferences;
@@ -491,6 +492,46 @@ public class PillTest {
         return actions;
     }
 
+    /** Sobre un fondo claro el texto blanco no se leería: hay que mirarlo, y volver a mirarlo. */
+    @Test
+    public void readsTheWallpaper_soTextIsReadable() throws Exception {
+        wallpaper(Color.BLACK);
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
+        idle(400);
+        awaitWorker("SysuiTweaksWallpaper");
+        frame();
+        assertEquals("ya se lee: lo elegido", 0.35f, opacity(), 0.001f);
+
+        wallpaper(Color.WHITE);
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 0));
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        idle(400);
+        frame();
+        awaitWorker("SysuiTweaksWallpaper");
+        frame();
+        float needed = opacity();
+        assertTrue("hace falta tapar más: " + needed, needed > 0.5f && needed < 0.6f);
+        window.invalidations = 0;
+        for (int i = 0; i < 10; i++) frame();
+        assertEquals("quieta no se redibuja", 0, window.invalidations);
+
+        set(e -> e.putString(Prefs.PILL_MATERIAL.key(), "PLAIN"));
+        frame();
+        assertEquals("lisa, lo elegido y nada más", 0.35f, opacity(), 0.001f);
+        assertNoErrors();
+    }
+
+    private float opacity() {
+        return XposedHelpers.getFloatField(pill(), "opacity");
+    }
+
+    private void wallpaper(int color) throws Exception {
+        Bitmap image = Bitmap.createBitmap(1296, 2909, Bitmap.Config.ARGB_8888);
+        image.eraseColor(color);
+        WallpaperManager.getInstance(activity).setBitmap(image);
+    }
+
     private void sideways(float from, float to) {
         touch(MotionEvent.ACTION_DOWN, from, dp(250));
         for (int i = 1; i <= 8; i++) {
@@ -606,9 +647,13 @@ public class PillTest {
 
     /** La búsqueda va en otro hilo, con su propio reloj. */
     private void awaitLyrics() {
+        awaitWorker("SysuiTweaksLyrics");
+    }
+
+    private void awaitWorker(String name) {
         for (Thread thread : Thread.getAllStackTraces().keySet()) {
             if (thread instanceof HandlerThread worker
-                    && worker.getName().equals("SysuiTweaksLyrics") && worker.isAlive()) {
+                    && worker.getName().equals(name) && worker.isAlive()) {
                 Shadows.shadowOf(worker.getLooper()).idleFor(Duration.ofMillis(400));
             }
         }

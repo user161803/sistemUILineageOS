@@ -23,6 +23,8 @@ import android.view.ViewConfiguration;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.util.Arrays;
+
 import dev.sysuitweaks.Prefs;
 
 /**
@@ -55,6 +57,12 @@ public final class PlayerCard extends LinearLayout {
 
     private static final int CORNER_DP = 40;
     private static final int COVER_CORNER_DP = 20;
+    private static final int TINT_MS = 700;
+    /** Lo más claros que pueden ser los colores del fondo, arriba y abajo: el texto es blanco. */
+    private static final float UPPER_LUMINANCE = 0.09f;
+    private static final float LOWER_LUMINANCE = 0.03f;
+    /** Opacidad de los textos secundarios. */
+    private static final float SOFT = 0.75f;
     private static final int TURN_MS = 380;
     /** Lo que se espera a que la app cambie de canción antes de devolver la carátula a su sitio. */
     private static final int TURN_WAIT_MS = 900;
@@ -63,6 +71,7 @@ public final class PlayerCard extends LinearLayout {
 
     private final Listener listener;
     private final Backdrop backdrop = new Backdrop(this);
+    private final Surface surface = new Surface(this);
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Artwork artwork = new Artwork();
     private final LinearLayout names;
@@ -99,7 +108,13 @@ public final class PlayerCard extends LinearLayout {
     private final RectF shape = new RectF();
     private final Path clip = new Path();
     private float corner;
+    private int screenCorner;
     private float progress;
+    /** Colores del fondo, arriba y abajo: los de antes, los de ahora, y cuánto hay de estos. */
+    private int[] oldTint = {Color.BLACK, Color.BLACK};
+    private int[] tint = oldTint;
+    private final Glide tinting = Glide.fraction(this::invalidate);
+    private Scenery scenery;
     private float coverCorner;
     private View fingerprint;
     private final RectF pillShape = new RectF();
@@ -247,7 +262,8 @@ public final class PlayerCard extends LinearLayout {
         shape.set(lerp(from.left, 0, progress), lerp(from.top, 0, progress),
                 lerp(from.right, getWidth(), progress), lerp(from.bottom, getHeight(), progress));
         // Las esquinas no se cierran hasta llegar a las de la pantalla.
-        corner = progress == 1f ? 0f : lerp(pill.radius(), dp(CORNER_DP), progress);
+        corner = progress == 1f ? 0f : lerp(pill.radius(),
+                screenCorner > 0 ? screenCorner : dp(CORNER_DP), progress);
 
         // La carátula viaja desde la de la píldora; lo demás aparece cuando ya hay sitio.
         RectF icon = pill.iconBounds();
@@ -291,8 +307,45 @@ public final class PlayerCard extends LinearLayout {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        backdrop.draw(canvas, shape, corner, dp(Prefs.PLAYER_BLUR.get(settings)),
-                Prefs.PLAYER_DIM.percent(settings), progress);
+        int upper = Tone.mix(oldTint[0], tint[0], tinting.get());
+        int lower = Tone.mix(oldTint[1], tint[1], tinting.get());
+        float opacity = Prefs.PLAYER_DIM.percent(settings);
+        if (Prefs.PLAYER_TINT.get(settings)) {
+            // Sin saber qué hay detrás, se supone lo peor.
+            int behind = scenery == null ? Color.WHITE : scenery.brightest;
+            opacity = Math.min(1f, Math.max(
+                    Tone.opacityFor(foreground, SOFT, upper, behind, opacity),
+                    Tone.opacityFor(foreground, SOFT, lower, behind, opacity)));
+        }
+        // A pantalla completa ni la sombra ni el borde tienen dónde verse.
+        float apart = Math.min(1f, 2f * (1f - progress));
+        surface.shadow(canvas, shape, corner, apart);
+        backdrop.draw(canvas, shape, corner, dp(Prefs.PLAYER_BLUR.get(settings)), upper, lower,
+                opacity, progress);
+        surface.edge(canvas, shape, corner, apart);
+    }
+
+    void setScenery(Scenery scenery) {
+        this.scenery = scenery;
+        invalidate();
+    }
+
+    /** @param radius el de las esquinas de la pantalla, en px, o 0 si no se sabe */
+    void setScreenCorner(int radius) {
+        screenCorner = radius;
+    }
+
+    /** Pasa poco a poco a los colores de la carátula que se está viendo. */
+    private void tint() {
+        Palette palette = Prefs.PLAYER_TINT.get(settings) ? artwork.palette : Palette.NONE;
+        int[] next = {Tone.darken(palette.main(), UPPER_LUMINANCE),
+                Tone.darken(palette.second(), LOWER_LUMINANCE)};
+        if (Arrays.equals(next, tint)) return;
+        oldTint = new int[] {Tone.mix(oldTint[0], tint[0], tinting.get()),
+                Tone.mix(oldTint[1], tint[1], tinting.get())};
+        tint = next;
+        tinting.set(0f);
+        if (isShown()) tinting.springTo(1f, TINT_MS); else tinting.set(1f);
     }
 
     @Override
@@ -313,6 +366,7 @@ public final class PlayerCard extends LinearLayout {
 
     public void setSettings(Bundle settings) {
         this.settings = settings;
+        surface.setSettings(settings);
         lyrics.setSettings(settings);
         resize();
         update();
@@ -362,7 +416,8 @@ public final class PlayerCard extends LinearLayout {
             total.setText(time(track.duration()));
         }
         title.setTextColor(foreground);
-        int soft = PillView.withAlpha(foreground, 0.75f);
+        tint();
+        int soft = PillView.withAlpha(foreground, SOFT);
         artist.setTextColor(soft);
         elapsed.setTextColor(soft);
         total.setTextColor(soft);
@@ -405,6 +460,7 @@ public final class PlayerCard extends LinearLayout {
         turning = 0;
         arrived = false;
         if (track != null) artwork.set(track.art());
+        tint();
     }
 
     private final Runnable tick = this::tick;

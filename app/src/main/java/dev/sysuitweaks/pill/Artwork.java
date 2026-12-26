@@ -3,14 +3,13 @@ package dev.sysuitweaks.pill;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Canvas;
-import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Shader;
 
-/** Carátula recortada en cuadrado y su color medio; una nota si no hay. */
+/** Carátula recortada en cuadrado y sus colores; una nota si no hay. */
 final class Artwork {
-    int average = Color.BLACK;
+    Palette palette = Palette.NONE;
     private final Matrix matrix = new Matrix();
     private Bitmap source;
     private BitmapShader shader;
@@ -19,13 +18,13 @@ final class Artwork {
         if (art == source) return;
         source = art;
         shader = null;
-        average = Color.BLACK;
+        palette = Palette.NONE;
         if (art == null || art.isRecycled()) return;
         // Las carátulas pueden venir en memoria gráfica, que no se puede leer.
         Bitmap readable = art.getConfig() == Bitmap.Config.HARDWARE
                 ? art.copy(Bitmap.Config.ARGB_8888, false) : art;
         if (readable == null) return;
-        average = Bitmap.createScaledBitmap(readable, 1, 1, true).getPixel(0, 0);
+        palette = Palette.of(readable);
         shader = new BitmapShader(readable, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
         shader.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
     }

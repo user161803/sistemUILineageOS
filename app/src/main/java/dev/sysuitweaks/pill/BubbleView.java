@@ -47,7 +47,7 @@ public final class BubbleView extends View {
     private static final float TOUCHABLE_ALPHA = 0.9f;
 
     private final Listener listener;
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Surface surface = new Surface(this);
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Path clip = new Path();
     private final RectF capsule = new RectF();
@@ -65,7 +65,8 @@ public final class BubbleView extends View {
     private Item announced;
     private float maxWidth = Float.MAX_VALUE;
     private float ambient;
-    private int foreground;
+    private int artColor = Color.BLACK;
+    private Ink ink = new Ink(Color.WHITE, 0f);
     private VelocityTracker velocity;
     private float downY;
     private boolean dragging;
@@ -82,6 +83,26 @@ public final class BubbleView extends View {
         this.settings = settings;
         text.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
                 Prefs.PILL_TEXT_SIZE.get(settings), getResources().getDisplayMetrics()));
+        surface.setSettings(settings);
+        invalidate();
+    }
+
+    /** @param scenery lo que hay detrás del todo, o null si no se sabe */
+    public void setScenery(Scenery scenery) {
+        surface.setScenery(scenery);
+        look();
+        invalidate();
+    }
+
+    /** Se ajusta a lo que tenga detrás; se puede llamar en cada fotograma. */
+    public void look() {
+        if (surface.look(capsule)) invalidate();
+    }
+
+    /** @param color el de la carátula de lo que suena, por si el fondo va a juego */
+    public void setArtColor(int color) {
+        if (artColor == color) return;
+        artColor = color;
         invalidate();
     }
 
@@ -161,20 +182,10 @@ public final class BubbleView extends View {
         float now = Math.min(limit, width.get() + (Math.max(height, wide) - width.get()) * say);
         capsule.set((getWidth() - now) / 2f, 0f, (getWidth() + now) / 2f, height);
 
-        int base = Prefs.PILL_BACKGROUND.get(settings) == PillView.Background.ART
-                ? Color.BLACK : PillView.baseColor(getContext(), settings, Color.BLACK);
-        float opacity = Prefs.PILL_OPACITY.percent(settings) * (1f - ambient);
+        int base = PillView.baseColor(getContext(), settings, artColor);
         float corner = height / 2f * Prefs.PILL_CORNERS.percent(settings);
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(PillView.withAlpha(base, opacity));
-        canvas.drawRoundRect(capsule, corner, corner, paint);
-        if (Prefs.PILL_BORDER.get(settings)) {
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(1));
-            paint.setColor(PillView.withAlpha(Color.WHITE, 0.35f * (1f - ambient)));
-            canvas.drawRoundRect(capsule, corner, corner, paint);
-        }
-        foreground = PillView.textColor(settings, base, opacity, ambient);
+        ink = Ink.on(settings, base, surface.behind(), ambient);
+        surface.draw(canvas, capsule, corner, base, ink.opacity(), 1f - ambient);
 
         int save = canvas.save();
         clip.rewind();
@@ -222,7 +233,7 @@ public final class BubbleView extends View {
     }
 
     private void drawText(Canvas canvas, CharSequence line, float x, float alpha) {
-        text.setColor(PillView.withAlpha(foreground, alpha * (1f - 0.3f * ambient)));
+        text.setColor(PillView.withAlpha(ink.text(), alpha * (1f - 0.3f * ambient)));
         float baseline = getHeight() / 2f - (text.ascent() + text.descent()) / 2f;
         canvas.drawText(line, 0, line.length(), x, baseline, text);
     }
@@ -276,6 +287,12 @@ public final class BubbleView extends View {
             }
         }
         return true;
+    }
+
+    /** Si no, al desvanecerse se cortaría la sombra, que se sale de la vista. */
+    @Override
+    public boolean hasOverlappingRendering() {
+        return false;
     }
 
     /** Con margen: es pequeña para acertar con el dedo. */

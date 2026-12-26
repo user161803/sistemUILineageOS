@@ -5,11 +5,10 @@ import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Outline;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.TextUtils;
@@ -17,7 +16,6 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.view.ViewOutlineProvider;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -57,7 +55,9 @@ public final class PillView extends LinearLayout {
     /** Sin imagen, dibuja la nota. */
     private static final Artwork NOTE = new Artwork();
 
-    private final GradientDrawable fill = new GradientDrawable();
+    private final Surface surface = new Surface(this);
+    private final RectF shape = new RectF();
+    private final Path clip = new Path();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final IconView icon;
     private final TextView text;
@@ -65,6 +65,7 @@ public final class PillView extends LinearLayout {
     private Track track;
     private int maxWidth = Integer.MAX_VALUE;
     private int foreground;
+    private float opacity;
     private float ambient;
     private boolean asleep;
     private final Finger finger = new Finger();
@@ -77,15 +78,7 @@ public final class PillView extends LinearLayout {
     public PillView(Context context) {
         super(context);
         setGravity(Gravity.CENTER_VERTICAL);
-        setBackground(fill);
         setWillNotDraw(false);
-        setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius());
-            }
-        });
-        setClipToOutline(true);
 
         icon = new IconView(context);
         icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -111,9 +104,30 @@ public final class PillView extends LinearLayout {
         icon.setLayoutParams(iconParams);
         setPaddingRelative(icon.kind == Icon.NONE ? dp(14) : inset, 0, dp(14), 0);
         text.setTextSize(Prefs.PILL_TEXT_SIZE.get(settings));
-        fill.setCornerRadius(radius());
-        invalidateOutline();
+        surface.setSettings(settings);
         update();
+    }
+
+    /** @param scenery lo que hay detrás del todo, o null si no se sabe */
+    public void setScenery(Scenery scenery) {
+        surface.setScenery(scenery);
+        look();
+        invalidate();
+    }
+
+    /** Se ajusta a lo que tenga detrás; se puede llamar en cada fotograma. */
+    public void look() {
+        shape.set(0f, 0f, getWidth(), getHeight());
+        if (surface.look(shape)) colors();
+    }
+
+    /** El color que más destaca de la carátula. */
+    public int artColor() {
+        return icon.artwork.palette.main();
+    }
+
+    private int base() {
+        return baseColor(getContext(), settings, artColor());
     }
 
     /** @param track null deja lo último que se mostró, para poder desvanecerlo */
@@ -230,13 +244,23 @@ public final class PillView extends LinearLayout {
     }
 
     private void colors() {
-        int base = baseColor(getContext(), settings, icon.artwork.average);
-        float opacity = Prefs.PILL_OPACITY.percent(settings) * (1f - ambient);
-        fill.setColor(withAlpha(base, opacity));
-        fill.setStroke(Prefs.PILL_BORDER.get(settings) ? dp(1) : 0,
-                withAlpha(Color.WHITE, 0.35f * (1f - ambient)));
-        foreground = textColor(settings, base, opacity, ambient);
+        Ink ink = Ink.on(settings, base(), surface.behind(), ambient);
+        opacity = ink.opacity();
+        foreground = ink.text();
         text.setTextColor(withAlpha(foreground, 1f - 0.3f * ambient));
+        invalidate();
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        shape.set(0f, 0f, getWidth(), getHeight());
+        surface.draw(canvas, shape, radius(), base(), opacity, 1f - ambient);
+    }
+
+    /** Si no, al desvanecerse se cortaría la sombra, que se sale de la vista. */
+    @Override
+    public boolean hasOverlappingRendering() {
+        return false;
     }
 
     @Override
@@ -258,7 +282,13 @@ public final class PillView extends LinearLayout {
         float progress = track.progress(SystemClock.elapsedRealtime());
         if (progress < 0f) return;
         paint.setColor(withAlpha(foreground, 0.8f));
+        clip.rewind();
+        shape.set(0f, 0f, getWidth(), getHeight());
+        clip.addRoundRect(shape, radius(), radius(), Path.Direction.CW);
+        int save = canvas.save();
+        canvas.clipPath(clip);
         canvas.drawRect(0, getHeight() - dp(2), getWidth() * progress, getHeight(), paint);
+        canvas.restoreToCount(save);
         if (track.playing() && moves()) postInvalidateDelayed(1000);
     }
 
@@ -311,23 +341,13 @@ public final class PillView extends LinearLayout {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    /** @param average color medio de la carátula */
-    static int baseColor(Context context, Bundle settings, int average) {
+    /** @param art color de la carátula */
+    static int baseColor(Context context, Bundle settings, int art) {
         return switch (Prefs.PILL_BACKGROUND.get(settings)) {
             case DARK -> Color.BLACK;
             case LIGHT -> Color.WHITE;
             case ACCENT -> context.getColor(android.R.color.system_accent1_200);
-            case ART -> average;
-        };
-    }
-
-    static int textColor(Bundle settings, int base, float opacity, float ambient) {
-        return switch (Prefs.PILL_TEXT_COLOR.get(settings)) {
-            // Si el fondo deja ver el de pantalla, blanco: como el resto del bloqueo.
-            case AUTO -> opacity >= 0.5f && Color.luminance(base) > 0.4f
-                    ? Color.BLACK : Color.WHITE;
-            case WHITE -> Color.WHITE;
-            case BLACK -> ambient > 0.5f ? Color.WHITE : Color.BLACK;
+            case ART -> art;
         };
     }
 

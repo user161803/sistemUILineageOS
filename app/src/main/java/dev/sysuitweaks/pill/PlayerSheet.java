@@ -2,6 +2,7 @@ package dev.sysuitweaks.pill;
 
 import android.graphics.Insets;
 import android.os.Bundle;
+import android.view.RoundedCorner;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -87,6 +88,11 @@ public final class PlayerSheet {
         if (track == null) setOpen(false); else card.setTrack(track);
     }
 
+    /** @param scenery lo que hay detrás del todo, o null si no se sabe */
+    public void setScenery(Scenery scenery) {
+        card.setScenery(scenery);
+    }
+
     /** @param lyrics las de lo que suena, o {@link Lyrics#NONE} */
     public void setLyrics(Lyrics lyrics) {
         card.setLyrics(lyrics);
@@ -164,6 +170,9 @@ public final class PlayerSheet {
         WindowInsets insets = card.getRootWindowInsets();
         Insets bars = insets == null ? Insets.NONE : insets.getInsets(
                 WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+        RoundedCorner corner = insets == null ? null
+                : insets.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT);
+        card.setScreenCorner(corner == null ? 0 : corner.getRadius());
         boolean low = fingerprint != null && fingerprint.getHeight() > 0
                 && fingerprint.getTop() >= root.getHeight() / 2;
         int bottom = low ? window.getHeight() - fingerprint.getTop() : dp(GAP_DP);

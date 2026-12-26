@@ -27,6 +27,14 @@ la duración están en las opciones avanzadas.
 El reproductor sigue al dedo y se puede coger a medio camino. Se cierra deslizando hacia abajo o tocando
 la carátula, y deslizando la carátula hacia los lados se cambia de canción.
 
+El fondo del reproductor toma los colores de la carátula, oscurecidos lo que haga falta para que el texto
+se lea. Se puede dejar negro.
+
+La píldora y la burbuja comparten material: esmerilado (deja ver borroso el fondo de pantalla, con el borde
+iluminado y algo de sombra), liso, o cristal, que además deforma el fondo en los bordes y está en pruebas.
+Con el texto en automático, el fondo de las dos se oscurece si el de pantalla es demasiado claro. Con un
+fondo animado no se sabe qué hay detrás, y se ven lisas con el borde y la sombra.
+
 Debajo de la huella, el reproductor muestra la letra sincronizada si la hay. La busca la app del módulo
 en [LRCLIB](https://lrclib.net), a la que envía el título, el artista y la duración, y solo con el
 reproductor abierto. Se puede desactivar. No sale en la vista previa, ni en móviles sin la huella en la

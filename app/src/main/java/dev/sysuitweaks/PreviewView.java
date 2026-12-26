@@ -35,6 +35,7 @@ import dev.sysuitweaks.pill.BubbleView;
 import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.PlayerCard;
 import dev.sysuitweaks.pill.PlayerSheet;
+import dev.sysuitweaks.pill.Scenery;
 import dev.sysuitweaks.pill.Track;
 
 /** Móvil en miniatura que reproduce los efectos con el mismo código que usa SystemUI. */
@@ -67,6 +68,8 @@ public final class PreviewView extends FrameLayout {
     private final Runnable close = () -> setOpen(false);
     private final Runnable announce = this::announce;
     private final ViewTreeObserver.OnPreDrawListener follow = this::followSheet;
+    private final int[] place = new int[2];
+    private Scenery scenery;
     private Animator running;
 
     public PreviewView(Context context) {
@@ -196,6 +199,7 @@ public final class PreviewView extends FrameLayout {
         }
         row.addView(pill);
         row.addView(bubble);
+        row.setClipChildren(false); // Sus sombras se salen un poco.
         screen.addView(row, matchParent());
         screen.setPivotX(0f);
         screen.setPivotY(0f);
@@ -209,8 +213,28 @@ public final class PreviewView extends FrameLayout {
                 getContext().getString(R.string.sample_message), dot(0xFF25D366)));
     }
 
+    /** El fondo de pantalla de verdad solo lo puede leer SystemUI: aquí hace de fondo el propio. */
+    @Override
+    protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight);
+        if (width == 0 || height == 0) return;
+        Bitmap image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        getBackground().setBounds(0, 0, width, height);
+        getBackground().draw(new Canvas(image));
+        scenery = Scenery.of(image, width, height);
+        pill.setScenery(scenery);
+        bubble.setScenery(scenery);
+        sheet.setScenery(scenery);
+    }
+
     private boolean followSheet() {
         if (shortcuts.getVisibility() != VISIBLE) return true;
+        if (scenery != null) {
+            getLocationOnScreen(place);
+            scenery.startAt(place[0], place[1]);
+        }
+        pill.look();
+        bubble.look();
         sheet.follow(1f, pill, null);
         pill.setTransitionAlpha(sheet.pillAlpha());
         for (View side : sides) side.setTransitionAlpha(sheet.behindAlpha());

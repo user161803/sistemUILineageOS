@@ -13,6 +13,7 @@ import dev.sysuitweaks.anim.Curve;
 import dev.sysuitweaks.anim.ExitEffect;
 import dev.sysuitweaks.anim.RippleEffect;
 import dev.sysuitweaks.pill.Linger;
+import dev.sysuitweaks.pill.Material;
 import dev.sysuitweaks.pill.PillView;
 
 /**
@@ -135,6 +136,8 @@ public final class Prefs {
             new BoolPref("pill_enabled", R.string.pill_enabled, false);
     public static final BoolPref PILL_HIDE_PLAYER =
             new BoolPref("pill_hide_player", R.string.pill_hide_player, true);
+    public static final EnumPref<Material> PILL_MATERIAL = new EnumPref<>(
+            "pill_material", R.string.pill_material, R.array.pill_material_names, Material.FROSTED);
     public static final EnumPref<PillView.Background> PILL_BACKGROUND = new EnumPref<>(
             "pill_background", R.string.pill_background, R.array.pill_background_names,
             PillView.Background.DARK);
@@ -156,6 +159,8 @@ public final class Prefs {
             new BoolPref("player_lyrics", R.string.player_lyrics, true);
     public static final IntPref PLAYER_LYRICS_SIZE =
             new IntPref("player_lyrics_size", R.string.player_lyrics_size, 20, 14, 30, 2);
+    public static final BoolPref PLAYER_TINT =
+            new BoolPref("player_tint", R.string.player_tint, true);
     public static final IntPref PLAYER_BLUR =
             new IntPref("player_blur", R.string.player_blur, 30, 0, 100, 5);
     public static final IntPref PLAYER_DIM =
@@ -255,6 +260,7 @@ public final class Prefs {
             new Section(R.string.pill_title, null, List.of(
                     new Row(PILL_ENABLED, false, b -> true),
                     new Row(PILL_HIDE_PLAYER, false, PILL_ENABLED::get),
+                    new Row(PILL_MATERIAL, false, PILL_ENABLED::get),
                     new Row(PILL_BACKGROUND, false, PILL_ENABLED::get),
                     new Row(PILL_OPACITY, false, PILL_ENABLED::get),
                     new Row(PILL_CONTENT, false, PILL_ENABLED::get),
@@ -262,6 +268,7 @@ public final class Prefs {
                     new Row(PILL_TAP, false, PILL_ENABLED::get),
                     new Row(PILL_LONG_PRESS, false, PILL_ENABLED::get),
                     new Row(PILL_SWIPE, false, PILL_ENABLED::get),
+                    new Row(PLAYER_TINT, false, Prefs::opensControls),
                     new Row(PLAYER_LYRICS, false, Prefs::opensControls),
                     new Row(PILL_LINGER, false, PILL_ENABLED::get),
                     new Row(PILL_AOD, false, PILL_ENABLED::get),
@@ -276,7 +283,8 @@ public final class Prefs {
                     new Row(PILL_WIDTH, true, PILL_ENABLED::get),
                     new Row(PILL_CORNERS, true, PILL_ENABLED::get),
                     new Row(PILL_OFFSET, true, PILL_ENABLED::get),
-                    new Row(PILL_BORDER, true, PILL_ENABLED::get),
+                    new Row(PILL_BORDER, true, b -> PILL_ENABLED.get(b)
+                            && PILL_MATERIAL.get(b) == Material.PLAIN),
                     new Row(PILL_PROGRESS, true, PILL_ENABLED::get),
                     new Row(PILL_YIELD, true, PILL_ENABLED::get))),
             // Los colores, el borde y el tamaño del texto son los de la píldora.

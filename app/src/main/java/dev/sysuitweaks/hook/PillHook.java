@@ -22,6 +22,7 @@ import dev.sysuitweaks.pill.Linger;
 import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.PlayerCard;
 import dev.sysuitweaks.pill.PlayerSheet;
+import dev.sysuitweaks.pill.Scenery;
 import dev.sysuitweaks.pill.Track;
 
 /**
@@ -62,6 +63,9 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     private PillView pill;
     private PlayerSheet sheet;
     private LyricsFinder lyrics;
+    private WallpaperReader wallpaper;
+    /** Lo que hay detrás de todo, o null si no se sabe. */
+    private Scenery scenery;
     private final BubbleHook notifications = new BubbleHook();
     private BubbleView bubble;
     private View shared;
@@ -271,6 +275,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         if (pill == null) add();
         if (collects && bubble == null) {
             bubble = notifications.add(root);
+            if (bubble != null) bubble.setScenery(scenery);
         } else if (!collects && bubble != null) {
             notifications.remove();
             bubble = null;
@@ -348,9 +353,20 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
             fadeTo(isWanted());
         }));
         nowPlaying.start();
+        wallpaper = new WallpaperReader(root.getContext(), next -> guard(() -> {
+            scenery = next;
+            if (pill != null) showScenery();
+        }));
         lyrics = new LyricsFinder(root.getContext(), next -> guard(() -> {
             if (sheet != null) sheet.setLyrics(next);
         }));
+    }
+
+    private void showScenery() {
+        pill.setScenery(scenery);
+        sheet.setScenery(scenery);
+        if (bubble != null) bubble.setScenery(scenery);
+        root.invalidate();
     }
 
     private boolean anchorAll() {
@@ -414,6 +430,9 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         if (nowPlaying != null) nowPlaying.stop(); // Avisa una última vez.
         if (lyrics != null) lyrics.stop();
         lyrics = null;
+        if (wallpaper != null) wallpaper.stop();
+        wallpaper = null;
+        scenery = null;
         if (sheet != null) sheet.remove();
         sheet = null;
         notifications.remove();
@@ -460,6 +479,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         float ambient = Prefs.PILL_AOD.get(settings) ? doze : 0f;
         pill.setAmbient(ambient, doze == 1f);
         shiftWithIndication();
+        pill.look();
         // Solo con el reproductor abierto: buscarla es contarle a alguien lo que suena.
         lyrics.follow(sheet.isOpen() && Prefs.PLAYER_LYRICS.get(settings) ? track : null);
         sheet.follow(doze > 0f ? 0f : follow * root.getAlpha(), pill, fingerprint);
