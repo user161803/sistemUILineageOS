@@ -1,6 +1,7 @@
 package dev.sysuitweaks;
 
 import android.content.SharedPreferences;
+import android.content.res.Resources;
 import android.graphics.Color;
 import android.os.Bundle;
 
@@ -13,6 +14,7 @@ import dev.sysuitweaks.anim.Curve;
 import dev.sysuitweaks.anim.ExitEffect;
 import dev.sysuitweaks.anim.RippleEffect;
 import dev.sysuitweaks.pill.Linger;
+import dev.sysuitweaks.pill.Material;
 import dev.sysuitweaks.pill.PillView;
 
 /**
@@ -60,8 +62,25 @@ public final class Prefs {
     /** Un control de la app; {@code when} decide si tiene sentido con los ajustes actuales. */
     public record Row(Setting setting, boolean advanced, Predicate<Bundle> when) {}
 
-    /** @param style lista principal, o null si la parte no tiene estilos */
-    public record Section(int title, EnumPref<?> style, List<Row> rows) {}
+    /**
+     * @param key con la que la piden las entradas de los Ajustes de Android; ver el manifiesto
+     * @param style lista principal, o null si en vez de estilos tiene un interruptor
+     */
+    public record Section(String key, int title, EnumPref<?> style, List<Row> rows) {
+        /** El que la enciende entera, que va el primero; null si lo que tiene son estilos. */
+        BoolPref main() {
+            return style == null ? (BoolPref) rows.get(0).setting() : null;
+        }
+
+        /** Cómo está, en una palabra o dos. */
+        String summary(Resources resources, Bundle b) {
+            if (style == null) return resources.getString(main().get(b) ? R.string.on : R.string.off);
+            Enum<?> now = style.get(b);
+            // En su lista lleva además una aclaración.
+            if (now.name().equals("STOCK")) return resources.getString(R.string.original);
+            return resources.getStringArray(style.names())[now.ordinal()];
+        }
+    }
 
     public static final EnumPref<ExitEffect> EXIT_STYLE = new EnumPref<>(
             "exit_style", R.string.style, R.array.exit_names, ExitEffect.ZOOM);
@@ -135,6 +154,8 @@ public final class Prefs {
             new BoolPref("pill_enabled", R.string.pill_enabled, false);
     public static final BoolPref PILL_HIDE_PLAYER =
             new BoolPref("pill_hide_player", R.string.pill_hide_player, true);
+    public static final EnumPref<Material> PILL_MATERIAL = new EnumPref<>(
+            "pill_material", R.string.pill_material, R.array.pill_material_names, Material.FROSTED);
     public static final EnumPref<PillView.Background> PILL_BACKGROUND = new EnumPref<>(
             "pill_background", R.string.pill_background, R.array.pill_background_names,
             PillView.Background.DARK);
@@ -154,8 +175,12 @@ public final class Prefs {
             new BoolPref("pill_swipe", R.string.pill_swipe, true);
     public static final BoolPref PLAYER_LYRICS =
             new BoolPref("player_lyrics", R.string.player_lyrics, true);
+    public static final BoolPref PLAYER_LYRICS_BLUR =
+            new BoolPref("player_lyrics_blur", R.string.player_lyrics_blur, true);
     public static final IntPref PLAYER_LYRICS_SIZE =
             new IntPref("player_lyrics_size", R.string.player_lyrics_size, 20, 14, 30, 2);
+    public static final BoolPref PLAYER_TINT =
+            new BoolPref("player_tint", R.string.player_tint, true);
     public static final IntPref PLAYER_BLUR =
             new IntPref("player_blur", R.string.player_blur, 30, 0, 100, 5);
     public static final IntPref PLAYER_DIM =
@@ -166,6 +191,7 @@ public final class Prefs {
     public static final EnumPref<PillView.TextColor> PILL_TEXT_COLOR = new EnumPref<>(
             "pill_text_color", R.string.pill_text_color, R.array.pill_text_color_names,
             PillView.TextColor.AUTO);
+    public static final BoolPref PILL_FONT = new BoolPref("pill_font", R.string.pill_font, true);
     public static final IntPref PILL_TEXT_SIZE =
             new IntPref("pill_text_size", R.string.pill_text_size, 14, 10, 20, 1);
     public static final IntPref PILL_HEIGHT =
@@ -200,6 +226,67 @@ public final class Prefs {
     public static final IntPref BUBBLE_DURATION =
             new IntPref("bubble_duration", R.string.bubble_duration, 450, 100, 1500, 50);
 
+    /** Lo comparten la píldora, la burbuja y la isla. */
+    public static final BoolPref HAPTICS = new BoolPref("haptics", R.string.haptics, true);
+
+    public static final BoolPref ISLAND_ENABLED =
+            new BoolPref("island_enabled", R.string.island_enabled, false);
+    public static final BoolPref ISLAND_MUSIC =
+            new BoolPref("island_music", R.string.island_music, true);
+    public static final BoolPref ISLAND_NOTES =
+            new BoolPref("island_notes", R.string.island_notes, true);
+    public static final BoolPref ISLAND_CHARGING =
+            new BoolPref("island_charging", R.string.island_charging, true);
+    public static final BoolPref ISLAND_BANNERS =
+            new BoolPref("island_banners", R.string.island_banners, true);
+    public static final BoolPref ISLAND_TORCH =
+            new BoolPref("island_torch", R.string.island_torch, true);
+    public static final BoolPref ISLAND_NOTICES =
+            new BoolPref("island_notices", R.string.island_notices, true);
+    public static final BoolPref ISLAND_CHIPS =
+            new BoolPref("island_chips", R.string.island_chips, true);
+    public static final BoolPref ISLAND_BRACKETS =
+            new BoolPref("island_brackets", R.string.island_brackets, true);
+    /** Con el móvil en uso, la música en pausa estorba antes que en el bloqueo. */
+    public static final EnumPref<Linger> ISLAND_LINGER = new EnumPref<>(
+            "island_linger", R.string.pill_linger, R.array.pill_linger_names, Linger.ONE);
+
+    /** Un aspecto completo para la píldora, la burbuja y el reproductor. */
+    public record Look(int name, Map<Setting, Object> values) {
+        boolean isOn(Bundle b) {
+            return values.entrySet().stream().allMatch(e -> e.getValue().equals(valueOf(e.getKey(), b)));
+        }
+
+        void put(SharedPreferences.Editor edit) {
+            values.forEach((setting, value) -> {
+                if (value instanceof Integer number) edit.putInt(setting.key(), number);
+                if (value instanceof Boolean on) edit.putInt(setting.key(), on ? 1 : 0);
+                if (value instanceof Enum<?> option) edit.putString(setting.key(), option.name());
+            });
+        }
+
+        private static Object valueOf(Setting setting, Bundle b) {
+            if (setting instanceof IntPref pref) return pref.get(b);
+            if (setting instanceof BoolPref pref) return pref.get(b);
+            return ((EnumPref<?>) setting).get(b);
+        }
+    }
+
+    public static final List<Look> LOOKS = List.of(
+            new Look(R.string.look_sober, look(Material.FROSTED, PillView.Background.DARK, 35, 30, 50,
+                    false)),
+            new Look(R.string.look_glass, look(Material.GLASS, PillView.Background.DARK, 15, 20, 35,
+                    false)),
+            new Look(R.string.look_vivid, look(Material.FROSTED, PillView.Background.ART, 60, 45, 40,
+                    true)));
+
+    private static Map<Setting, Object> look(Material material, PillView.Background background,
+            int opacity, int blur, int dim, boolean progress) {
+        return Map.of(PILL_MATERIAL, material, PILL_BACKGROUND, background, PILL_OPACITY, opacity,
+                PLAYER_BLUR, blur, PLAYER_DIM, dim, PILL_PROGRESS, progress,
+                PILL_TEXT_COLOR, PillView.TextColor.AUTO, PLAYER_TINT, true);
+    }
+
     private static final Predicate<Bundle> EXIT_MOVES =
             b -> not(EXIT_STYLE.get(b), ExitEffect.STOCK, ExitEffect.INSTANT);
     private static final Predicate<Bundle> EXIT_CUSTOM =
@@ -214,7 +301,7 @@ public final class Prefs {
             b -> BOUNCER_STYLE.get(b).isPerKey() || BOUNCER_STYLE.get(b) == BouncerEffect.RANDOM;
 
     public static final List<Section> SECTIONS = List.of(
-            new Section(R.string.exit_title, EXIT_STYLE, List.of(
+            new Section("exit", R.string.exit_title, EXIT_STYLE, List.of(
                     new Row(EXIT_DURATION, false, EXIT_MOVES),
                     new Row(EXIT_INTENSITY, false, EXIT_MOVES.and(EXIT_CUSTOM.negate())),
                     new Row(EXIT_SCALE, false, EXIT_CUSTOM),
@@ -228,7 +315,7 @@ public final class Prefs {
                     new Row(EXIT_CURVE, true, EXIT_MOVES),
                     new Row(EXIT_STAGGER, true, EXIT_MOVES),
                     new Row(EXIT_FADE_START, true, EXIT_MOVES))),
-            new Section(R.string.ripple_title, RIPPLE_STYLE, List.of(
+            new Section("ripple", R.string.ripple_title, RIPPLE_STYLE, List.of(
                     new Row(RIPPLE_DURATION, false, RIPPLE_DRAWS),
                     new Row(RIPPLE_COLOR, false, RIPPLE_DRAWS),
                     new Row(RIPPLE_HUE, false, RIPPLE_CUSTOM_COLOR),
@@ -245,16 +332,17 @@ public final class Prefs {
                             RippleEffect.RANDOM)),
                     new Row(RIPPLE_CURVE, true, RIPPLE_DRAWS),
                     new Row(RIPPLE_HIDE_DWELL, true, b -> true))),
-            new Section(R.string.bouncer_title, BOUNCER_STYLE, List.of(
+            new Section("bouncer", R.string.bouncer_title, BOUNCER_STYLE, List.of(
                     new Row(BOUNCER_DURATION, false, BOUNCER_MOVES),
                     new Row(BOUNCER_INTENSITY, false, BOUNCER_MOVES.and(
                             b -> BOUNCER_STYLE.get(b) != BouncerEffect.POP)),
                     new Row(BOUNCER_ORDER, true, BOUNCER_KEYS),
                     new Row(BOUNCER_STAGGER, true, BOUNCER_KEYS),
                     new Row(BOUNCER_CURVE, true, BOUNCER_MOVES))),
-            new Section(R.string.pill_title, null, List.of(
+            new Section("pill", R.string.pill_title, null, List.of(
                     new Row(PILL_ENABLED, false, b -> true),
                     new Row(PILL_HIDE_PLAYER, false, PILL_ENABLED::get),
+                    new Row(PILL_MATERIAL, false, PILL_ENABLED::get),
                     new Row(PILL_BACKGROUND, false, PILL_ENABLED::get),
                     new Row(PILL_OPACITY, false, PILL_ENABLED::get),
                     new Row(PILL_CONTENT, false, PILL_ENABLED::get),
@@ -262,33 +350,60 @@ public final class Prefs {
                     new Row(PILL_TAP, false, PILL_ENABLED::get),
                     new Row(PILL_LONG_PRESS, false, PILL_ENABLED::get),
                     new Row(PILL_SWIPE, false, PILL_ENABLED::get),
+                    new Row(PLAYER_TINT, false, Prefs::opensControls),
                     new Row(PLAYER_LYRICS, false, Prefs::opensControls),
                     new Row(PILL_LINGER, false, PILL_ENABLED::get),
                     new Row(PILL_AOD, false, PILL_ENABLED::get),
                     new Row(PLAYER_LYRICS_SIZE, true,
                             b -> opensControls(b) && PLAYER_LYRICS.get(b)),
+                    new Row(PLAYER_LYRICS_BLUR, true,
+                            b -> opensControls(b) && PLAYER_LYRICS.get(b)),
                     new Row(PLAYER_BLUR, true, Prefs::opensControls),
                     new Row(PILL_CARD_DURATION, true, Prefs::opensControls),
                     new Row(PLAYER_DIM, true, Prefs::opensControls),
                     new Row(PILL_TEXT_COLOR, true, PILL_ENABLED::get),
+                    new Row(PILL_FONT, true, PILL_ENABLED::get),
+                    new Row(HAPTICS, true, PILL_ENABLED::get),
                     new Row(PILL_TEXT_SIZE, true, PILL_ENABLED::get),
                     new Row(PILL_HEIGHT, true, PILL_ENABLED::get),
                     new Row(PILL_WIDTH, true, PILL_ENABLED::get),
                     new Row(PILL_CORNERS, true, PILL_ENABLED::get),
                     new Row(PILL_OFFSET, true, PILL_ENABLED::get),
-                    new Row(PILL_BORDER, true, PILL_ENABLED::get),
+                    new Row(PILL_BORDER, true, b -> PILL_ENABLED.get(b)
+                            && PILL_MATERIAL.get(b) == Material.PLAIN),
                     new Row(PILL_PROGRESS, true, PILL_ENABLED::get),
                     new Row(PILL_YIELD, true, PILL_ENABLED::get))),
             // Los colores, el borde y el tamaño del texto son los de la píldora.
-            new Section(R.string.bubble_title, null, List.of(
+            new Section("bubble", R.string.bubble_title, null, List.of(
                     new Row(BUBBLE_ENABLED, false, b -> true),
                     new Row(BUBBLE_ICONS, false, BUBBLE_ENABLED::get),
                     new Row(BUBBLE_ANNOUNCE, false, BUBBLE_ENABLED::get),
                     new Row(BUBBLE_AOD, false, BUBBLE_ENABLED::get),
                     new Row(BUBBLE_HEIGHT, true, BUBBLE_ENABLED::get),
-                    new Row(BUBBLE_DURATION, true, BUBBLE_ENABLED::get))));
+                    new Row(BUBBLE_DURATION, true, BUBBLE_ENABLED::get),
+                    new Row(HAPTICS, true, BUBBLE_ENABLED::get))),
+            // El borde y la tipografía son los de la píldora.
+            new Section("island", R.string.island_title, null, List.of(
+                    new Row(ISLAND_ENABLED, false, b -> true),
+                    new Row(ISLAND_MUSIC, false, ISLAND_ENABLED::get),
+                    new Row(ISLAND_BANNERS, false, ISLAND_ENABLED::get),
+                    new Row(ISLAND_NOTES, false, ISLAND_ENABLED::get),
+                    new Row(ISLAND_CHARGING, false, ISLAND_ENABLED::get),
+                    new Row(ISLAND_TORCH, false, ISLAND_ENABLED::get),
+                    new Row(ISLAND_NOTICES, false, ISLAND_ENABLED::get),
+                    new Row(ISLAND_LINGER, false,
+                            b -> ISLAND_ENABLED.get(b) && ISLAND_MUSIC.get(b)),
+                    new Row(ISLAND_CHIPS, true,
+                            b -> ISLAND_ENABLED.get(b) && ISLAND_NOTES.get(b)),
+                    new Row(ISLAND_BRACKETS, true, ISLAND_ENABLED::get),
+                    new Row(HAPTICS, true, ISLAND_ENABLED::get))));
 
     private Prefs() {}
+
+    /** @return null si no hay ninguna */
+    static Section section(String key) {
+        return SECTIONS.stream().filter(s -> s.key().equals(key)).findFirst().orElse(null);
+    }
 
     public static int customColor(Bundle b) {
         return Color.HSVToColor(new float[] {RIPPLE_HUE.get(b), RIPPLE_SATURATION.percent(b),

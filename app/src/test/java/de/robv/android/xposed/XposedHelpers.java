@@ -72,6 +72,27 @@ public final class XposedHelpers {
         throw new NoSuchMethodError(target.getClass().getName() + "#" + name);
     }
 
+    public static Object callStaticMethod(Class<?> type, String name, Object... args) {
+        for (Method m : type.getDeclaredMethods()) {
+            if (!m.getName().equals(name) || m.getParameterCount() != args.length) continue;
+            try {
+                m.setAccessible(true);
+                return m.invoke(null, args);
+            } catch (ReflectiveOperationException e) {
+                throw new AssertionError(e);
+            }
+        }
+        throw new NoSuchMethodError(type.getName() + "#" + name);
+    }
+
+    public static Object newInstance(Class<?> type, Object... args) {
+        try {
+            return type.getDeclaredConstructor().newInstance();
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
     public static Object getObjectField(Object target, String name) {
         try {
             return findField(target.getClass(), name).get(target);

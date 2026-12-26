@@ -8,20 +8,34 @@ android {
         applicationId = 'dev.sysuitweaks'
         minSdk = 34
         targetSdk = 36
-        versionCode = 14
-        versionName = '0.9.0'
+        versionCode = 24
+        versionName = '1.1.0'
+    }
+    buildTypes {
+        // SystemUI carga en memoria todo el código del APK, y Material es grande: se quita de las
+        // bibliotecas lo que no se usa. Lo nuestro no se toca; ver proguard-rules.pro.
+        debug {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles 'proguard-rules.pro'
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { buildConfig = true }
+    // Solo sirven para compilar en Kotlin.
+    packaging { resources { excludes += ['**/*.kotlin_builtins', 'META-INF/androidx/**', 'META-INF/*.version'] } }
     testOptions { unitTests.includeAndroidResources = true }
 }
 
 dependencies {
     // La aporta el framework (LSPosed/Vector) en ejecución: nunca debe ir dentro del APK.
     compileOnly 'de.robv.android.xposed:api:82'
+
+    // Solo para la app de ajustes; SystemUI no la usa.
+    implementation 'com.google.android.material:material:1.14.0'
 
     // La API real solo trae esqueletos; los tests usan la imitación de src/test/java/de/robv.
     testImplementation 'junit:junit:4.13.2'

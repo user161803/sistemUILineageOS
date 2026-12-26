@@ -40,7 +40,7 @@ final class RippleHook {
                     before(param);
                 } catch (Throwable t) {
                     broken = true;
-                    Main.log("fallo en la onda, se usa la original", t);
+                    Main.log("ripple failed, using the original", t);
                 }
             }
 
@@ -55,7 +55,7 @@ final class RippleHook {
                     drawCustom((View) param.thisObject, (Canvas) param.args[0]);
                 } catch (Throwable t) {
                     broken = true;
-                    Main.log("fallo en la onda, se usa la original", t);
+                    Main.log("ripple failed, using the original", t);
                 }
             }
         });

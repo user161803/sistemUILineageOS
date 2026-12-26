@@ -1,23 +1,23 @@
 package dev.sysuitweaks.pill;
 
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.Outline;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.TextUtils;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewConfiguration;
-import android.view.ViewOutlineProvider;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -51,13 +51,16 @@ public final class PillView extends LinearLayout {
         void onRelease(float velocity);
     }
 
+    /** Lo más que puede ocupar la letra, respecto al alto. */
+    static final float TALLEST = 0.7f;
+    /** El tirón que la abre sin dedo, en dp por segundo. */
+    private static final int PULL_DP = 1000;
     /** Por debajo de esto la píldora se está yendo y no debe recibir toques. */
     private static final float TOUCHABLE_ALPHA = 0.9f;
 
-    /** Sin imagen, dibuja la nota. */
-    private static final Artwork NOTE = new Artwork();
-
-    private final GradientDrawable fill = new GradientDrawable();
+    private final Surface surface = new Surface(this);
+    private final RectF shape = new RectF();
+    private final Path clip = new Path();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final IconView icon;
     private final TextView text;
@@ -65,6 +68,7 @@ public final class PillView extends LinearLayout {
     private Track track;
     private int maxWidth = Integer.MAX_VALUE;
     private int foreground;
+    private float opacity;
     private float ambient;
     private boolean asleep;
     private final Finger finger = new Finger();
@@ -77,15 +81,7 @@ public final class PillView extends LinearLayout {
     public PillView(Context context) {
         super(context);
         setGravity(Gravity.CENTER_VERTICAL);
-        setBackground(fill);
         setWillNotDraw(false);
-        setOutlineProvider(new ViewOutlineProvider() {
-            @Override
-            public void getOutline(View view, Outline outline) {
-                outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius());
-            }
-        });
-        setClipToOutline(true);
 
         icon = new IconView(context);
         icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -95,7 +91,6 @@ public final class PillView extends LinearLayout {
         text.setEllipsize(TextUtils.TruncateAt.MARQUEE);
         text.setMarqueeRepeatLimit(-1);
         text.setIncludeFontPadding(false);
-        text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         addView(text, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         setSettings(Bundle.EMPTY);
     }
@@ -110,10 +105,34 @@ public final class PillView extends LinearLayout {
         iconParams.setMarginEnd(dp(8));
         icon.setLayoutParams(iconParams);
         setPaddingRelative(icon.kind == Icon.NONE ? dp(14) : inset, 0, dp(14), 0);
-        text.setTextSize(Prefs.PILL_TEXT_SIZE.get(settings));
-        fill.setCornerRadius(radius());
-        invalidateOutline();
+        text.setTextSize(TypedValue.COMPLEX_UNIT_PX,
+                Type.fit(this, Prefs.PILL_TEXT_SIZE.get(settings), TALLEST * height));
+        text.setTypeface(Type.of(this, settings, 500));
+        surface.setSettings(settings);
+        setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
         update();
+    }
+
+    /** @param scenery lo que hay detrás del todo, o null si no se sabe */
+    public void setScenery(Scenery scenery) {
+        surface.setScenery(scenery);
+        look();
+        invalidate();
+    }
+
+    /** Se ajusta a lo que tenga detrás; se puede llamar en cada fotograma. */
+    public void look() {
+        shape.set(0f, 0f, getWidth(), getHeight());
+        if (surface.look(shape)) colors();
+    }
+
+    /** El color que más destaca de la carátula. */
+    public int artColor() {
+        return icon.artwork.palette.main();
+    }
+
+    private int base() {
+        return baseColor(getContext(), settings, artColor());
     }
 
     /** @param track null deja lo último que se mostró, para poder desvanecerlo */
@@ -132,7 +151,7 @@ public final class PillView extends LinearLayout {
         this.ambient = ambient;
         this.asleep = asleep;
         colors();
-        text.setSelected(moves()); // Solo se desplaza si está seleccionado.
+        text.setSelected(scrolls()); // Solo se desplaza si está seleccionado.
         invalidate();
         icon.invalidate();
     }
@@ -217,9 +236,10 @@ public final class PillView extends LinearLayout {
             // Volver a poner el mismo texto reiniciaría su desplazamiento.
             if (!value.contentEquals(text.getText())) text.setText(value);
             setContentDescription(value);
-            icon.artwork.set(track.art());
+            setStateDescription(track.playing() ? "Playing" : "Paused");
+            icon.artwork.set(track.art(), !moves());
         }
-        text.setSelected(moves());
+        text.setSelected(scrolls());
         colors();
         invalidate();
         icon.invalidate();
@@ -229,14 +249,61 @@ public final class PillView extends LinearLayout {
         return ambient == 0f && !asleep;
     }
 
+    private boolean scrolls() {
+        return moves() && ValueAnimator.areAnimatorsEnabled();
+    }
+
+    @Override
+    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        if (pull == null) return;
+        Spoken.button(info);
+        says(info, AccessibilityNodeInfo.ACTION_CLICK, Prefs.PILL_TAP.get(settings));
+        says(info, AccessibilityNodeInfo.ACTION_LONG_CLICK, Prefs.PILL_LONG_PRESS.get(settings));
+        if (pull.isAllowed()) says(info, AccessibilityNodeInfo.ACTION_EXPAND, Action.EXPAND);
+    }
+
+    private void says(AccessibilityNodeInfo info, int gesture, Action action) {
+        switch (action) {
+            case PLAY_PAUSE -> Spoken.says(info, gesture,
+                    track != null && track.playing() ? "Pause" : "Play");
+            case NEXT -> Spoken.says(info, gesture, "Next");
+            case PREVIOUS -> Spoken.says(info, gesture, "Previous");
+            case EXPAND -> Spoken.says(info, gesture, "Open the player");
+            case NOTHING -> info.removeAction(
+                    new AccessibilityNodeInfo.AccessibilityAction(gesture, null));
+        }
+    }
+
+    /** Con TalkBack no se puede tirar de ella: se tira por el usuario. */
+    @Override
+    public boolean performAccessibilityAction(int action, Bundle arguments) {
+        if (action != AccessibilityNodeInfo.ACTION_EXPAND || pull == null || !pull.isAllowed()) {
+            return super.performAccessibilityAction(action, arguments);
+        }
+        pull.onGrab();
+        pull.onRelease(-dp(PULL_DP));
+        return true;
+    }
+
     private void colors() {
-        int base = baseColor(getContext(), settings, icon.artwork.average);
-        float opacity = Prefs.PILL_OPACITY.percent(settings) * (1f - ambient);
-        fill.setColor(withAlpha(base, opacity));
-        fill.setStroke(Prefs.PILL_BORDER.get(settings) ? dp(1) : 0,
-                withAlpha(Color.WHITE, 0.35f * (1f - ambient)));
-        foreground = textColor(settings, base, opacity, ambient);
+        Ink ink = Ink.on(settings, base(), surface.behind(), ambient);
+        opacity = ink.opacity();
+        foreground = ink.text();
         text.setTextColor(withAlpha(foreground, 1f - 0.3f * ambient));
+        invalidate();
+    }
+
+    @Override
+    protected void onDraw(Canvas canvas) {
+        shape.set(0f, 0f, getWidth(), getHeight());
+        surface.draw(canvas, shape, radius(), base(), opacity, 1f - ambient);
+    }
+
+    /** Si no, al desvanecerse se cortaría la sombra, que se sale de la vista. */
+    @Override
+    public boolean hasOverlappingRendering() {
+        return false;
     }
 
     @Override
@@ -258,7 +325,13 @@ public final class PillView extends LinearLayout {
         float progress = track.progress(SystemClock.elapsedRealtime());
         if (progress < 0f) return;
         paint.setColor(withAlpha(foreground, 0.8f));
+        clip.rewind();
+        shape.set(0f, 0f, getWidth(), getHeight());
+        clip.addRoundRect(shape, radius(), radius(), Path.Direction.CW);
+        int save = canvas.save();
+        canvas.clipPath(clip);
         canvas.drawRect(0, getHeight() - dp(2), getWidth() * progress, getHeight(), paint);
+        canvas.restoreToCount(save);
         if (track.playing() && moves()) postInvalidateDelayed(1000);
     }
 
@@ -311,23 +384,13 @@ public final class PillView extends LinearLayout {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    /** @param average color medio de la carátula */
-    static int baseColor(Context context, Bundle settings, int average) {
+    /** @param art color de la carátula */
+    static int baseColor(Context context, Bundle settings, int art) {
         return switch (Prefs.PILL_BACKGROUND.get(settings)) {
             case DARK -> Color.BLACK;
             case LIGHT -> Color.WHITE;
             case ACCENT -> context.getColor(android.R.color.system_accent1_200);
-            case ART -> average;
-        };
-    }
-
-    static int textColor(Bundle settings, int base, float opacity, float ambient) {
-        return switch (Prefs.PILL_TEXT_COLOR.get(settings)) {
-            // Si el fondo deja ver el de pantalla, blanco: como el resto del bloqueo.
-            case AUTO -> opacity >= 0.5f && Color.luminance(base) > 0.4f
-                    ? Color.BLACK : Color.WHITE;
-            case WHITE -> Color.WHITE;
-            case BLACK -> ambient > 0.5f ? Color.WHITE : Color.BLACK;
+            case ART -> art;
         };
     }
 
@@ -338,7 +401,8 @@ public final class PillView extends LinearLayout {
     /** Carátula, nota o ecualizador. */
     private final class IconView extends View {
         Icon kind = Icon.ART;
-        final Artwork artwork = new Artwork();
+        final Artwork artwork = new Artwork(this, PillView.this::colors);
+        private final Equalizer equalizer = new Equalizer(this, 33);
 
         IconView(Context context) {
             super(context);
@@ -349,25 +413,13 @@ public final class PillView extends LinearLayout {
             float size = getWidth();
             paint.setColor(withAlpha(foreground, 1f - 0.3f * ambient));
             if (kind == Icon.EQUALIZER) {
-                equalizer(canvas, size);
+                equalizer.draw(canvas, size, paint,
+                        track != null && track.playing() && moves());
+            } else if (kind == Icon.ART) {
+                artwork.draw(canvas, size, iconCorner(), size, paint);
             } else {
-                (kind == Icon.ART ? artwork : NOTE).draw(canvas, size, iconCorner(), paint);
+                Artwork.drawNote(canvas, size, paint);
             }
-        }
-
-        private void equalizer(Canvas canvas, float size) {
-            boolean moving = track != null && track.playing() && moves();
-            double t = SystemClock.uptimeMillis() / 1000.0;
-            float bar = size / 7f;
-            for (int i = 0; i < 3; i++) {
-                float level = moving ? (float) (0.55 + 0.4 * Math.sin(t * (5 + 2 * i) + 2 * i))
-                        : 0.25f;
-                float left = size / 2 + (i - 1) * 2 * bar - bar / 2;
-                float height = size * 0.75f * level;
-                canvas.drawRoundRect(left, (size - height) / 2, left + bar, (size + height) / 2,
-                        bar / 2, bar / 2, paint);
-            }
-            if (moving) postInvalidateDelayed(33);
         }
     }
 }

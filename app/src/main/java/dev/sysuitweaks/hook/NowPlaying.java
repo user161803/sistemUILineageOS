@@ -1,5 +1,6 @@
 package dev.sysuitweaks.hook;
 
+import android.app.PendingIntent;
 import android.content.Context;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
@@ -92,6 +93,16 @@ final class NowPlaying {
         if (current != null) current.getTransportControls().seekTo(position);
     }
 
+    /** @return el paquete de la app que suena, o "" */
+    String app() {
+        return current == null ? "" : current.getPackageName();
+    }
+
+    /** @return lo que abre su reproductor, o null si la app no lo dice */
+    PendingIntent opens() {
+        return current == null ? null : current.getSessionActivity();
+    }
+
     private void watch(List<MediaController> active) {
         for (MediaController session : sessions) session.unregisterCallback(callback);
         sessions = active == null ? List.of() : List.copyOf(active);
@@ -154,8 +165,11 @@ final class NowPlaying {
         var art = data.getBitmap(MediaMetadata.METADATA_KEY_ART);
         if (art == null) art = data.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
         if (art == null) art = data.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
-        return new Track(title, artist, art, state.getState() == PlaybackState.STATE_PLAYING,
-                state.getPosition(), state.getLastPositionUpdateTime(), state.getPlaybackSpeed(),
+        // Mientras carga sigue sonando para quien mira, aunque no avance.
+        float speed = state.getState() == PlaybackState.STATE_PLAYING
+                ? state.getPlaybackSpeed() : 0f;
+        return new Track(title, artist, art, state.isActive(),
+                state.getPosition(), state.getLastPositionUpdateTime(), speed,
                 data.getLong(MediaMetadata.METADATA_KEY_DURATION),
                 (state.getActions() & PlaybackState.ACTION_SEEK_TO) != 0);
     }

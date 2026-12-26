@@ -6,12 +6,21 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Letra con el momento en que empieza cada línea. */
-public record Lyrics(List<Line> lines) {
+/**
+ * Letra con el momento en que empieza cada línea.
+ *
+ * @param notice qué decir si no hay ninguna, o vacío
+ */
+public record Lyrics(List<Line> lines, String notice) {
     /** @param at en ms desde el principio de la canción */
     public record Line(long at, String text) {}
 
-    public static final Lyrics NONE = new Lyrics(List.of());
+    /** Aún no se sabe, o no se quiere. */
+    public static final Lyrics NONE = new Lyrics(List.of(), "");
+    public static final Lyrics MISSING =
+            new Lyrics(List.of(), "No synced lyrics for this song");
+    public static final Lyrics UNREACHABLE =
+            new Lyrics(List.of(), "Can't look up the lyrics right now. Are you online?");
     private static final String MUSIC = "♪";
     /** Un silencio más corto no merece una línea. */
     private static final long SHORTEST_BREAK_MS = 3000;
@@ -47,7 +56,7 @@ public record Lyrics(List<Line> lines) {
                 lines.add(new Line(line.at(), MUSIC));
             }
         }
-        return new Lyrics(List.copyOf(lines));
+        return new Lyrics(List.copyOf(lines), "");
     }
 
     private static long millis(String minutes, String seconds, String fraction) {

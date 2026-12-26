@@ -7,17 +7,17 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.TextPaint;
 import android.text.TextUtils;
-import android.util.TypedValue;
 import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.accessibility.AccessibilityNodeInfo;
 
 import java.util.List;
 
@@ -47,7 +47,7 @@ public final class BubbleView extends View {
     private static final float TOUCHABLE_ALPHA = 0.9f;
 
     private final Listener listener;
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Surface surface = new Surface(this);
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Path clip = new Path();
     private final RectF capsule = new RectF();
@@ -56,7 +56,9 @@ public final class BubbleView extends View {
     private final Glide speech = Glide.fraction(this::invalidate);
     /** 0 con los iconos de antes, 1 con los de ahora. */
     private final Glide swap = Glide.fraction(this::invalidate);
-    private final Runnable hush = () -> speech.springTo(0f, CHANGE_MS);
+    private final Runnable hush = this::hush;
+    /** Cuándo deja de anunciar, según el reloj que sigue contando con el móvil dormido; 0 si calla. */
+    private long until;
     private Bundle settings = Bundle.EMPTY;
     private List<Drawable> icons = List.of();
     private String more = "";
@@ -65,7 +67,8 @@ public final class BubbleView extends View {
     private Item announced;
     private float maxWidth = Float.MAX_VALUE;
     private float ambient;
-    private int foreground;
+    private int artColor = Color.BLACK;
+    private Ink ink = new Ink(Color.WHITE, 0f);
     private VelocityTracker velocity;
     private float downY;
     private boolean dragging;
@@ -73,15 +76,36 @@ public final class BubbleView extends View {
     public BubbleView(Context context, Listener listener) {
         super(context);
         this.listener = listener;
-        text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         setOnClickListener(v -> listener.onTap());
         setSettings(Bundle.EMPTY);
     }
 
     public void setSettings(Bundle settings) {
         this.settings = settings;
-        text.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
-                Prefs.PILL_TEXT_SIZE.get(settings), getResources().getDisplayMetrics()));
+        text.setTextSize(Type.fit(this, Prefs.PILL_TEXT_SIZE.get(settings),
+                PillView.TALLEST * heightPx()));
+        text.setTypeface(Type.of(this, settings, 500));
+        surface.setSettings(settings);
+        setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
+        invalidate();
+    }
+
+    /** @param scenery lo que hay detrás del todo, o null si no se sabe */
+    public void setScenery(Scenery scenery) {
+        surface.setScenery(scenery);
+        look();
+        invalidate();
+    }
+
+    /** Se ajusta a lo que tenga detrás; se puede llamar en cada fotograma. */
+    public void look() {
+        if (surface.look(capsule)) invalidate();
+    }
+
+    /** @param color el de la carátula de lo que suena, por si el fondo va a juego */
+    public void setArtColor(int color) {
+        if (artColor == color) return;
+        artColor = color;
         invalidate();
     }
 
@@ -100,9 +124,9 @@ public final class BubbleView extends View {
             more = rest;
             // Cambian mientras la cápsula se estira: se funden para que no se vean cortados.
             swap.set(0f);
-            swap.springTo(1f, CHANGE_MS);
+            move(swap, 1f);
         }
-        setContentDescription(total == 1 ? "1 notificación" : total + " notificaciones");
+        setContentDescription(total == 1 ? "1 notification" : total + " notifications");
         invalidate();
     }
 
@@ -111,17 +135,43 @@ public final class BubbleView extends View {
         int seconds = Prefs.BUBBLE_ANNOUNCE.get(settings);
         if (seconds == 0) return;
         announced = item;
-        speech.springTo(1f, CHANGE_MS);
+        move(speech, 1f);
+        until = SystemClock.elapsedRealtime() + seconds * 1000L;
         removeCallbacks(hush);
         postDelayed(hush, seconds * 1000L);
         announceForAccessibility(item.app() + ". " + item.text());
         invalidate();
     }
 
+    private void hush() {
+        until = 0;
+        move(speech, 0f);
+    }
+
+    /** Se puede llamar en cada fotograma. */
     public void setAmbient(float ambient) {
-        if (this.ambient == ambient) return;
-        this.ambient = ambient;
-        invalidate();
+        if (this.ambient != ambient) {
+            this.ambient = ambient;
+            for (Glide glide : new Glide[] {width, speech, swap}) move(glide, glide.target());
+            invalidate();
+        }
+        // Con el móvil dormido, la cuenta atrás se queda parada.
+        if (until > 0 && SystemClock.elapsedRealtime() >= until) hush();
+    }
+
+    /**
+     * En la pantalla siempre activa no se mueve nada: el móvil se duerme entre un fotograma y otro, y
+     * se quedaría a medias.
+     */
+    private void move(Glide glide, float target) {
+        if (ambient == 1f) glide.set(target); else glide.springTo(target, CHANGE_MS);
+    }
+
+    @Override
+    public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
+        super.onInitializeAccessibilityNodeInfo(info);
+        Spoken.button(info);
+        Spoken.says(info, AccessibilityNodeInfo.ACTION_CLICK, "Show");
     }
 
     public void setMaxWidth(float maxWidth) {
@@ -156,25 +206,15 @@ public final class BubbleView extends View {
         float wide = pad + size + gap + text.measureText(shown, 0, shown.length()) + side;
 
         // La primera vez aparece ya con su tamaño.
-        if (width.get() == 0f) width.set(compact); else width.springTo(compact, CHANGE_MS);
+        if (width.get() == 0f) width.set(compact); else move(width, compact);
         float say = speech.get();
         float now = Math.min(limit, width.get() + (Math.max(height, wide) - width.get()) * say);
         capsule.set((getWidth() - now) / 2f, 0f, (getWidth() + now) / 2f, height);
 
-        int base = Prefs.PILL_BACKGROUND.get(settings) == PillView.Background.ART
-                ? Color.BLACK : PillView.baseColor(getContext(), settings, Color.BLACK);
-        float opacity = Prefs.PILL_OPACITY.percent(settings) * (1f - ambient);
+        int base = PillView.baseColor(getContext(), settings, artColor);
         float corner = height / 2f * Prefs.PILL_CORNERS.percent(settings);
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(PillView.withAlpha(base, opacity));
-        canvas.drawRoundRect(capsule, corner, corner, paint);
-        if (Prefs.PILL_BORDER.get(settings)) {
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(1));
-            paint.setColor(PillView.withAlpha(Color.WHITE, 0.35f * (1f - ambient)));
-            canvas.drawRoundRect(capsule, corner, corner, paint);
-        }
-        foreground = PillView.textColor(settings, base, opacity, ambient);
+        ink = Ink.on(settings, base, surface.behind(), ambient);
+        surface.draw(canvas, capsule, corner, base, ink.opacity(), 1f - ambient);
 
         int save = canvas.save();
         clip.rewind();
@@ -222,7 +262,7 @@ public final class BubbleView extends View {
     }
 
     private void drawText(Canvas canvas, CharSequence line, float x, float alpha) {
-        text.setColor(PillView.withAlpha(foreground, alpha * (1f - 0.3f * ambient)));
+        text.setColor(PillView.withAlpha(ink.text(), alpha * (1f - 0.3f * ambient)));
         float baseline = getHeight() / 2f - (text.ascent() + text.descent()) / 2f;
         canvas.drawText(line, 0, line.length(), x, baseline, text);
     }
@@ -278,6 +318,12 @@ public final class BubbleView extends View {
         return true;
     }
 
+    /** Si no, al desvanecerse se cortaría la sombra, que se sale de la vista. */
+    @Override
+    public boolean hasOverlappingRendering() {
+        return false;
+    }
+
     /** Con margen: es pequeña para acertar con el dedo. */
     private boolean isOnCapsule(MotionEvent event) {
         return event.getX() >= capsule.left - dp(12) && event.getX() <= capsule.right + dp(12);
@@ -292,6 +338,7 @@ public final class BubbleView extends View {
     @Override
     protected void onDetachedFromWindow() {
         removeCallbacks(hush);
+        until = 0;
         speech.set(0f);
         super.onDetachedFromWindow();
     }

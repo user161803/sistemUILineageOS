@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Solo para buscar la letra de lo que suena. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="false"
+        android:enableOnBackInvokedCallback="true"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/AppTheme">
@@ -18,7 +20,173 @@
                 <category android:name="android.intent.category.LAUNCHER" />
                 <category android:name="de.robv.android.xposed.category.MODULE_SETTINGS" />
             </intent-filter>
+            <!-- El botón de ajustes de «Información de la aplicación». -->
+            <intent-filter>
+                <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
+        <activity
+            android:name=".SectionActivity"
+            android:exported="false" />
+
+        <!-- Las entradas de los Ajustes de Android. Los nombres y los valores son los que esperan
+             ellos (TileUtils). Solo admiten apps del sistema: SettingsHook hace que valga esta. -->
+        <activity-alias
+            android:name=".InterfaceEntry"
+            android:exported="true"
+            android:icon="@drawable/ic_interface"
+            android:label="@string/interface_title"
+            android:targetActivity=".SettingsActivity">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+            </intent-filter>
+            <meta-data
+                android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.homepage" />
+            <!-- Entre Pantalla (-20) y Fondo (-10). -->
+            <meta-data
+                android:name="com.android.settings.group_key"
+                android:value="top_level_personalize_category" />
+            <meta-data android:name="com.android.settings.order" android:value="-15" />
+            <meta-data
+                android:name="com.android.settings.icon"
+                android:resource="@drawable/ic_interface" />
+            <meta-data android:name="com.android.settings.icon_tintable" android:value="true" />
+            <meta-data
+                android:name="com.android.settings.icon_color_scheme"
+                android:value="orange" />
+            <meta-data
+                android:name="com.android.settings.summary"
+                android:resource="@string/interface_summary" />
+            <meta-data
+                android:name="com.android.settings.keywords"
+                android:resource="@string/interface_keywords" />
+            <meta-data
+                android:name="com.android.settings.profile"
+                android:value="primary_profile_only" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".IslandEntry"
+            android:exported="true"
+            android:icon="@drawable/ic_island"
+            android:label="@string/island_title"
+            android:targetActivity=".SectionActivity">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+            </intent-filter>
+            <meta-data
+                android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.notifications" />
+            <meta-data
+                android:name="com.android.settings.group_key"
+                android:value="general_notifications_category" />
+            <meta-data android:name="com.android.settings.order" android:value="5" />
+            <meta-data android:name="com.android.settings.keyhint" android:value="island" />
+            <meta-data
+                android:name="com.android.settings.summary_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.switch_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.keywords"
+                android:resource="@string/island_keywords" />
+            <meta-data
+                android:name="com.android.settings.profile"
+                android:value="primary_profile_only" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".PillEntry"
+            android:exported="true"
+            android:icon="@drawable/ic_pill"
+            android:label="@string/pill_title"
+            android:targetActivity=".SectionActivity">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+            </intent-filter>
+            <meta-data
+                android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.lockscreen" />
+            <meta-data
+                android:name="com.android.settings.group_key"
+                android:value="lockscreen_what_to_show" />
+            <meta-data android:name="com.android.settings.order" android:value="100" />
+            <meta-data android:name="com.android.settings.keyhint" android:value="pill" />
+            <meta-data
+                android:name="com.android.settings.summary_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.switch_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.keywords"
+                android:resource="@string/pill_keywords" />
+            <meta-data
+                android:name="com.android.settings.profile"
+                android:value="primary_profile_only" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".BubbleEntry"
+            android:exported="true"
+            android:icon="@drawable/ic_bubble"
+            android:label="@string/bubble_title"
+            android:targetActivity=".SectionActivity">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+            </intent-filter>
+            <meta-data
+                android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.lockscreen" />
+            <meta-data
+                android:name="com.android.settings.group_key"
+                android:value="lockscreen_what_to_show" />
+            <meta-data android:name="com.android.settings.order" android:value="101" />
+            <meta-data android:name="com.android.settings.keyhint" android:value="bubble" />
+            <meta-data
+                android:name="com.android.settings.summary_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.switch_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.keywords"
+                android:resource="@string/bubble_keywords" />
+            <meta-data
+                android:name="com.android.settings.profile"
+                android:value="primary_profile_only" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ExitEntry"
+            android:exported="true"
+            android:icon="@drawable/ic_exit"
+            android:label="@string/exit_title"
+            android:targetActivity=".SectionActivity">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+            </intent-filter>
+            <meta-data
+                android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.lockscreen" />
+            <meta-data
+                android:name="com.android.settings.group_key"
+                android:value="lockscreen_what_to_show" />
+            <meta-data android:name="com.android.settings.order" android:value="102" />
+            <meta-data android:name="com.android.settings.keyhint" android:value="exit" />
+            <meta-data
+                android:name="com.android.settings.summary_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.keywords"
+                android:resource="@string/exit_keywords" />
+            <meta-data
+                android:name="com.android.settings.profile"
+                android:value="primary_profile_only" />
+        </activity-alias>
 
         <!-- Lo usa SystemUI, que puede hacerlo antes del primer desbloqueo. A las demás apps solo
              les expone estilos. -->
@@ -27,6 +195,13 @@
             android:authorities="${applicationId}.settings"
             android:directBootAware="true"
             android:exported="true" />
+
+        <!-- Lo añaden las bibliotecas y no hace falta: SystemUI arranca esta app para leer los
+             ajustes, y tiene que ser rápido. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            tools:node="remove" />
 
         <meta-data android:name="xposedmodule" android:value="true" />
         <meta-data android:name="xposeddescription" android:value="@string/module_description" />

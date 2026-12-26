@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.ContextWrapper;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.RenderNode;
@@ -59,7 +60,7 @@ public class BackdropTest {
     }
 
     private static Rect draw(Backdrop backdrop, Drawable blur, RectF shape, float progress) {
-        backdrop.draw(new Accelerated(), shape, 0f, 60, 0.5f, progress);
+        backdrop.draw(new Accelerated(), shape, 0f, 60, Color.RED, Color.BLACK, 0.5f, progress);
         return blur.copyBounds();
     }
 

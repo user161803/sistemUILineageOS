@@ -1,7 +1,58 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="@android:style/Theme.DeviceDefault.DayNight">
-        <item name="android:windowActionBar">false</item>
-        <item name="android:windowNoTitle">true</item>
+    <!-- Con los colores del fondo de pantalla del usuario, y el fondo y la letra de los Ajustes de
+         Android: se pasa de una app a otra sin notarlo. Donde no exista esa letra, Android pone la
+         suya. -->
+    <style name="AppTheme" parent="Theme.Material3Expressive.DynamicColors.DayNight.NoActionBar">
+        <item name="android:colorBackground">?attr/colorSurfaceContainer</item>
+        <item name="android:windowBackground">?attr/colorSurfaceContainer</item>
+        <item name="android:windowLightStatusBar">?attr/isLightTheme</item>
+        <!-- Material 1.14 se deja estos dos sin poner del color del usuario. -->
+        <item name="colorOnPrimaryContainer">@color/on_primary_container</item>
+        <item name="colorOnSecondaryContainer">@color/on_secondary_container</item>
+        <item name="textAppearanceTitleMedium">@style/Text.TitleMedium</item>
+        <item name="textAppearanceTitleMediumEmphasized">@style/Text.TitleMedium.Emphasized</item>
+        <item name="textAppearanceTitleSmall">@style/Text.TitleSmall</item>
+        <item name="textAppearanceBodyLarge">@style/Text.BodyLarge</item>
+        <item name="textAppearanceBodyMedium">@style/Text.BodyMedium</item>
+        <item name="textAppearanceLabelLarge">@style/Text.LabelLarge</item>
+        <item name="textAppearanceHeadlineSmall">@style/Text.HeadlineSmall</item>
+    </style>
+
+    <style name="Text.TitleMedium" parent="TextAppearance.Material3.TitleMedium">
+        <item name="fontFamily">variable-title-medium</item>
+        <item name="android:fontFamily">variable-title-medium</item>
+    </style>
+    <style name="Text.TitleMedium.Emphasized" parent="TextAppearance.Material3.TitleMedium.Emphasized">
+        <item name="fontFamily">variable-title-medium-emphasized</item>
+        <item name="android:fontFamily">variable-title-medium-emphasized</item>
+    </style>
+    <style name="Text.TitleSmall" parent="TextAppearance.Material3.TitleSmall">
+        <item name="fontFamily">variable-title-small-emphasized</item>
+        <item name="android:fontFamily">variable-title-small-emphasized</item>
+    </style>
+    <style name="Text.BodyLarge" parent="TextAppearance.Material3.BodyLarge">
+        <item name="fontFamily">variable-body-large</item>
+        <item name="android:fontFamily">variable-body-large</item>
+    </style>
+    <style name="Text.BodyMedium" parent="TextAppearance.Material3.BodyMedium">
+        <item name="fontFamily">variable-body-medium</item>
+        <item name="android:fontFamily">variable-body-medium</item>
+    </style>
+    <style name="Text.LabelLarge" parent="TextAppearance.Material3.LabelLarge">
+        <item name="fontFamily">variable-label-large</item>
+        <item name="android:fontFamily">variable-label-large</item>
+    </style>
+    <style name="Text.HeadlineSmall" parent="TextAppearance.Material3.HeadlineSmall">
+        <item name="fontFamily">variable-headline-small</item>
+        <item name="android:fontFamily">variable-headline-small</item>
+    </style>
+    <style name="Text.PageTitle" parent="TextAppearance.Material3.TitleLarge">
+        <item name="fontFamily">variable-title-large-emphasized</item>
+        <item name="android:fontFamily">variable-title-large-emphasized</item>
+    </style>
+    <style name="Text.PageTitle.Large" parent="TextAppearance.Material3.DisplaySmall">
+        <item name="fontFamily">variable-display-small-emphasized</item>
+        <item name="android:fontFamily">variable-display-small-emphasized</item>
     </style>
 </resources>

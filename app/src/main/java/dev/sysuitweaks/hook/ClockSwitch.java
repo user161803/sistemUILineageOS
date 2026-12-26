@@ -33,7 +33,7 @@ final class ClockSwitch {
         empty = with(real, "repository", with(repository, "activeNotifications",
                 with(flow, "_state", with(state, "value", store))));
         if ((boolean) XposedHelpers.callMethod(empty, "getAreAnyNotificationsPresentValue")) {
-            throw new IllegalStateException("la copia sin notificaciones dice que las hay");
+            throw new IllegalStateException("the copy without notifications says there are some");
         }
     }
 

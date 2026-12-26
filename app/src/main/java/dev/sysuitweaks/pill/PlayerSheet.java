@@ -2,6 +2,7 @@ package dev.sysuitweaks.pill;
 
 import android.graphics.Insets;
 import android.os.Bundle;
+import android.view.RoundedCorner;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
@@ -33,6 +34,7 @@ public final class PlayerSheet {
     private float grabbed;
     private Bundle settings = Bundle.EMPTY;
     private int slowdown = 1;
+    private final Pulse pulse;
 
     /** @param root lo que contiene la píldora; ocupa toda su ventana */
     public PlayerSheet(ViewGroup root, View notifications, PlayerCard.Listener listener) {
@@ -61,10 +63,16 @@ public final class PlayerSheet {
                 release(velocity);
             }
         });
+        pulse = new Pulse(card);
         View below = notifications != null && notifications.getParent() == window
                 ? notifications : root;
         window.addView(card, window.indexOfChild(below) + 1, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+
+    /** TalkBack lo dice al abrirse, y se mete dentro. */
+    public void setSpokenTitle(String title) {
+        card.setAccessibilityPaneTitle(title);
     }
 
     private void changed() {
@@ -85,6 +93,11 @@ public final class PlayerSheet {
 
     public void setTrack(Track track) {
         if (track == null) setOpen(false); else card.setTrack(track);
+    }
+
+    /** @param scenery lo que hay detrás del todo, o null si no se sabe */
+    public void setScenery(Scenery scenery) {
+        card.setScenery(scenery);
     }
 
     /** @param lyrics las de lo que suena, o {@link Lyrics#NONE} */
@@ -112,6 +125,7 @@ public final class PlayerSheet {
     public void grab() {
         progress.stop();
         grabbed = Math.max(0f, progress.get());
+        pulse.start(grabbed > 0.5f);
     }
 
     /** @param down lo que ha bajado el dedo desde que lo cogió; negativo si ha subido */
@@ -119,6 +133,7 @@ public final class PlayerSheet {
         float next = Math.max(0f, Math.min(1f, grabbed - down / travel()));
         if (next > 0f) show();
         progress.set(next);
+        pulse.at(next > 0.5f);
     }
 
     /** @param velocity hacia abajo, en píxeles por segundo */
@@ -164,6 +179,9 @@ public final class PlayerSheet {
         WindowInsets insets = card.getRootWindowInsets();
         Insets bars = insets == null ? Insets.NONE : insets.getInsets(
                 WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+        RoundedCorner corner = insets == null ? null
+                : insets.getRoundedCorner(RoundedCorner.POSITION_TOP_LEFT);
+        card.setScreenCorner(corner == null ? 0 : corner.getRadius());
         boolean low = fingerprint != null && fingerprint.getHeight() > 0
                 && fingerprint.getTop() >= root.getHeight() / 2;
         int bottom = low ? window.getHeight() - fingerprint.getTop() : dp(GAP_DP);

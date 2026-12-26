@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.content.Context;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -32,6 +33,7 @@ import dev.sysuitweaks.Prefs;
 import dev.sysuitweaks.pill.BubbleView;
 import dev.sysuitweaks.pill.Glide;
 import dev.sysuitweaks.pill.PillView;
+import dev.sysuitweaks.pill.Pulse;
 
 /**
  * Recoge las notificaciones del bloqueo en una burbuja. Al tocarla o subirla, la lista sale de detrás
@@ -93,6 +95,7 @@ final class BubbleHook {
     private View placeholder;
     private View ambientIcons;
     private BubbleView bubble;
+    private Pulse pulse;
     private Bundle settings = Bundle.EMPTY;
     private boolean onKeyguard;
     private boolean blocksFingerprint;
@@ -159,7 +162,7 @@ final class BubbleHook {
                 throw new NoSuchMethodError(STACK + "." + method);
             }
         }
-        PillHook.optional("mantener el reloj grande con notificaciones", () ->
+        PillHook.optional("keep the large clock with notifications", () ->
                 XposedBridge.hookAllConstructors(XposedHelpers.findClass(PANEL, loader),
                         new XC_MethodHook() {
             @Override
@@ -167,8 +170,8 @@ final class BubbleHook {
                 panel = param.thisObject;
             }
         }));
-        PillHook.optional("pasar la lista al panel de una pieza", () -> moveTogether(loader));
-        PillHook.optional("huella con la lista abierta", () ->
+        PillHook.optional("move the list to the panel in one piece", () -> moveTogether(loader));
+        PillHook.optional("fingerprint with the list open", () ->
                 XposedBridge.hookAllConstructors(XposedHelpers.findClass(FINGERPRINT, loader),
                         new XC_MethodHook() {
             @Override
@@ -244,8 +247,10 @@ final class BubbleHook {
 
             @Override
             public void onDrag(float up) {
+                if (!dragging) pulse.start(false);
                 dragging = true;
                 list.set(stretch(up));
+                pulse.at(isPastHalf());
             }
 
             @Override
@@ -253,11 +258,12 @@ final class BubbleHook {
                 letGo(velocity);
             }
         });
+        pulse = new Pulse(bubble);
         bubble.setId(View.generateViewId());
         bubble.setVisibility(View.GONE);
         root.addView(bubble);
         if (clock == null && panel != null) {
-            PillHook.optional("mantener el reloj grande con notificaciones", () -> {
+            PillHook.optional("keep the large clock with notifications", () -> {
                 try {
                     clock = new ClockSwitch(panel);
                 } catch (ReflectiveOperationException e) {
@@ -454,12 +460,13 @@ final class BubbleHook {
         boolean visible = !known.isEmpty()
                 && (frame.doze() < 0.5f || Prefs.BUBBLE_AOD.get(settings));
         if (visible) bubble.setVisibility(View.VISIBLE);
-        shown.springTo(visible ? 1f : 0f, FADE_MS);
+        boolean asleep = frame.doze() == 1f;
+        PillHook.fade(shown, visible ? 1f : 0f, asleep);
         if (shown.get() == 0f && !visible) bubble.setVisibility(View.GONE);
         // La primera vez aparece ya en su sitio.
         float target = frame.pillShown() > 0f && frame.pill().getVisibility() == View.VISIBLE
                 || frame.warning() ? 1f : 0f;
-        if (shown.get() == 0f) lift.set(target); else lift.springTo(target, FADE_MS);
+        PillHook.fade(lift, target, asleep || shown.get() == 0f);
 
         PillView pill = frame.pill();
         float above = pill.heightPx() / 2f + dp(GAP_DP) + bubble.heightPx() / 2f;
@@ -470,6 +477,8 @@ final class BubbleHook {
         bubble.setTranslationY(pill.getTranslationY() - lift.get() * above - up);
         float ambient = Prefs.BUBBLE_AOD.get(settings) ? frame.doze() : 0f;
         bubble.setAmbient(ambient);
+        bubble.setArtColor(frame.pillShown() > 0f ? pill.artColor() : Color.BLACK);
+        bubble.look();
         bubble.setTransitionAlpha(shown.get() * Math.max(frame.follow(), ambient)
                 * (1f - up / fade) * Math.max(0f, 1f - 3f * shade)
                 * frame.behind());
@@ -660,7 +669,7 @@ final class BubbleHook {
         }
         Notification visible = secret
                 ? sbn.getNotification().publicVersion : sbn.getNotification();
-        String fallback = "Notificación nueva";
+        String fallback = "New notification";
         if (visible == null || visible.extras == null) return fallback;
         for (String key : new String[] {Notification.EXTRA_TITLE, Notification.EXTRA_TEXT}) {
             CharSequence value = visible.extras.getCharSequence(key);
@@ -736,6 +745,7 @@ final class BubbleHook {
             case MotionEvent.ACTION_MOVE -> {
                 if (dragging) {
                     list.set(stretch(dragFrom + downY - event.getY()));
+                    pulse.at(isPastHalf());
                 } else if (down > slop && down > right) {
                     grab(event);
                     // Lo que estaba debajo del dedo tiene que olvidarse de él.
@@ -772,6 +782,12 @@ final class BubbleHook {
         dragging = true;
         dragFrom = list.get();
         downY = event.getY();
+        pulse.start(isPastHalf());
+    }
+
+    /** Si se quedaría abierta al soltarla despacio. */
+    private boolean isPastHalf() {
+        return list.get() > travel() / 2f;
     }
 
     private void stopWatching() {

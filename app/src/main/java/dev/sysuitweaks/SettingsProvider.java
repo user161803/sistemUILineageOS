@@ -5,6 +5,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -17,7 +18,8 @@ import java.io.IOException;
 import java.util.function.IntConsumer;
 
 /**
- * Entrega los ajustes a SystemUI, y le busca las letras de las canciones. Es de solo lectura.
+ * Entrega los ajustes a SystemUI, y le busca las letras de las canciones. A los Ajustes de Android
+ * les dice cómo está cada parte, y les deja encenderla y apagarla.
  *
  * No se usa XSharedPreferences porque depende de que el framework redirija el archivo de
  * preferencias de esta app; si no lo consigue, SystemUI recibe los valores por defecto sin error.
@@ -31,7 +33,22 @@ public final class SettingsProvider extends ContentProvider {
     public static final String ARTIST = "artist";
     public static final String DURATION = "duration";
     public static final String LRC = "lrc";
+    /** SystemUI entrega el fondo del bloqueo, para la vista previa: la app no puede leerlo. */
+    public static final String METHOD_WALLPAPER = "wallpaper";
+    public static final String IMAGE = "image";
+    /** Si está, la app espera el fondo de pantalla. */
+    public static final String WALLPAPER_REQUEST = "wallpaper_request";
     private static final String SYSTEMUI = "com.android.systemui";
+
+    /** Lo que piden los Ajustes de Android por cada entrada del manifiesto; ver su TileUtils. */
+    private static final String SETTINGS = "com.android.settings";
+    static final String METHOD_SUMMARY = "getDynamicSummary";
+    static final String METHOD_IS_ON = "isChecked";
+    static final String METHOD_TURN = "onCheckedChanged";
+    static final String ENTRY = "com.android.settings.keyhint";
+    static final String ENTRY_SUMMARY = "com.android.settings.summary";
+    static final String ENTRY_ON = "checked_state";
+    static final String ENTRY_FAILED = "set_checked_error";
 
     /** Al cambiar su valor, el módulo cierra SystemUI. Va con los ajustes para que solo la app pueda. */
     public static final String RESTART_REQUEST = "restart_request";
@@ -43,6 +60,10 @@ public final class SettingsProvider extends ContentProvider {
      * módulo que tiene cargada (0 si es anterior a la que empezó a decirla).
      */
     static IntConsumer onSystemUiRead;
+    /** Solo en memoria, mientras la app esté abierta; null si no ha llegado. */
+    static Bitmap wallpaper;
+    /** Se llama en el hilo principal al llegar {@link #wallpaper}. */
+    static Runnable onWallpaper;
 
     /** Almacenamiento disponible también antes del primer desbloqueo tras reiniciar. */
     static SharedPreferences prefs(Context context) {
@@ -50,6 +71,7 @@ public final class SettingsProvider extends ContentProvider {
                 .getSharedPreferences("settings", Context.MODE_PRIVATE);
     }
 
+    /** Se enteran SystemUI y, si están abiertos, los Ajustes de Android. */
     static void notifyChanged(Context context) {
         context.getContentResolver().notifyChange(URI, null);
     }
@@ -57,6 +79,8 @@ public final class SettingsProvider extends ContentProvider {
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
         if (METHOD_LYRICS.equals(method)) return lyrics(extras);
+        if (METHOD_WALLPAPER.equals(method)) receiveWallpaper(extras);
+        if (extras != null && extras.containsKey(ENTRY)) return entry(method, extras);
         if (!METHOD_GET.equals(method)) return null;
         if (SYSTEMUI.equals(getCallingPackage())) {
             int version = arg == null ? 0 : Integer.parseInt(arg);
@@ -65,6 +89,37 @@ public final class SettingsProvider extends ContentProvider {
             });
         }
         return Prefs.toBundle(prefs(getContext()));
+    }
+
+    private Bundle entry(String method, Bundle extras) {
+        Prefs.Section section = Prefs.section(extras.getString(ENTRY));
+        if (section == null) return null;
+        Prefs.BoolPref main = section.main();
+        SharedPreferences prefs = prefs(getContext());
+        Bundle answer = new Bundle();
+        if (METHOD_SUMMARY.equals(method)) {
+            answer.putString(ENTRY_SUMMARY, section.summary(getContext().getResources(),
+                    Prefs.toBundle(prefs)));
+        } else if (METHOD_IS_ON.equals(method) && main != null) {
+            answer.putBoolean(ENTRY_ON, main.get(Prefs.toBundle(prefs)));
+        } else if (METHOD_TURN.equals(method) && main != null) {
+            boolean allowed = SETTINGS.equals(getCallingPackage());
+            answer.putBoolean(ENTRY_FAILED, !allowed);
+            if (!allowed) return answer;
+            prefs.edit().putInt(main.key(), extras.getBoolean(ENTRY_ON) ? 1 : 0).apply();
+            notifyChanged(getContext());
+        }
+        return answer;
+    }
+
+    private void receiveWallpaper(Bundle extras) {
+        if (!SYSTEMUI.equals(getCallingPackage())) return;
+        prefs(getContext()).edit().remove(WALLPAPER_REQUEST).apply();
+        Bitmap image = extras.getParcelable(IMAGE, Bitmap.class);
+        new Handler(Looper.getMainLooper()).post(() -> {
+            wallpaper = image;
+            if (onWallpaper != null) onWallpaper.run();
+        });
     }
 
     /** @return null si no se ha podido buscar */
@@ -77,7 +132,7 @@ public final class SettingsProvider extends ContentProvider {
                     query.getString(ARTIST, ""), query.getLong(DURATION)));
             return answer;
         } catch (IOException | JSONException e) {
-            Log.w("SysuiTweaks", "Sin letra", e);
+            Log.w("SysuiTweaks", "No lyrics", e);
             return null;
         }
     }

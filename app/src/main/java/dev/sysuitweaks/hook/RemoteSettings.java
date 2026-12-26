@@ -1,13 +1,19 @@
 package dev.sysuitweaks.hook;
 
 import android.app.AndroidAppHelper;
+import android.app.WallpaperManager;
 import android.content.Context;
 import android.database.ContentObserver;
+import android.graphics.Bitmap;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.Process;
+
+import java.io.IOException;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import dev.sysuitweaks.BuildConfig;
 import dev.sysuitweaks.Prefs;
@@ -19,10 +25,11 @@ import dev.sysuitweaks.SettingsProvider;
  */
 final class RemoteSettings {
     private static final long RETRY_MS = 5000;
+    private static final int PREVIEW_WIDTH = 540;
 
     private volatile Bundle current = Bundle.EMPTY;
-    /** Se llama en el hilo principal. */
-    volatile Runnable listener;
+    /** Se llaman en el hilo principal. */
+    final List<Runnable> listeners = new CopyOnWriteArrayList<>();
     private Handler worker;
     private boolean observing;
     private boolean firstLoad = true;
@@ -58,29 +65,49 @@ final class RemoteSettings {
             Bundle loaded = context.getContentResolver().call(
                     SettingsProvider.URI, SettingsProvider.METHOD_GET,
                     String.valueOf(BuildConfig.VERSION_CODE), null);
-            if (loaded == null) throw new IllegalStateException("la app no responde");
+            if (loaded == null) throw new IllegalStateException("the app isn't responding");
             // Forzar la lectura aquí: el Bundle llega comprimido y se abre al primer acceso.
             String summary = Prefs.EXIT_STYLE.get(loaded) + ", " + Prefs.RIPPLE_STYLE.get(loaded) + ", "
                     + Prefs.BOUNCER_STYLE.get(loaded)
-                    + (Prefs.PILL_ENABLED.get(loaded) ? ", píldora" : "")
-                    + (Prefs.BUBBLE_ENABLED.get(loaded) ? ", burbuja" : "");
+                    + (Prefs.PILL_ENABLED.get(loaded) ? ", pill" : "")
+                    + (Prefs.BUBBLE_ENABLED.get(loaded) ? ", bubble" : "")
+                    + (Prefs.ISLAND_ENABLED.get(loaded) ? ", island" : "");
             current = loaded;
-            Runnable changed = listener;
-            if (changed != null) new Handler(Looper.getMainLooper()).post(changed);
-            Main.log("ajustes leídos: " + summary);
+            Handler main = new Handler(Looper.getMainLooper());
+            for (Runnable listener : listeners) main.post(listener);
+            Main.log("settings read: " + summary);
+            if (loaded.getString(SettingsProvider.WALLPAPER_REQUEST) != null) sendWallpaper(context);
             // La petición que ya estaba al arrancar es la que causó este arranque, o una antigua.
             String request = loaded.getString(SettingsProvider.RESTART_REQUEST);
             boolean restart = !firstLoad && request != null && !request.equals(restartRequest);
             firstLoad = false;
             restartRequest = request;
             if (restart) {
-                Main.log("reiniciando SystemUI a petición de la app");
+                Main.log("restarting SystemUI as the app asked");
                 Process.killProcess(Process.myPid()); // El sistema lo vuelve a abrir enseguida.
             }
         } catch (Throwable t) {
             // Normal durante el arranque o mientras se actualiza la app.
-            Main.log("no se pudieron leer los ajustes, se reintenta: " + t);
+            Main.log("couldn't read the settings, retrying: " + t);
             worker.postDelayed(this::load, RETRY_MS);
+        }
+    }
+
+    /** La app lo pide al abrirse, para que la vista previa se parezca a este móvil. */
+    private static void sendWallpaper(Context context) {
+        Bundle answer = new Bundle();
+        try {
+            Bitmap image = WallpaperReader.image(
+                    WallpaperManager.getInstance(context), PREVIEW_WIDTH);
+            if (image != null && image.getWidth() > PREVIEW_WIDTH) {
+                image = Bitmap.createScaledBitmap(image, PREVIEW_WIDTH,
+                        Math.max(1, image.getHeight() * PREVIEW_WIDTH / image.getWidth()), true);
+            }
+            answer.putParcelable(SettingsProvider.IMAGE, image);
+            context.getContentResolver().call(
+                    SettingsProvider.URI, SettingsProvider.METHOD_WALLPAPER, null, answer);
+        } catch (IOException | RuntimeException e) {
+            Main.log("no wallpaper for the preview: " + e);
         }
     }
 }

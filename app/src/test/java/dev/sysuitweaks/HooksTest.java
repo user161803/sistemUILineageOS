@@ -67,8 +67,8 @@ public class HooksTest {
         lpp.packageName = lpp.processName = "com.android.systemui";
         lpp.classLoader = getClass().getClassLoader();
         new Main().handleLoadPackage(lpp);
-        assertEquals("los cuatro hooks deben instalarse", 4,
-                XposedBridge.LOG.stream().filter(l -> l.contains(": activo: ")).count());
+        assertEquals("los cinco hooks deben instalarse", 5,
+                XposedBridge.LOG.stream().filter(l -> l.contains(": active: ")).count());
         awaitSettings("ZOOM, RINGS, CASCADE");
 
         activity = Robolectric.buildActivity(Activity.class).setup().get();
@@ -102,7 +102,7 @@ public class HooksTest {
 
         set(SettingsProvider.RESTART_REQUEST, "uno", "GLOW");
         idle(50);
-        awaitLog("reiniciando SystemUI");
+        awaitLog("restarting SystemUI");
         assertTrue(ShadowProcess.wasKilled(pid));
 
         // Un SystemUI recién arrancado encuentra la petición ya hecha: no debe entrar en bucle.
@@ -317,7 +317,7 @@ public class HooksTest {
     }
 
     private void set(String key, String style, String expected) {
-        XposedBridge.LOG.removeIf(l -> l.contains("ajustes leídos"));
+        XposedBridge.LOG.removeIf(l -> l.contains("settings read"));
         SettingsProvider.prefs(activity).edit().putString(key, style).apply();
         SettingsProvider.notifyChanged(activity);
         awaitSettings(expected);
@@ -325,7 +325,7 @@ public class HooksTest {
 
     /** Los ajustes se leen en otro hilo, como en SystemUI. */
     private static void awaitSettings(String expected) {
-        awaitLog("ajustes leídos", expected);
+        awaitLog("settings read", expected);
     }
 
     private static void awaitLog(String... parts) {
@@ -355,7 +355,7 @@ public class HooksTest {
 
     private static void assertNoErrors() {
         assertTrue(XposedBridge.LOG.toString(), XposedBridge.LOG.stream().allMatch(
-                l -> l.contains(": activo: ") || l.contains("ajustes leídos")));
+                l -> l.contains(": active: ") || l.contains("settings read")));
     }
 
     /** Resuelve los ids de SystemUI, que no existen en los recursos del módulo. */

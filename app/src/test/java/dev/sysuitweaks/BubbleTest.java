@@ -25,6 +25,7 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.service.notification.NotificationListenerService.Ranking;
 import android.service.notification.StatusBarNotification;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -42,6 +43,7 @@ import com.android.systemui.statusbar.notification.stack.AnimationFilter;
 import com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout;
 
 import org.junit.Before;
+import dev.sysuitweaks.pill.Glide;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -155,7 +157,7 @@ public class BubbleTest {
         settle();
         BubbleView bubble = bubble();
         assertEquals(1f, bubble.getTransitionAlpha(), 0f);
-        assertEquals("3 notificaciones", bubble.getContentDescription());
+        assertEquals("3 notifications", bubble.getContentDescription());
         assertEquals("la lista se esconde", 0f, stack.getTransitionAlpha(), 0f);
         assertFalse("el reloj sigue grande", panel.smallClock);
         assertTrue(sensor.handles);
@@ -163,7 +165,7 @@ public class BubbleTest {
         group.mIsSummaryWithChildren = true;
         group.mChildrenContainer.mAttachedChildren.addAll(List.of(1, 2, 3));
         frame();
-        assertEquals("un grupo cuenta por todas", "5 notificaciones",
+        assertEquals("un grupo cuenta por todas", "5 notifications",
                 bubble.getContentDescription());
         assertEquals("la barra de estado, en el mismo contenedor, no se mueve", 0f,
                 statusBar.getY() + ((View) statusBar.getParent()).getY(), 0f);
@@ -248,6 +250,8 @@ public class BubbleTest {
         assertClosed();
 
         drag(bubble().boundsInParent().centerY(), 700);
+        assertEquals("avisa al pasar de la mitad", HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE,
+                Shadows.shadowOf(bubble()).lastHapticFeedbackPerformed());
         settleClock();
         assertEquals("al subir la burbuja se abre", TOP, rowTop(0), 0.5f);
         assertNoErrors();
@@ -436,7 +440,7 @@ public class BubbleTest {
         settle();
         BubbleView.Item said = (BubbleView.Item) XposedHelpers.getObjectField(
                 bubble(), "announced");
-        assertEquals("Notificación nueva", said.text());
+        assertEquals("New notification", said.text());
         draw();
         assertTrue("se ensancha", bubble().boundsInParent().width() > 2 * compact);
         save("bubble_announcing");
@@ -448,6 +452,37 @@ public class BubbleTest {
         settle();
         said = (BubbleView.Item) XposedHelpers.getObjectField(bubble(), "announced");
         assertEquals("Luis", said.text());
+        assertNoErrors();
+    }
+
+    /** El móvil se duerme entre un fotograma y otro: lo que se moviera se quedaría a medias. */
+    @Test
+    public void nothingMovesInAod() {
+        enable();
+        post("a", "Ana", false);
+        idle(5000);
+        settle();
+        media.statusBarStateController.mDozeAmount = 1f;
+        frame();
+        draw();
+        float compact = bubble().boundsInParent().width();
+        post("b", "Luis", false);
+        frame();
+        draw();
+        for (String name : new String[] {"width", "speech", "swap"}) {
+            Glide glide = (Glide) XposedHelpers.getObjectField(bubble(), name);
+            assertFalse(name + " se mueve", glide.isMoving());
+        }
+        float wide = bubble().boundsInParent().width();
+        assertTrue("lo anuncia de una vez", wide > 1.5f * compact);
+
+        // Dormido, los avisos pendientes no llegan; solo se dibuja al cambiar el minuto.
+        org.robolectric.util.ReflectionHelpers.setField(bubble(), "until",
+                SystemClock.elapsedRealtime() - 1);
+        frame();
+        draw();
+        assertTrue("y al siguiente minuto calla, sin encogerse poco a poco",
+                bubble().boundsInParent().width() < 0.7f * wide);
         assertNoErrors();
     }
 
@@ -690,7 +725,7 @@ public class BubbleTest {
 
     private static void assertNoErrors() {
         assertTrue(XposedBridge.LOG.toString(), XposedBridge.LOG.stream().allMatch(
-                l -> l.contains(": activo: ") || l.contains("ajustes leídos")));
+                l -> l.contains(": active: ") || l.contains("settings read")));
     }
 
     private static final class SystemUiContext extends ContextWrapper {

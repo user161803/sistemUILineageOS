@@ -22,6 +22,7 @@ import dev.sysuitweaks.pill.Linger;
 import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.PlayerCard;
 import dev.sysuitweaks.pill.PlayerSheet;
+import dev.sysuitweaks.pill.Scenery;
 import dev.sysuitweaks.pill.Track;
 
 /**
@@ -62,6 +63,9 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     private PillView pill;
     private PlayerSheet sheet;
     private LyricsFinder lyrics;
+    private WallpaperReader wallpaper;
+    /** Lo que hay detrás de todo, o null si no se sabe. */
+    private Scenery scenery;
     private final BubbleHook notifications = new BubbleHook();
     private BubbleView bubble;
     private View shared;
@@ -93,8 +97,8 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
                 window.post(() -> guard(() -> attach(window)));
             }
         });
-        optional("burbuja de notificaciones", () -> notifications.install(loader));
-        optional("cerrar la lista al tocar fuera", () -> XposedHelpers.findAndHookMethod(
+        optional("notification bubble", () -> notifications.install(loader));
+        optional("close the list when tapping outside", () -> XposedHelpers.findAndHookMethod(
                 WINDOW, loader, "dispatchTouchEvent", MotionEvent.class, new XC_MethodHook() {
             @Override
             protected void beforeHookedMethod(MethodHookParam param) {
@@ -109,13 +113,13 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         Main.onSettingsChanged(() -> guard(this::apply));
 
         // Lo que sigue es prescindible: sin ello la píldora funciona, pero con menos opciones.
-        optional("ocultar el reproductor", () -> {
+        optional("hide the player", () -> {
             hidePlayer(loader);
             keepPlayerInQuickSettings(loader);
         });
-        optional("mudar el reproductor sin que se vea", () -> movePlayerAtOnce(loader));
-        optional("mantener el reloj grande", () -> keepLargeClock(loader));
-        optional("dejar paso a los avisos", () -> hookAll(loader, INDICATIONS, "updateIndication",
+        optional("move the player out of sight", () -> movePlayerAtOnce(loader));
+        optional("keep the large clock", () -> keepLargeClock(loader));
+        optional("make way for messages", () -> hookAll(loader, INDICATIONS, "updateIndication",
                 new XC_MethodHook() {
             @Override
             protected void afterHookedMethod(MethodHookParam param) {
@@ -128,7 +132,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         try {
             hook.run();
         } catch (Throwable t) {
-            Main.log("píldora sin: " + name, t);
+            Main.log("pill without: " + name, t);
         }
     }
 
@@ -242,7 +246,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
             action.run();
         } catch (Throwable t) {
             broken = true;
-            Main.log("la píldora ha fallado y se desactiva", t);
+            Main.log("the pill has failed and is now off", t);
             try {
                 remove();
             } catch (Throwable ignored) {
@@ -253,7 +257,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
 
     private void attach(View window) {
         ViewGroup found = window.findViewById(id(window, "keyguard_root_view"));
-        if (found == null) throw new IllegalStateException("no está keyguard_root_view");
+        if (found == null) throw new IllegalStateException("keyguard_root_view is missing");
         if (found == root) return;
         remove();
         root = found;
@@ -271,6 +275,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         if (pill == null) add();
         if (collects && bubble == null) {
             bubble = notifications.add(root);
+            if (bubble != null) bubble.setScenery(scenery);
         } else if (!collects && bubble != null) {
             notifications.remove();
             bubble = null;
@@ -337,6 +342,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
             }
         });
 
+        sheet.setSpokenTitle("Player");
         root.getViewTreeObserver().addOnPreDrawListener(this);
         Linger linger = Prefs.PILL_LINGER.get(settings);
         nowPlaying = new NowPlaying(root.getContext(), linger, next -> guard(() -> {
@@ -348,9 +354,20 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
             fadeTo(isWanted());
         }));
         nowPlaying.start();
+        wallpaper = new WallpaperReader(root.getContext(), next -> guard(() -> {
+            scenery = next;
+            if (pill != null) showScenery();
+        }));
         lyrics = new LyricsFinder(root.getContext(), next -> guard(() -> {
             if (sheet != null) sheet.setLyrics(next);
         }));
+    }
+
+    private void showScenery() {
+        pill.setScenery(scenery);
+        sheet.setScenery(scenery);
+        if (bubble != null) bubble.setScenery(scenery);
+        root.invalidate();
     }
 
     private boolean anchorAll() {
@@ -414,6 +431,9 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         if (nowPlaying != null) nowPlaying.stop(); // Avisa una última vez.
         if (lyrics != null) lyrics.stop();
         lyrics = null;
+        if (wallpaper != null) wallpaper.stop();
+        wallpaper = null;
+        scenery = null;
         if (sheet != null) sheet.remove();
         sheet = null;
         notifications.remove();
@@ -460,6 +480,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         float ambient = Prefs.PILL_AOD.get(settings) ? doze : 0f;
         pill.setAmbient(ambient, doze == 1f);
         shiftWithIndication();
+        pill.look();
         // Solo con el reproductor abierto: buscarla es contarle a alguien lo que suena.
         lyrics.follow(sheet.isOpen() && Prefs.PLAYER_LYRICS.get(settings) ? track : null);
         sheet.follow(doze > 0f ? 0f : follow * root.getAlpha(), pill, fingerprint);
@@ -545,7 +566,12 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         if (visible == wanted) return;
         wanted = visible;
         if (visible) pill.setVisibility(View.VISIBLE);
-        shown.springTo(visible ? 1f : 0f, FADE_MS);
+        fade(shown, visible ? 1f : 0f, dozeAmount() == 1f);
+    }
+
+    /** @param atOnce p. ej. con la pantalla siempre activa: el móvil se duerme y se quedaría a medias */
+    static void fade(Glide glide, float target, boolean atOnce) {
+        if (atOnce) glide.set(target); else glide.springTo(target, FADE_MS);
     }
 
     private Glide shown() {

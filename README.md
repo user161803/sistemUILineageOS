@@ -1,100 +1,178 @@
 # SysUI Tweaks
 
-Módulo Xposed para personalizar el SystemUI de **LineageOS 24 (Android 17)**. Cambia las
-animaciones de desbloqueo y añade al bloqueo una píldora con lo que suena y una burbuja con las
-notificaciones:
+Xposed module that customizes SystemUI on **LineageOS 24 (Android 17)**. It changes the unlock
+animations, adds a pill with what's playing and a bubble with your notifications to the lock screen, and
+puts an island around the camera while the phone is unlocked:
 
-| Parte | Estilos | Ajustes |
+| Part | Styles | Settings |
 |---|---|---|
-| Salida del bloqueo | 12 estilos, instantánea, aleatorio y personalizado | duración, intensidad, curva, retraso de las notificaciones, momento del desvanecido |
-| Huella y rostro | anillos, hexágonos, onda, resplandor, partículas, confeti, espiral, aleatorio, sin efecto | duración, color, opacidad, tamaño, alcance, cantidad, curva, ocultar el efecto al mantener el dedo |
-| PIN y patrón | 7 de conjunto, 4 tecla a tecla, instantánea, aleatorio | duración, intensidad, curva, orden y separación de las teclas |
+| Lock screen exit | 12 styles, instant, random and custom | duration, intensity, curve, notification delay, when the fade starts |
+| Fingerprint and face | rings, hexagons, shockwave, glow, particles, confetti, spiral, random, no effect | duration, color, opacity, size, reach, amount, curve, hide the effect while holding your finger down |
+| PIN and pattern | 7 as a whole, 4 key by key, instant, random | duration, intensity, curve, key order and gap |
 
-El estilo **Personalizado** de la salida combina tamaño, desplazamiento, giro, inclinación 3D y
-desenfoque. Todo tiene vista previa (también a cámara lenta) y se puede dejar el original.
+The **Custom** exit style combines size, movement, rotation, 3D tilt and blur. Everything has a preview
+(in slow motion too), and you can always keep the original.
 
-## Píldora de música
+## Music pill
 
-Desactivada por defecto. Muestra entre los dos accesos rápidos del bloqueo lo que reproduce el móvil
-(cualquier app con controles multimedia) y puede ocultar el reproductor grande. No reconoce la música
-del ambiente, como hace «Now Playing» en los Pixel. En pausa se queda 10 minutos, o lo que se elija.
+Off by default. It sits between the two lock screen shortcuts and shows what the phone is playing (any app
+with media controls); it can also hide the large player. It doesn't recognize music around you, as «Now
+Playing» does on Pixels. When paused it stays for 10 minutes, or as long as you choose.
 
-Tocarla pausa o reanuda. Al deslizarla hacia arriba o mantenerla pulsada crece hasta ser un reproductor
-a pantalla completa, con la carátula grande, la barra y los botones sobre el fondo de pantalla borroso.
-Deslizarla se puede desactivar y los otros dos gestos se pueden cambiar; el desenfoque, el oscurecido y
-la duración están en las opciones avanzadas.
+Tap it to pause or resume. Swipe it up, or touch and hold it, and it grows into a full-screen player, with
+the large cover, the progress bar and the buttons over the blurred wallpaper. The swipe can be turned off
+and the other two gestures can be changed; blur, dimming and duration are in the advanced options.
 
-El reproductor sigue al dedo y se puede coger a medio camino. Se cierra deslizando hacia abajo o tocando
-la carátula, y deslizando la carátula hacia los lados se cambia de canción.
+The player follows your finger and can be caught halfway. Swipe down or tap the cover to close it, and swipe
+the cover sideways to change songs.
 
-Debajo de la huella, el reproductor muestra la letra sincronizada si la hay. La busca la app del módulo
-en [LRCLIB](https://lrclib.net), a la que envía el título, el artista y la duración, y solo con el
-reproductor abierto. Se puede desactivar. No sale en la vista previa, ni en móviles sin la huella en la
-mitad inferior de la pantalla.
+The player background takes the colors of the cover, darkened as much as needed to keep the text readable.
+It can be left black.
 
-El hueco de la píldora es también el del texto de indicaciones («Cargando…»), que se oculta mientras
-ella se ve. Los avisos de huella, rostro y seguridad la apartan un momento.
+The pill and the bubble share a material: frosted (shows the wallpaper blurred, with a lit edge and some
+shadow), plain, or glass, which also bends the background at the edges and is experimental. With automatic
+text color, both backgrounds get darker if the wallpaper is too bright. With a live wallpaper there is no
+way to know what is behind them, so they look plain, with the edge and the shadow.
 
-## Burbuja de notificaciones
+Below the fingerprint icon, the player shows synced lyrics when there are any. The module's app looks them
+up on [LRCLIB](https://lrclib.net), sending it the title, the artist and the duration, and only while the
+player is open. It can be turned off. Lyrics don't appear in the preview, nor on phones whose fingerprint
+sensor isn't in the lower half of the screen.
 
-Desactivada por defecto. Recoge las notificaciones del bloqueo en una burbuja encima de la píldora, con
-los iconos de las apps y cuántas más hay, y deja el reloj grande. Sin música, baja al hueco de la
-píldora. Cuando llega una notificación, la burbuja se ensancha un momento para decir de quién es. Si su
-contenido está oculto en el bloqueo, ahí tampoco se ve.
+The pill shares its spot with the indication text («Charging…»), which is hidden while the pill is showing.
+Fingerprint, face and security messages push it aside for a moment.
 
-Al tocarla o deslizarla hacia arriba, la lista sube como una cortina, el reloj se encoge y se puede
-seguir desplazando hasta la última. Se cierra arrastrando hacia abajo o tocando fuera. Mientras está
-abierta, el icono de la huella se oculta y el sensor no responde.
+## Notification bubble
 
-La lista es la de SystemUI, así que conserva sus gestos y grupos. En la pantalla siempre activa solo
-aparecen las que el sistema deja ver ahí: No molestar, por ejemplo, puede ocultar algunas.
+Off by default. It gathers the lock screen notifications in a bubble above the pill, with the app icons and
+how many more there are, and keeps the clock large. Without music, it moves down to the pill's spot. When a
+notification arrives, the bubble widens for a moment to say who it's from. If its content is hidden on the
+lock screen, it's hidden there too.
 
-## Instalar
+Tap it or swipe it up and the list rises like a curtain, the clock shrinks, and you can keep scrolling to
+the last one. Drag down or tap outside to close it. While it's open, the fingerprint icon is hidden and the
+sensor doesn't respond.
 
-1. Hace falta root y [Vector](https://github.com/JingMatrix/Vector) 2.1 o posterior (el sucesor de
-   LSPosed; versiones anteriores no admiten Android 17).
-2. Instala el APK y activa el módulo en Vector para **Interfaz del sistema**.
-3. Reinicia el móvil. Después, los cambios de ajustes se aplican en el siguiente desbloqueo.
+The list is SystemUI's own, so it keeps its gestures and groups. On the always-on display you only see the
+ones the system allows there: Do Not Disturb, for example, may hide some.
 
-En el registro de Vector, cada parte escribe `SysuiTweaks: activo: …` o `NO disponible en esta
-versión: …`, y cada cambio de ajustes, `ajustes leídos: …`. La app indica arriba si SystemUI responde.
+## Camera island
 
-Tras actualizar el módulo no hace falta reiniciar el móvil: abre la app y pulsa **Reiniciar
-SystemUI**. Lo hace el propio módulo; si no está cargado o es anterior a 0.3.0, la app pide root.
+Off by default. While the phone is unlocked, the camera hole widens to tell you what's going on: music,
+calls, timers, screen recordings, downloads, and the flashlight with its brightness. It also speaks up for a
+moment when charging starts, when headphones connect, and when the ringer, Do Not Disturb or airplane mode
+change. If there are two things, the less important one splits off into a circle. Each can be turned off.
 
-Si SystemUI entrase en bucle de reinicios, desactiva el módulo en Vector o arranca en
-modo seguro de Magisk/KernelSU.
+Swipe the island sideways to bring the next one forward. It stays there until something more important
+starts, such as a call.
 
-## Cuándo se mantiene la animación original
+Tap it to open a card below the camera, with the music controls or the notification's buttons; swipe up or
+tap outside to close it. Touch and hold the island, or tap the card, to open the app. Swiping down from the
+island still opens the panel. It doesn't show in landscape, in full screen, or for the app you already have
+in front of you.
 
-- Salida del bloqueo: al deslizar (la guía el dedo), al desbloquear con la pantalla apagada o en
-  AOD (el sistema retira el bloqueo en el acto), con el panel abierto, al tocar una notificación
-  y tras poner el PIN (ahí actúa el efecto de PIN y patrón).
-- Contraseña: su animación va unida al cierre del teclado.
-- Con un estilo de salida propio, los iconos del launcher entran como una ventana normal, sin su
-  animación escalonada.
+Notifications that Android would show as a banner drop from the island like a droplet, with their buttons,
+and you can reply without leaving what you're doing. They go back by themselves after five seconds, or when
+you swipe up. Incoming calls wait until you answer; swipe them up and they stay in the island, still
+ringing.
 
-## Compilar
+Android decides what deserves a banner, as always, and still shows it itself when the island can't: with the
+phone locked or in landscape, with the panel open, while sharing the screen, and for alarms.
 
-Requiere JDK 17+ y el SDK de Android 36.
+The status bar makes room for it, and the Android chips it would repeat are removed while it shows. The ones
+for sharing or casting the screen always stay.
+
+It's a window of SystemUI itself: no permissions, no service, no permanent notification. The idea and the way
+it moves come from Droidbubble, part of [droidtools](https://github.com/Velocity081/droidtools): same timings
+and bounces; the code is our own.
+
+## Settings
+
+Everything is under **Interface** in Android Settings, between Display and Wallpaper. The parts are also where
+you'd look for them, with their own switch and showing whether they're on:
+
+- **Notifications**: the island.
+- **Lock screen**: the music pill, the notification bubble and the unlock animation.
+
+Settings search finds them too. The app icon opens the same page, and it works without Android Settings.
+
+Each part has its own page, with a preview that runs the same code as SystemUI; tap it to play it again. The
+pill comes with three ready-made looks (Subtle, Glass and Vivid) that you can fine-tune afterwards.
+
+Android Settings can already show entries that other apps declare in their manifest, but only if they come
+with the system. The module makes an exception for this one (`SettingsHook`); it changes nothing else there.
+
+The preview shows your lock screen wallpaper. The app can't read it, so the module hands it over while the
+app is open. It isn't stored and never leaves the phone.
+
+## Haptics
+
+The pill, the bubble and the island vibrate slightly when something happens: on reaching the point where
+letting go opens or closes them, at both ends of the progress bar, when swiping to another song, and when
+opening the island or swiping it to something else. You can turn it off in the advanced options, and it
+respects Android's touch feedback setting.
+
+## Accessibility
+
+- **Remove animations**: everything goes straight to its place, and the equalizer, the recording dot and long
+  titles stay still. The other animation speeds are respected too.
+- **Large text**: the cards, the player and the lyrics grow with the system font. Next to the camera and in
+  the pill, where space is fixed, text grows only as far as it fits.
+- **TalkBack**: reads the pill, the bubble, the player and the island, and offers as actions what the others
+  do with a gesture: opening the player, switching activity, or closing a card. The progress and brightness
+  bars work like any other slider. A notification isn't taken away while it's being read.
+- **Always-on display**: nothing moves there. The phone sleeps between one frame and the next, so changes
+  appear all at once.
+
+## Install
+
+1. You need root and [Vector](https://github.com/JingMatrix/Vector) 2.1 or later (the successor to LSPosed;
+   earlier versions don't support Android 17).
+2. Install the APK and enable the module in Vector for **System UI**, and for **Settings** if you want the
+   entries in Android Settings.
+3. Restart the phone. From then on, settings apply on the next unlock.
+
+In the Vector log, each part writes `SysuiTweaks: active: …` or `NOT available on this version: …`, and each
+settings change, `settings read: …`. The app says at the top whether SystemUI is responding.
+
+After updating the module there's no need to restart the phone: open the app and tap **Restart SystemUI**.
+The module does it itself; if it isn't loaded or is older than 0.3.0, the app asks for root.
+
+If SystemUI ever gets stuck in a restart loop, disable the module in Vector or boot into Magisk/KernelSU safe
+mode.
+
+## When the original animation is kept
+
+- Lock screen exit: when swiping (your finger drives it), when unlocking with the screen off or on the
+  always-on display (the system removes the lock screen at once), with the panel open, when tapping a
+  notification, and after entering the PIN (the PIN and pattern effect plays there).
+- Password: its animation is tied to the keyboard closing.
+- With a custom exit style, the launcher icons come in as a normal window, without their staggered animation.
+
+## Build
+
+Requires JDK 17+ and Android SDK 36.
 
 ```sh
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest    # deja capturas de los efectos en app/build/previews
+./gradlew testDebugUnitTest    # leaves screenshots of the effects in app/build/previews
 ```
 
-## Para añadir un ajuste
+The APK goes through R8 to drop the parts of Material that aren't used, because SystemUI loads all of its code
+into memory. Everything in `dev.sysuitweaks` is left as is (`app/proguard-rules.pro`). The tests don't go
+through R8: after changing something in the settings app, open it on a phone or in the emulator.
 
-Se declara una sola vez en `Prefs.java` (clave, límites y cuándo se muestra); la app crea el control
-y SystemUI lo recibe sin más cambios.
+## Adding a setting
 
-## Para añadir o arreglar hooks
+Declare it once in `Prefs.java` (key, limits and when it's shown); the app creates the control and SystemUI
+receives it with no other changes.
 
-LineageOS compila SystemUI con R8, que elimina o integra muchos métodos: **que algo exista en el
-código fuente no significa que exista en el móvil**. Por ejemplo, `startUnlockedRipple()` e
-`isKeyguardGoingAway()` no están en la build. Comprueba siempre los nombres con `dexdump` sobre
-`/system_ext/priv-app/SystemUI/SystemUI.apk`.
+## Adding or fixing hooks
 
-Los actuales están comprobados en `lineage-24.0-20261223-nightly-akita`; el reproductor completo y la
-burbuja, en `lineage-24.0-20261215-nightly-tegu`. Los dobles de `app/src/test/java/com/android` imitan
-esas builds.
+LineageOS builds SystemUI with R8, which removes or inlines many methods: **something being in the source code
+doesn't mean it's on the phone**. For example, `startUnlockedRipple()` and `isKeyguardGoingAway()` aren't in
+the build. Always check the names with `dexdump` on `/system_ext/priv-app/SystemUI/SystemUI.apk`.
+
+The current ones are checked against `lineage-24.0-20261223-nightly-akita`; the full player and the bubble,
+against `lineage-24.0-20261215-nightly-tegu`. The test doubles in `app/src/test/java/com/android` mimic those
+builds.
