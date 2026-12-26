@@ -187,14 +187,22 @@ final class Surface {
         return lens;
     }
 
-    /** Solo por fuera: lo de dentro es translúcido y se vería sucio. */
     void shadow(Canvas canvas, RectF shape, float corner, float strength) {
+        shadow(canvas, shape, corner, strength, 10);
+    }
+
+    /**
+     * Solo por fuera: lo de dentro es translúcido y se vería sucio.
+     *
+     * @param height lo que parece que se levanta, en dp
+     */
+    void shadow(Canvas canvas, RectF shape, float corner, float strength, int height) {
         if (material == Material.PLAIN || strength <= 0f) return;
         outside.rewind();
         outside.addRoundRect(shape, corner, corner, Path.Direction.CW);
         int save = canvas.save();
         canvas.clipOutPath(outside);
-        shade.setShadowLayer(dp(10), 0f, dp(3),
+        shade.setShadowLayer(dp(height), 0f, 0.3f * dp(height),
                 PillView.withAlpha(Color.BLACK, SHADOW * strength));
         // Un píxel más pequeña que el hueco, para que no asome más que su sombra.
         inner.set(shape);

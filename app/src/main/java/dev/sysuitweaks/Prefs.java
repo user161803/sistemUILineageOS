@@ -157,6 +157,8 @@ public final class Prefs {
             new BoolPref("pill_swipe", R.string.pill_swipe, true);
     public static final BoolPref PLAYER_LYRICS =
             new BoolPref("player_lyrics", R.string.player_lyrics, true);
+    public static final BoolPref PLAYER_LYRICS_BLUR =
+            new BoolPref("player_lyrics_blur", R.string.player_lyrics_blur, true);
     public static final IntPref PLAYER_LYRICS_SIZE =
             new IntPref("player_lyrics_size", R.string.player_lyrics_size, 20, 14, 30, 2);
     public static final BoolPref PLAYER_TINT =
@@ -171,6 +173,7 @@ public final class Prefs {
     public static final EnumPref<PillView.TextColor> PILL_TEXT_COLOR = new EnumPref<>(
             "pill_text_color", R.string.pill_text_color, R.array.pill_text_color_names,
             PillView.TextColor.AUTO);
+    public static final BoolPref PILL_FONT = new BoolPref("pill_font", R.string.pill_font, true);
     public static final IntPref PILL_TEXT_SIZE =
             new IntPref("pill_text_size", R.string.pill_text_size, 14, 10, 20, 1);
     public static final IntPref PILL_HEIGHT =
@@ -274,10 +277,13 @@ public final class Prefs {
                     new Row(PILL_AOD, false, PILL_ENABLED::get),
                     new Row(PLAYER_LYRICS_SIZE, true,
                             b -> opensControls(b) && PLAYER_LYRICS.get(b)),
+                    new Row(PLAYER_LYRICS_BLUR, true,
+                            b -> opensControls(b) && PLAYER_LYRICS.get(b)),
                     new Row(PLAYER_BLUR, true, Prefs::opensControls),
                     new Row(PILL_CARD_DURATION, true, Prefs::opensControls),
                     new Row(PLAYER_DIM, true, Prefs::opensControls),
                     new Row(PILL_TEXT_COLOR, true, PILL_ENABLED::get),
+                    new Row(PILL_FONT, true, PILL_ENABLED::get),
                     new Row(PILL_TEXT_SIZE, true, PILL_ENABLED::get),
                     new Row(PILL_HEIGHT, true, PILL_ENABLED::get),
                     new Row(PILL_WIDTH, true, PILL_ENABLED::get),

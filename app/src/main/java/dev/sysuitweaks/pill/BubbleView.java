@@ -7,7 +7,6 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.text.TextPaint;
@@ -74,7 +73,6 @@ public final class BubbleView extends View {
     public BubbleView(Context context, Listener listener) {
         super(context);
         this.listener = listener;
-        text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         setOnClickListener(v -> listener.onTap());
         setSettings(Bundle.EMPTY);
     }
@@ -83,6 +81,7 @@ public final class BubbleView extends View {
         this.settings = settings;
         text.setTextSize(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,
                 Prefs.PILL_TEXT_SIZE.get(settings), getResources().getDisplayMetrics()));
+        text.setTypeface(Type.of(this, settings, 500));
         surface.setSettings(settings);
         invalidate();
     }

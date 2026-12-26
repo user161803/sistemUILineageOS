@@ -76,6 +76,9 @@ final class LyricsFinder {
             });
         } catch (Throwable t) {
             Main.log("no se pudo buscar la letra, se reintenta: " + t);
+            main.post(() -> {
+                if (song.equals(wanted)) onChange.accept(Lyrics.UNREACHABLE);
+            });
             worker.postDelayed(() -> find(song), RETRY_MS);
         }
     }
@@ -92,7 +95,8 @@ final class LyricsFinder {
                     : app.call(SettingsProvider.METHOD_LYRICS, null, query);
             String lrc = answer == null ? null : answer.getString(SettingsProvider.LRC);
             if (lrc == null) throw new IllegalStateException("la app no ha podido");
-            return Lyrics.parse(lrc);
+            Lyrics lyrics = Lyrics.parse(lrc);
+            return lyrics.lines().isEmpty() ? Lyrics.MISSING : lyrics;
         }
     }
 }

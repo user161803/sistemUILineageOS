@@ -18,10 +18,16 @@ record Palette(int average, int main, int second) {
     /** Parte de la carátula que tiene que tener color para no darla por gris. */
     private static final float COLORFUL = 0.04f;
 
-    static Palette of(Bitmap art) {
-        Bitmap small = Bitmap.createScaledBitmap(art, SIDE, SIDE, true);
+    /** La carátula en miniatura. */
+    static int[] pixels(Bitmap art) {
         int[] pixels = new int[SIDE * SIDE];
-        small.getPixels(pixels, 0, SIDE, 0, 0, SIDE, SIDE);
+        Bitmap.createScaledBitmap(art, SIDE, SIDE, true)
+                .getPixels(pixels, 0, SIDE, 0, 0, SIDE, SIDE);
+        return pixels;
+    }
+
+    /** @param pixels los de {@link #pixels} */
+    static Palette of(int[] pixels) {
         float[][] sums = new float[HUES][4]; // Peso, rojo, verde y azul.
         float[] all = new float[4];
         float[] hsv = new float[3];

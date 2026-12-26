@@ -56,12 +56,14 @@
     <string name="pill_card_duration">Duración al abrir y cerrar el reproductor: %1$d ms</string>
     <string name="player_lyrics">Letra sincronizada en el reproductor (se busca en lrclib.net)</string>
     <string name="player_lyrics_size">Tamaño de la letra de la canción: %1$d</string>
+    <string name="player_lyrics_blur">Difuminar las líneas de la letra que no suenan</string>
     <string name="player_tint">Teñir el reproductor con los colores de la carátula</string>
     <string name="player_blur">Desenfoque detrás del reproductor: %1$d</string>
     <string name="player_dim">Oscurecer detrás del reproductor: %1$d %%</string>
     <string name="pill_linger">Al pausar la música, quitarla</string>
     <string name="pill_aod">Mostrar también en la pantalla siempre activa</string>
     <string name="pill_text_color">Color del texto</string>
+    <string name="pill_font">Usar la tipografía del sistema</string>
     <string name="pill_text_size">Tamaño del texto: %1$d</string>
     <string name="pill_height">Alto: %1$d</string>
     <string name="pill_width">Ancho máximo: %1$d %%</string>

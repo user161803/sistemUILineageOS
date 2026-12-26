@@ -66,18 +66,18 @@ public class ToneTest {
         canvas.drawRect(0, 0, 600, 150, paint);
         paint.setColor(0xFF2040C0);
         canvas.drawRect(0, 500, 600, 600, paint);
-        Palette palette = Palette.of(art);
+        Palette palette = Palette.of(Palette.pixels(art));
         assertTrue(Color.red(palette.main()) > 2 * Color.blue(palette.main()));
         assertTrue(Color.blue(palette.second()) > 2 * Color.red(palette.second()));
 
         art.eraseColor(0xFF505050);
-        palette = Palette.of(art);
+        palette = Palette.of(Palette.pixels(art));
         assertEquals("sin color, el suyo", 0xFF505050, palette.main());
         assertEquals(palette.main(), palette.second());
 
         // El rojo cae justo donde empieza y acaba el círculo de tonos.
         art.eraseColor(0xFFE01020);
-        assertEquals(0xFFE01020, Palette.of(art).main());
+        assertEquals(0xFFE01020, Palette.of(Palette.pixels(art)).main());
     }
 
     @Test

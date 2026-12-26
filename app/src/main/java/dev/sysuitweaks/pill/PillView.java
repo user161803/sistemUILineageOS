@@ -8,7 +8,6 @@ import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.os.Bundle;
 import android.os.SystemClock;
 import android.text.TextUtils;
@@ -52,9 +51,6 @@ public final class PillView extends LinearLayout {
     /** Por debajo de esto la píldora se está yendo y no debe recibir toques. */
     private static final float TOUCHABLE_ALPHA = 0.9f;
 
-    /** Sin imagen, dibuja la nota. */
-    private static final Artwork NOTE = new Artwork();
-
     private final Surface surface = new Surface(this);
     private final RectF shape = new RectF();
     private final Path clip = new Path();
@@ -88,7 +84,6 @@ public final class PillView extends LinearLayout {
         text.setEllipsize(TextUtils.TruncateAt.MARQUEE);
         text.setMarqueeRepeatLimit(-1);
         text.setIncludeFontPadding(false);
-        text.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         addView(text, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
         setSettings(Bundle.EMPTY);
     }
@@ -104,6 +99,7 @@ public final class PillView extends LinearLayout {
         icon.setLayoutParams(iconParams);
         setPaddingRelative(icon.kind == Icon.NONE ? dp(14) : inset, 0, dp(14), 0);
         text.setTextSize(Prefs.PILL_TEXT_SIZE.get(settings));
+        text.setTypeface(Type.of(this, settings, 500));
         surface.setSettings(settings);
         update();
     }
@@ -231,7 +227,7 @@ public final class PillView extends LinearLayout {
             // Volver a poner el mismo texto reiniciaría su desplazamiento.
             if (!value.contentEquals(text.getText())) text.setText(value);
             setContentDescription(value);
-            icon.artwork.set(track.art());
+            icon.artwork.set(track.art(), !moves());
         }
         text.setSelected(moves());
         colors();
@@ -358,7 +354,7 @@ public final class PillView extends LinearLayout {
     /** Carátula, nota o ecualizador. */
     private final class IconView extends View {
         Icon kind = Icon.ART;
-        final Artwork artwork = new Artwork();
+        final Artwork artwork = new Artwork(this, PillView.this::colors);
 
         IconView(Context context) {
             super(context);
@@ -370,8 +366,10 @@ public final class PillView extends LinearLayout {
             paint.setColor(withAlpha(foreground, 1f - 0.3f * ambient));
             if (kind == Icon.EQUALIZER) {
                 equalizer(canvas, size);
+            } else if (kind == Icon.ART) {
+                artwork.draw(canvas, size, iconCorner(), size, paint);
             } else {
-                (kind == Icon.ART ? artwork : NOTE).draw(canvas, size, iconCorner(), paint);
+                Artwork.drawNote(canvas, size, paint);
             }
         }
 

@@ -154,8 +154,11 @@ final class NowPlaying {
         var art = data.getBitmap(MediaMetadata.METADATA_KEY_ART);
         if (art == null) art = data.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
         if (art == null) art = data.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
-        return new Track(title, artist, art, state.getState() == PlaybackState.STATE_PLAYING,
-                state.getPosition(), state.getLastPositionUpdateTime(), state.getPlaybackSpeed(),
+        // Mientras carga sigue sonando para quien mira, aunque no avance.
+        float speed = state.getState() == PlaybackState.STATE_PLAYING
+                ? state.getPlaybackSpeed() : 0f;
+        return new Track(title, artist, art, state.isActive(),
+                state.getPosition(), state.getLastPositionUpdateTime(), speed,
                 data.getLong(MediaMetadata.METADATA_KEY_DURATION),
                 (state.getActions() & PlaybackState.ACTION_SEEK_TO) != 0);
     }

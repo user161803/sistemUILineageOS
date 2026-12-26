@@ -107,6 +107,13 @@ public final class Glide {
         start(speed);
     }
 
+    /** @return 0..1, lo que llevaría recorrido un muelle sin rebote que salió parado hace ese rato */
+    public static float covered(long elapsed, float millis) {
+        if (elapsed <= 0) return 0f;
+        float turns = stiffness(millis) * elapsed / 1000f;
+        return 1f - (1f + turns) * (float) Math.exp(-turns);
+    }
+
     private static float stiffness(float millis) {
         return (float) (2 * Math.PI) * 1000f / Math.max(1f, millis);
     }
