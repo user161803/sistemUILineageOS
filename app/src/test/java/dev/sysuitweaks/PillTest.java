@@ -855,6 +855,23 @@ public class PillTest {
         assertNoErrors();
     }
 
+    /** Lo que suena en una app que no debe salir en el bloqueo tampoco sale aquí. */
+    @Test
+    public void anAppCanBeKeptOutOfThePill() {
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
+        Shadows.shadowOf(player).setPackageName("musica");
+        idle(400);
+        assertEquals(View.VISIBLE, pill().getVisibility());
+        set(e -> new AppRule(AppRule.Where.UNLOCKED, 0).put(e, "musica"));
+        idle(400);
+        assertEquals(View.GONE, pill().getVisibility());
+        set(e -> AppRule.NONE.put(e, "musica"));
+        idle(400);
+        assertEquals(View.VISIBLE, pill().getVisibility());
+        assertNoErrors();
+    }
+
     /** Al recolocar el bloqueo, SystemUI borra el sitio de todo y solo repone el de lo suyo. */
     @Test
     public void returnsToItsPlaceWhenLockscreenIsLaidOutAgain() {

@@ -1,5 +1,6 @@
 package dev.sysuitweaks;
 
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Insets;
@@ -8,6 +9,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
 import androidx.appcompat.app.AppCompatActivity;
@@ -32,12 +34,18 @@ abstract class PageActivity extends AppCompatActivity {
     private static final long RESTART_TIMEOUT_MS = 20000;
     private static final int TITLE_DP = 179;
     private static final int BAR_DP = 56;
+    /** La vista previa ocupa esta parte del alto, sin pasarse. */
+    private static final float PREVIEW_PART = 0.4f;
+    private static final int PREVIEW_MOST_DP = 380;
 
     SharedPreferences prefs;
     Controls make;
     MaterialToolbar toolbar;
     /** Donde va el contenido, de arriba abajo. */
     LinearLayout column;
+    NestedScrollView scroll;
+    /** Null en las que no la tienen. */
+    PreviewView preview;
     /** Aviso de que algo no va; null si no hay ninguno. */
     private View warning;
     /** Versión del módulo cargada en SystemUI; 0 si no se sabe. */
@@ -53,7 +61,7 @@ abstract class PageActivity extends AppCompatActivity {
         column = new LinearLayout(this);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setPadding(make.dp(16), make.dp(8), make.dp(16), 0);
-        NestedScrollView scroll = new NestedScrollView(this);
+        scroll = new NestedScrollView(this);
         scroll.addView(column);
         scroll.setClipToPadding(false);
 
@@ -93,6 +101,26 @@ abstract class PageActivity extends AppCompatActivity {
     /** @return lo que se queda siempre a la vista, o null */
     View stage(boolean sideways) {
         return null;
+    }
+
+    /** Para las que enseñan {@link #preview}: se repite al tocarla, y si cambia el fondo de pantalla. */
+    void play() {}
+
+    /** Crea {@link #preview} y la deja lista para {@link #stage}. */
+    final View preview(boolean sideways) {
+        float screen = getResources().getConfiguration().screenHeightDp;
+        float height = Math.min(PREVIEW_MOST_DP, screen * (sideways ? 0.6f : PREVIEW_PART));
+        float zoom = height / PreviewView.HEIGHT_DP;
+        preview = new PreviewView(this, zoom);
+        preview.setWallpaper(SettingsProvider.wallpaper);
+        preview.setContentDescription(getString(R.string.play));
+        preview.setOnClickListener(v -> play());
+        FrameLayout frame = new FrameLayout(this);
+        frame.addView(preview, new FrameLayout.LayoutParams(
+                make.dp(Math.round(PreviewView.WIDTH_DP * zoom)), make.dp(Math.round(height)),
+                Gravity.CENTER_HORIZONTAL));
+        frame.setPadding(0, make.dp(4), 0, make.dp(8));
+        return frame;
     }
 
     private int background() {
@@ -175,7 +203,11 @@ abstract class PageActivity extends AppCompatActivity {
 
     void onModuleActive() {}
 
-    void onWallpaper() {}
+    private void onWallpaper() {
+        if (preview == null) return;
+        preview.setWallpaper(SettingsProvider.wallpaper);
+        play();
+    }
 
     /**
      * Carga la versión nueva del módulo sin reiniciar el móvil. Lo hace el propio módulo; si el
@@ -242,6 +274,12 @@ abstract class PageActivity extends AppCompatActivity {
     private void hideWarning() {
         if (warning != null) column.removeView(warning);
         warning = null;
+    }
+
+    /** Abre la página de una parte. */
+    void open(String section) {
+        startActivity(new Intent(this, SectionActivity.class)
+                .putExtra(SectionActivity.SECTION, section));
     }
 
     void save(SharedPreferences.Editor edit) {

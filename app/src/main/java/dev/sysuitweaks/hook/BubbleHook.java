@@ -29,6 +29,7 @@ import java.util.Map;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
+import dev.sysuitweaks.AppRule;
 import dev.sysuitweaks.Prefs;
 import dev.sysuitweaks.pill.BubbleView;
 import dev.sysuitweaks.pill.Glide;
@@ -339,8 +340,10 @@ final class BubbleHook {
 
     void setOpen(boolean value) {
         dragging = false;
-        list.springTo(value && !known.isEmpty() ? travel() : 0f,
-                Prefs.BUBBLE_DURATION.get(settings));
+        boolean opens = value && !known.isEmpty();
+        // Al bajar no puede pasarse: no hay nada más abajo.
+        list.bounceTo(opens ? travel() : 0f, Prefs.BUBBLE_DURATION.get(settings),
+                opens ? Prefs.MOTION.get(settings).settling() : 1f);
     }
 
     /** Lo que sube la lista hasta quedar debajo del reloj. */
@@ -632,7 +635,8 @@ final class BubbleHook {
             if (!recent || quiet || old != null && old == sbn.getPostTime()) continue;
             View row = byKey.get(sbn.getKey());
             if (!alerts(row)) continue;
-            bubble.announce(new BubbleView.Item(appName(sbn), summary(row, sbn), icon(sbn)));
+            bubble.announce(new BubbleView.Item(appName(sbn), summary(row, sbn), icon(sbn),
+                    AppRule.of(settings, sbn.getPackageName()).color()));
             return;
         }
     }

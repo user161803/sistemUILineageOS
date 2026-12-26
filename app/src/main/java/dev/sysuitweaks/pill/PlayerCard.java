@@ -299,10 +299,11 @@ public final class PlayerCard extends LinearLayout {
         RectF open = new RectF(square);
         open.inset((1f - grown) / 2f * square.width(), (1f - grown) / 2f * square.height());
         float shown = Math.max(0f, (progress - 0.4f) / 0.6f);
+        float openCorner = Prefs.PILL_CORNERS.percent(settings) * dp(COVER_CORNER_DP);
         cover.setPivotX(0f);
         cover.setPivotY(0f);
         if (icon == null || square.isEmpty()) {
-            coverCorner = dp(COVER_CORNER_DP);
+            coverCorner = openCorner;
             cover.setScaleX(grown);
             cover.setScaleY(grown);
             cover.setTranslationX(open.left - grown * square.left);
@@ -318,7 +319,7 @@ public final class PlayerCard extends LinearLayout {
             cover.setTranslationY(lerp(from.top + icon.top,
                     cover.getTop() + open.top, progress)
                     - cover.getTop() - scale * square.top);
-            coverCorner = lerp(pill.iconCorner(), dp(COVER_CORNER_DP), progress) / scale;
+            coverCorner = lerp(pill.iconCorner(), openCorner, progress) / scale;
             cover.setAlpha(1f);
         }
         if (aside.get() != 0f) {

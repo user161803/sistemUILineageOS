@@ -27,7 +27,77 @@
     <string name="look_sober">Subtle</string>
     <string name="look_glass">Glass</string>
     <string name="look_vivid">Vivid</string>
-    <string name="look_help">Changes the material and colors of the pill, the bubble and the player all at once. You can fine-tune anything afterwards.</string>
+    <string name="look_minimal">Minimal</string>
+    <string name="look_custom">Custom</string>
+    <string name="look_help">Changes how everything looks and moves at once. Fine-tune it below or in each part, then save it as your own.</string>
+    <string name="style_shared">Material, color, roundness and motion, for every part at once</string>
+    <string name="style_save">Save as your own…</string>
+    <string name="style_save_title">Save this style</string>
+    <string name="style_save_help">It keeps how everything looks and moves, including the unlock effects. What each part shows and its gestures aren\'t part of it. Using the name of another style replaces it.</string>
+    <string name="style_name">Name</string>
+    <string name="style_no_name">The style needs a name</string>
+    <string name="style_export">Export “%1$s”…</string>
+    <string name="style_exported">Style exported</string>
+    <string name="style_export_failed">Couldn\'t write the file</string>
+    <string name="style_import">Import a style…</string>
+    <string name="style_import_failed">That file isn\'t a style from this app</string>
+    <string name="style_delete">Delete “%1$s”…</string>
+    <string name="style_delete_title">Delete “%1$s”?</string>
+    <string name="style_delete_help">Everything stays as it looks now, but you won\'t be able to go back to this style later.</string>
+    <string name="apps_title">Apps</string>
+    <string name="apps_help">Choose where each app shows up, and its color. This goes for its notifications and for the music it plays.</string>
+    <string name="apps_none">Where each one shows up, and its color</string>
+    <plurals name="apps_count">
+        <item quantity="one">%1$d with its own rules</item>
+        <item quantity="other">%1$d with their own rules</item>
+    </plurals>
+    <string name="apps_own">With their own rules</string>
+    <string name="apps_recent">Recent notifications</string>
+    <string name="apps_rest">Other apps</string>
+    <string name="app_where">Where it shows up</string>
+    <string-array name="app_where_names">
+        <item>Everywhere</item>
+        <item>Only while unlocked</item>
+        <item>Only on the lock screen</item>
+        <item>Only in the notification panel</item>
+    </string-array>
+    <string-array name="app_where_details">
+        <item>As set for the island and the lock screen</item>
+        <item>Never on the lock or always-on screen</item>
+        <item>Never in the island, and no banners</item>
+        <item>Never interrupts: it\'s there when you look</item>
+    </string-array>
+    <string name="app_where_help">Calls and alarms always come through. Sounds stay as you have them in Android.</string>
+    <string name="app_color_help">For its card in the island, and for the bubble while it announces it. Music keeps the colors of its cover.</string>
+    <string name="app_android">Its notifications in Android Settings</string>
+    <!-- Los colores del sistema de iOS, en oscuro. El primero es el que diga la app. -->
+    <integer-array name="app_colors">
+        <item>0</item>
+        <item>0xFFFF453A</item>
+        <item>0xFFFF9F0A</item>
+        <item>0xFFFFD60A</item>
+        <item>0xFF30D158</item>
+        <item>0xFF64D2FF</item>
+        <item>0xFF0A84FF</item>
+        <item>0xFF5E5CE6</item>
+        <item>0xFFBF5AF2</item>
+        <item>0xFFFF375F</item>
+    </integer-array>
+    <string-array name="app_color_names">
+        <item>Automatic</item>
+        <item>Red</item>
+        <item>Orange</item>
+        <item>Yellow</item>
+        <item>Green</item>
+        <item>Light blue</item>
+        <item>Blue</item>
+        <item>Indigo</item>
+        <item>Purple</item>
+        <item>Pink</item>
+    </string-array>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="motion">Motion</string>
     <string name="exit_title">Unlock animation</string>
     <string name="ripple_title">Fingerprint and face effect</string>
     <string name="bouncer_title">PIN and pattern animation</string>
@@ -103,6 +173,12 @@
     <string name="island_charging">Show when charging starts</string>
     <string name="island_chips">Remove from the status bar what the island already shows</string>
     <string name="island_brackets">A bracket on each side of the island</string>
+    <string name="island_tint">Color</string>
+    <string name="island_outline">Colored outline</string>
+    <string name="island_size">Height around the camera: %1$d</string>
+    <string name="island_swipe">On swipe sideways</string>
+    <string name="island_first">Shown first (calls always are)</string>
+    <string name="island_seconds">Notifications stay for: %1$d s</string>
     <string name="bubble_title">Notification bubble</string>
     <string name="bubble_enabled">Gather lock screen notifications in a bubble</string>
     <string name="bubble_icons">Icons in the bubble: %1$d</string>
@@ -114,6 +190,7 @@
     <string name="sample_artist">An artist</string>
     <string name="sample_app">Messages</string>
     <string name="sample_message">Anna</string>
+    <string name="sample_text">On my way!</string>
 
     <string-array name="xposed_scope">
         <item>com.android.systemui</item>
@@ -188,6 +265,33 @@
         <item>From the center out</item>
         <item>From the edges in</item>
         <item>Random</item>
+    </string-array>
+    <string-array name="motion_names">
+        <item>Natural</item>
+        <item>Calm</item>
+        <item>Springy</item>
+        <item>Crisp</item>
+    </string-array>
+    <string-array name="island_gesture_names">
+        <item>Show the card</item>
+        <item>Open the app</item>
+        <item>Play or pause music</item>
+        <item>Nothing</item>
+    </string-array>
+    <string-array name="island_swipe_names">
+        <item>Switch activity</item>
+        <item>Change songs</item>
+        <item>Nothing</item>
+    </string-array>
+    <string-array name="island_first_names">
+        <item>Automatic</item>
+        <item>Music</item>
+        <item>The latest</item>
+    </string-array>
+    <string-array name="island_tint_names">
+        <item>From what it shows</item>
+        <item>System accent</item>
+        <item>Black</item>
     </string-array>
     <string-array name="pill_material_names">
         <item>Plain</item>

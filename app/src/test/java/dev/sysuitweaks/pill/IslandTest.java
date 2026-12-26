@@ -53,6 +53,8 @@ import java.util.List;
 import dev.sysuitweaks.pill.Happening.Clock;
 import dev.sysuitweaks.pill.Happening.Deed;
 import dev.sysuitweaks.pill.Happening.Kind;
+import dev.sysuitweaks.Prefs;
+import dev.sysuitweaks.anim.Motion;
 
 /** La isla, sin SystemUI alrededor. */
 @RunWith(RobolectricTestRunner.class)
@@ -401,6 +403,15 @@ public class IslandTest {
         return handle().getContentDescription().toString().split(",")[0].split(" ")[0];
     }
 
+    /** P. ej. al desbloquear con música y un temporizador en marcha. */
+    @Test
+    public void twoAtOnce_bothShowFromTheStart() {
+        show(timer(60_000), music(true));
+        assertEquals("Una canción de nombre muy largo", ReflectionHelpers
+                .<Happening>getField(island, "second").title());
+        assertEquals(1f, glide("apart"), 0f);
+    }
+
     @Test
     public void swipingSideways_bringsTheNextOneForward() {
         show(timer(300_000), music(true), download(0.5f));
@@ -535,6 +546,192 @@ public class IslandTest {
         tap(300, 230);
         assertFalse(island.isOpen());
         assertEquals("tocar la tarjeta, sí", 2, opened.size());
+    }
+
+    private void set(Object... keysAndValues) {
+        Bundle settings = new Bundle();
+        for (int i = 0; i < keysAndValues.length; i += 2) {
+            String key = ((Prefs.Setting) keysAndValues[i]).key();
+            if (keysAndValues[i + 1] instanceof Integer number) settings.putInt(key, number);
+            else settings.putString(key, String.valueOf(keysAndValues[i + 1]));
+        }
+        island.setSettings(settings);
+        run(50);
+    }
+
+    @Test
+    public void gesturesCanBeChosen() {
+        set(Prefs.ISLAND_TAP, IslandView.Gesture.PLAY_PAUSE,
+                Prefs.ISLAND_HOLD, IslandView.Gesture.CARD);
+        show(music(true));
+        PlayerTest.felt(island);
+        assertEquals("Pause", told(node(handle()), AccessibilityNodeInfo.ACTION_CLICK));
+        assertEquals("Show more", told(node(handle()), AccessibilityNodeInfo.ACTION_LONG_CLICK));
+        tap(540, 86);
+        assertEquals(List.of(PillView.Action.PLAY_PAUSE), actions);
+        assertFalse(island.isOpen());
+        assertEquals(HapticFeedbackConstants.CONTEXT_CLICK, PlayerTest.felt(island));
+        hold(540, 86);
+        assertTrue(island.isOpen());
+        assertEquals("vibra una sola vez", HapticFeedbackConstants.LONG_PRESS,
+                PlayerTest.felt(island));
+        assertTrue(opened.isEmpty());
+        island.setOpen(false);
+        run(1500);
+
+        show(timer(60_000));
+        tap(540, 86);
+        assertTrue("sin música que parar, la tarjeta", island.isOpen());
+        assertEquals(1, actions.size());
+        island.setOpen(false);
+        run(1500);
+
+        set(Prefs.ISLAND_TAP, IslandView.Gesture.APP, Prefs.ISLAND_HOLD, IslandView.Gesture.NOTHING);
+        tap(540, 86);
+        assertEquals("timer", opened.get(0).key());
+        assertFalse(island.isOpen());
+        hold(540, 86);
+        assertEquals("mantener no hace nada, ni cuenta como toque", 1, opened.size());
+        assertNull(told(node(handle()), AccessibilityNodeInfo.ACTION_LONG_CLICK));
+        show(torch(0.5f));
+        tap(540, 86);
+        assertTrue("la linterna no tiene app: su tarjeta", island.isOpen());
+        island.setOpen(false);
+        run(1500);
+
+        set(Prefs.ISLAND_TAP, IslandView.Gesture.NOTHING,
+                Prefs.ISLAND_HOLD, IslandView.Gesture.NOTHING);
+        tap(540, 86);
+        assertFalse(island.isOpen());
+        handle().performAccessibilityAction(AccessibilityNodeInfo.ACTION_EXPAND, null);
+        assertTrue("con TalkBack siempre se puede abrir", island.isOpen());
+    }
+
+    @Test
+    public void swipingCanChangeSongs() {
+        set(Prefs.ISLAND_SWIPE, IslandView.Swipe.SONG);
+        show(music(true), torch(0.5f));
+        swipe(560, 460);
+        swipe(520, 620);
+        assertEquals(List.of(PillView.Action.NEXT, PillView.Action.PREVIOUS), actions);
+        assertEquals("sigue la música", Kind.MUSIC, main().kind());
+        assertEquals(0f, glide("tug"), 0f);
+
+        show(timer(60_000), torch(0.5f));
+        swipe(560, 460);
+        assertEquals("sin música, cambia de actividad", Kind.TORCH, main().kind());
+        assertEquals(2, actions.size());
+
+        set(Prefs.ISLAND_SWIPE, IslandView.Swipe.NOTHING);
+        swipe(560, 460);
+        assertEquals(Kind.TORCH, main().kind());
+        assertEquals(2, actions.size());
+    }
+
+    private Happening main() {
+        return ReflectionHelpers.getField(island, "main");
+    }
+
+    private void swipe(float from, float to) {
+        touch(MotionEvent.ACTION_DOWN, from, 86);
+        for (int i = 1; i <= 10; i++) {
+            run(FRAME_MS);
+            touch(MotionEvent.ACTION_MOVE, from + (to - from) * i / 10f, 86);
+        }
+        touch(MotionEvent.ACTION_UP, to, 86);
+        run(1500);
+    }
+
+    /** Más alta sin salirse de la pantalla, y con la tarjeta siempre debajo de la cámara. */
+    @Test
+    public void sizeAndRoundnessCanBeChosen() {
+        show(music(true));
+        RectF usual = shape();
+        island.setOpen(true);
+        run(1500);
+        RectF card = shape();
+        island.setOpen(false);
+        run(1500);
+        for (int size : new int[] {Prefs.ISLAND_SIZE.min(), Prefs.ISLAND_SIZE.max()}) {
+            set(Prefs.ISLAND_SIZE, size, Prefs.PILL_CORNERS, 0);
+            run(1500);
+            RectF now = shape();
+            assertEquals(size > 3, now.height() > usual.height());
+            assertTrue("cubre la cámara: " + now, now.contains(HOLE) || size == 0);
+            assertTrue("no se sale: " + now, now.top >= 0f);
+            assertEquals(HOLE.centerY(), now.centerY(), 0.6f);
+            island.setOpen(true);
+            run(1500);
+            assertEquals("la tarjeta no se mueve", card, shape());
+            assertNotEquals("esquinas rectas", 0,
+                    Color.alpha(draw().getPixel(Math.round(card.left) + 3, Math.round(card.top) + 3)));
+            island.setOpen(false);
+            run(1500);
+        }
+    }
+
+    @Test
+    public void outlineTakesTheChosenColor() {
+        show(timer(60_000));
+        RectF at = shape();
+        int x = Math.round(at.centerX());
+        int y = Math.round(at.bottom) - 2;
+        assertEquals("sin borde es negra", Color.BLACK, draw().getPixel(x, y));
+
+        set(Prefs.ISLAND_OUTLINE, 1);
+        int own = draw().getPixel(x, y);
+        assertTrue("el naranja de los temporizadores: " + Integer.toHexString(own),
+                Color.red(own) > 180 && Color.blue(own) < 90);
+        set(Prefs.ISLAND_OUTLINE, 1, Prefs.ISLAND_TINT, IslandView.Tint.ACCENT);
+        int accent = draw().getPixel(x, y);
+        assertNotEquals(own, accent);
+        set(Prefs.ISLAND_OUTLINE, 1, Prefs.ISLAND_TINT, IslandView.Tint.BLACK);
+        int gray = draw().getPixel(x, y);
+        assertEquals(Color.red(gray), Color.blue(gray), 3);
+        assertTrue(Color.red(gray) > 60);
+    }
+
+    /** El color que se le ha puesto a una app manda sobre el suyo y sobre el del estilo. */
+    @Test
+    public void anAppCanHaveItsOwnColor() {
+        Bundle settings = new Bundle();
+        settings.putInt(Prefs.ISLAND_OUTLINE.key(), 1);
+        settings.putString("app:" + timer(60_000).app(), "EVERYWHERE ff0a84ff");
+        for (IslandView.Tint tint : IslandView.Tint.values()) {
+            settings.putString(Prefs.ISLAND_TINT.key(), tint.name());
+            island.setSettings(settings);
+            show(timer(60_000));
+            RectF at = shape();
+            int edge = draw().getPixel(Math.round(at.centerX()), Math.round(at.bottom) - 2);
+            assertTrue(tint + ": " + Integer.toHexString(edge),
+                    Color.blue(edge) > Color.red(edge) + 60);
+        }
+    }
+
+    /** Ni pasándose sale de la pantalla, con cualquier carácter; y acaba en el mismo sitio. */
+    @Test
+    public void everyMotion_endsInTheSamePlace() {
+        show(music(true));
+        RectF closed = shape();
+        RectF card = null;
+        for (Motion motion : Motion.values()) {
+            set(Prefs.MOTION, motion);
+            island.setOpen(true);
+            float widest = 0f;
+            for (int i = 0; i < 90; i++) {
+                run(FRAME_MS);
+                RectF now = ReflectionHelpers.getField(island, "shape");
+                widest = Math.max(widest, now.width());
+                assertTrue(motion + " " + now, now.left >= 0f && now.right <= WIDTH);
+            }
+            run(1500);
+            if (card == null) card = shape();
+            assertEquals(motion.name(), card, shape());
+            assertEquals(motion.name(), motion == Motion.CALM, widest <= card.width() + 0.5f);
+            island.setOpen(false);
+            run(2500);
+            assertEquals(motion.name(), closed, shape());
+        }
     }
 
     /** La isla se mete en la cámara, y de ella cae una gota que se abre debajo. */
@@ -941,6 +1138,52 @@ public class IslandTest {
     }
 
     /** Lo que se va a ver en el móvil, para revisarlo a ojo en app/build/previews. */
+    /** La isla con cada estilo listo, y la segunda separándose con el borde de color. */
+    @Test
+    public void renderLooks() throws Exception {
+        int looks = Prefs.LOOKS.size();
+        int tall = height();
+        Bitmap sheet = Bitmap.createBitmap(2 * WIDTH, looks * tall, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(sheet);
+        canvas.drawColor(0xFF4A5A6A);
+        Paint black = new Paint(Paint.ANTI_ALIAS_FLAG);
+        var prefs = activity.getSharedPreferences("aspectos", 0);
+        for (int row = 0; row < looks; row++) {
+            var edit = prefs.edit();
+            Prefs.LOOKS.get(row).put(edit);
+            edit.commit();
+            island.setSettings(Prefs.toBundle(prefs));
+            for (int side = 0; side < 2; side++) {
+                show(timer(272_000), music(true));
+                if (side == 1) show(music(true));
+                island.setOpen(side == 1);
+                run(1500);
+                canvas.drawOval(side * WIDTH + HOLE.left, row * tall + HOLE.top,
+                        side * WIDTH + HOLE.right, row * tall + HOLE.bottom, black);
+                canvas.drawBitmap(draw(), side * WIDTH, row * tall, null);
+                island.setOpen(false);
+                run(1500);
+            }
+        }
+        SurfaceTest.save(sheet, "island_looks");
+
+        set(Prefs.ISLAND_OUTLINE, 1);
+        show(music(true));
+        int strip = Math.round(HOLE.bottom + 50);
+        Bitmap path = Bitmap.createBitmap(WIDTH, 12 * strip, Bitmap.Config.ARGB_8888);
+        canvas = new Canvas(path);
+        canvas.drawColor(0xFF4A5A6A);
+        island.setItems(List.of(timer(272_000), music(true)));
+        for (int i = 0; i < 12; i++) {
+            run(3 * FRAME_MS);
+            canvas.save();
+            canvas.clipRect(0, i * strip, WIDTH, (i + 1) * strip);
+            canvas.drawBitmap(draw(), 0, i * strip, null);
+            canvas.restore();
+        }
+        SurfaceTest.save(path, "island_outline");
+    }
+
     @Test
     public void renderStates() throws Exception {
         Happening[][] states = {{music(true)}, {timer(272_000), music(true)}, {call()},

@@ -49,7 +49,7 @@ public enum BouncerEffect {
                     ? RANDOM_POOL[(int) (Math.random() * RANDOM_POOL.length)] : chosen;
             duration = style == INSTANT ? 0 : Prefs.BOUNCER_DURATION.get(b);
             intensity = Prefs.BOUNCER_INTENSITY.percent(b);
-            curve = Prefs.BOUNCER_CURVE.get(b);
+            curve = Prefs.MOTION.get(b).leaving(Prefs.BOUNCER_CURVE.get(b));
             order = Prefs.BOUNCER_ORDER.get(b);
             stagger = Prefs.BOUNCER_STAGGER.percent(b);
         }

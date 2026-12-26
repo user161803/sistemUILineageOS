@@ -12,6 +12,7 @@ import android.os.SystemClock;
 
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 import dev.sysuitweaks.pill.Linger;
 import dev.sysuitweaks.pill.PillView;
@@ -42,10 +43,15 @@ final class NowPlaying {
     private long pausedAt;
     /** Tras pausar se sigue mostrando un rato, para poder reanudar. */
     private Linger linger;
+    private final Predicate<String> wanted;
 
-    /** @param onChange recibe null cuando no hay nada que mostrar */
-    NowPlaying(Context context, Linger linger, Consumer<Track> onChange) {
+    /**
+     * @param wanted dice de qué paquetes se muestra lo que suena
+     * @param onChange recibe null cuando no hay nada que mostrar
+     */
+    NowPlaying(Context context, Linger linger, Predicate<String> wanted, Consumer<Track> onChange) {
         this.linger = linger;
+        this.wanted = wanted;
         this.onChange = onChange;
         manager = context.getSystemService(MediaSessionManager.class);
     }
@@ -60,8 +66,8 @@ final class NowPlaying {
         watch(List.of());
     }
 
+    /** Hay que llamarlo también si ha cambiado qué paquetes interesan. */
     void setLinger(Linger linger) {
-        if (this.linger == linger) return;
         this.linger = linger;
         update();
     }
@@ -114,6 +120,7 @@ final class NowPlaying {
         handler.removeCallbacks(update);
         MediaController next = null;
         for (MediaController session : sessions) {
+            if (!wanted.test(session.getPackageName())) continue;
             boolean same = current != null
                     && session.getSessionToken().equals(current.getSessionToken());
             // Con varias a la vez manda la primera que suena; en pausa solo vale la última.
@@ -142,7 +149,8 @@ final class NowPlaying {
     private MediaController firstPaused() {
         for (MediaController session : sessions) {
             PlaybackState state = session.getPlaybackState();
-            if (state != null && state.getState() == PlaybackState.STATE_PAUSED) return session;
+            if (state != null && state.getState() == PlaybackState.STATE_PAUSED
+                    && wanted.test(session.getPackageName())) return session;
         }
         return null;
     }

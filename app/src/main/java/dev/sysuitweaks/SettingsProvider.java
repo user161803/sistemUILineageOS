@@ -15,6 +15,7 @@ import android.util.Log;
 import org.json.JSONException;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.function.IntConsumer;
 
 /**
@@ -36,6 +37,8 @@ public final class SettingsProvider extends ContentProvider {
     /** SystemUI entrega el fondo del bloqueo, para la vista previa: la app no puede leerlo. */
     public static final String METHOD_WALLPAPER = "wallpaper";
     public static final String IMAGE = "image";
+    /** Con {@link #METHOD_GET}, SystemUI cuenta qué apps han mandado notificaciones hace poco. */
+    public static final String RECENT_APPS = "recent_apps";
     /** Si está, la app espera el fondo de pantalla. */
     public static final String WALLPAPER_REQUEST = "wallpaper_request";
     private static final String SYSTEMUI = "com.android.systemui";
@@ -60,6 +63,8 @@ public final class SettingsProvider extends ContentProvider {
      * módulo que tiene cargada (0 si es anterior a la que empezó a decirla).
      */
     static IntConsumer onSystemUiRead;
+    /** Paquetes, de más a menos reciente. Solo en memoria. */
+    static volatile List<String> recentApps = List.of();
     /** Solo en memoria, mientras la app esté abierta; null si no ha llegado. */
     static Bitmap wallpaper;
     /** Se llama en el hilo principal al llegar {@link #wallpaper}. */
@@ -84,6 +89,8 @@ public final class SettingsProvider extends ContentProvider {
         if (!METHOD_GET.equals(method)) return null;
         if (SYSTEMUI.equals(getCallingPackage())) {
             int version = arg == null ? 0 : Integer.parseInt(arg);
+            List<String> recent = extras == null ? null : extras.getStringArrayList(RECENT_APPS);
+            if (recent != null) recentApps = List.copyOf(recent);
             new Handler(Looper.getMainLooper()).post(() -> {
                 if (onSystemUiRead != null) onSystemUiRead.accept(version);
             });

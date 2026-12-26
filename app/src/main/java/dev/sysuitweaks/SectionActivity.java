@@ -5,10 +5,8 @@ import android.content.pm.PackageManager;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.transition.TransitionManager;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 
 import java.util.List;
@@ -21,13 +19,13 @@ public final class SectionActivity extends PageActivity {
     /** Qué parte enseñar; los alias lo dicen en el manifiesto. */
     static final String SECTION = "section";
     private static final int SLOWDOWN = 5;
-    /** La vista previa ocupa esta parte del alto, sin pasarse. */
-    private static final float PREVIEW_PART = 0.4f;
-    private static final int PREVIEW_MOST_DP = 380;
 
     private Prefs.Section section;
-    private PreviewView preview;
+    /** Solo en la página de estilo. */
+    private StylePicker picker;
     private LinearLayout sections;
+    /** Donde se elige el estilo; vacío en las demás páginas. */
+    private LinearLayout looks;
     private LinearLayout rows;
     private LinearLayout more;
     /** Muestra del color personalizado; null si no está a la vista. */
@@ -43,6 +41,13 @@ public final class SectionActivity extends PageActivity {
         slow = state != null && state.getBoolean("slow");
         advanced = state != null && state.getBoolean("advanced");
         super.onCreate(state);
+        if (section.key().equals("style")) {
+            picker = new StylePicker(this, () -> {
+                showLooks();
+                showRows();
+                play();
+            });
+        }
         toolbar.getMenu().add(R.string.slow).setCheckable(true).setChecked(slow)
                 .setOnMenuItemClickListener(item -> {
                     slow = !slow;
@@ -58,7 +63,7 @@ public final class SectionActivity extends PageActivity {
         sections.setOrientation(LinearLayout.VERTICAL);
         column.addView(sections, Controls.wide());
         showSection();
-        if (section.style() == null) play(); // Es una imagen fija: se enseña ya.
+        if (section.style() == null) play(); // Lo que enseña está siempre: que se vea ya.
     }
 
     private Prefs.Section asked() {
@@ -78,19 +83,7 @@ public final class SectionActivity extends PageActivity {
 
     @Override
     View stage(boolean sideways) {
-        float screen = getResources().getConfiguration().screenHeightDp;
-        float height = Math.min(PREVIEW_MOST_DP, screen * (sideways ? 0.6f : PREVIEW_PART));
-        float zoom = height / PreviewView.HEIGHT_DP;
-        preview = new PreviewView(this, zoom);
-        preview.setWallpaper(SettingsProvider.wallpaper);
-        preview.setContentDescription(getString(R.string.play));
-        preview.setOnClickListener(v -> play());
-        FrameLayout frame = new FrameLayout(this);
-        frame.addView(preview, new FrameLayout.LayoutParams(
-                make.dp(Math.round(PreviewView.WIDTH_DP * zoom)), make.dp(Math.round(height)),
-                Gravity.CENTER_HORIZONTAL));
-        frame.setPadding(0, make.dp(4), 0, make.dp(8));
-        return frame;
+        return preview(sideways);
     }
 
     @Override
@@ -105,15 +98,11 @@ public final class SectionActivity extends PageActivity {
     protected void onRestart() {
         super.onRestart();
         showSection();
+        play(); // El estilo se cambia en otra página.
     }
 
     @Override
-    void onWallpaper() {
-        preview.setWallpaper(SettingsProvider.wallpaper);
-        play();
-    }
-
-    private void play() {
+    void play() {
         preview.play(section, current(), slow ? SLOWDOWN : 1);
     }
 
@@ -122,6 +111,8 @@ public final class SectionActivity extends PageActivity {
         SharedPreferences.Editor edit = prefs.edit();
         if (section.style() != null) edit.remove(section.style().key());
         for (Prefs.Row row : section.rows()) edit.remove(row.setting().key());
+        // Los estilos cambian también algo de otras páginas.
+        if (picker != null) for (Prefs.Setting setting : Prefs.LOOK) edit.remove(setting.key());
         save(edit);
         showSection();
         play();
@@ -136,15 +127,31 @@ public final class SectionActivity extends PageActivity {
                 turn(main, on);
                 refresh();
             });
-        } else {
+        } else if (section.style() != null) {
             Prefs.EnumPref<?> style = section.style();
             make.chips(make.group(sections), getResources().getStringArray(style.names()),
                     style.get(now).ordinal(), true, which -> put(style, which));
         }
+        looks = new LinearLayout(this);
+        looks.setOrientation(LinearLayout.VERTICAL);
+        looks.addOnLayoutChangeListener((view, left, top, right, bottom, oldLeft, oldTop, oldRight,
+                oldBottom) -> {
+            // Si queda por encima de lo que se ve, que lo que se está tocando no se mueva.
+            if (oldBottom > 0 && scroll.getScrollY() > oldBottom) {
+                scroll.scrollBy(0, bottom - oldBottom);
+            }
+        });
+        sections.addView(looks, Controls.wide());
         rows = new LinearLayout(this);
         rows.setOrientation(LinearLayout.VERTICAL);
         sections.addView(rows, Controls.wide());
+        showLooks();
         showRows();
+    }
+
+    private void showLooks() {
+        looks.removeAllViews();
+        if (picker != null) picker.show(looks);
     }
 
     private void put(Prefs.EnumPref<?> pref, int which) {
@@ -164,6 +171,7 @@ public final class SectionActivity extends PageActivity {
             TransitionManager.beginDelayedTransition(sections);
             showRows();
         }
+        showLooks(); // Retocar un estilo lo deja sin marcar.
         play();
     }
 
@@ -173,12 +181,16 @@ public final class SectionActivity extends PageActivity {
         swatch = null;
         shownRows = visibleRows();
         Bundle now = current();
-        if (section.key().equals("pill") && !shownRows.isEmpty()) looks();
         LinearLayout basic = null;
         for (Prefs.Row row : shownRows) {
             if (row.advanced()) continue;
             if (basic == null) basic = make.group(rows);
             show(basic, row.setting());
+        }
+        if (section.main() != null && basic != null) {
+            make.link(make.group(rows), R.drawable.ic_style, R.color.yellow_front,
+                    R.color.yellow_back, R.string.style, getString(R.string.style_shared),
+                    () -> open("style"), null, null);
         }
         if (section.rows().stream().noneMatch(row -> row.advanced() && row.when().test(now))) {
             return;
@@ -199,26 +211,6 @@ public final class SectionActivity extends PageActivity {
         for (Prefs.Row row : shownRows) {
             if (row.advanced()) show(more, row.setting());
         }
-    }
-
-    /** Los estilos listos. Retocar cualquiera de sus ajustes los deja sin marcar. */
-    private void looks() {
-        Bundle now = current();
-        int selected = -1;
-        String[] names = new String[Prefs.LOOKS.size()];
-        for (int i = 0; i < names.length; i++) {
-            names[i] = getString(Prefs.LOOKS.get(i).name());
-            if (Prefs.LOOKS.get(i).isOn(now)) selected = i;
-        }
-        make.heading(rows, R.string.look);
-        make.chips(make.group(rows), names, selected, false, which -> {
-            SharedPreferences.Editor edit = prefs.edit();
-            Prefs.LOOKS.get(which).put(edit);
-            save(edit);
-            showRows();
-            play();
-        });
-        make.note(rows, getString(R.string.look_help));
     }
 
     private void show(LinearLayout parent, Prefs.Setting setting) {

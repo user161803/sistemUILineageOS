@@ -58,6 +58,7 @@ import com.android.systemui.statusbar.CommandQueue;
 import com.android.systemui.statusbar.NotificationListener;
 import com.android.systemui.statusbar.chips.ui.model.MultipleOngoingActivityChipsModel;
 import com.android.systemui.statusbar.chips.ui.model.MultipleOngoingActivityChipsModel.Chip;
+import com.android.systemui.statusbar.notification.interruption.KeyguardNotificationVisibilityProviderImpl;
 import com.android.systemui.statusbar.pipeline.shared.ui.model.ChipsVisibilityModel;
 import com.android.systemui.statusbar.policy.KeyguardStateControllerImpl;
 import com.android.systemui.statusbar.window.StatusBarWindowView;
@@ -245,6 +246,57 @@ public class IslandHookTest {
         assertNoErrors();
     }
 
+    /** Quién se queda la isla se puede elegir, pero una llamada va siempre delante. */
+    @Test
+    public void whatGoesFirstCanBeChosen() {
+        enable();
+        play();
+        post("reloj", 1, builder("Pasta").setUsesChronometer(true)
+                .setWhen(System.currentTimeMillis()));
+        assertTrue(described(), described().startsWith("Pasta"));
+        first(IslandView.First.MUSIC);
+        assertTrue(described(), described().startsWith("Canción"));
+        first(IslandView.First.NEWEST);
+        assertTrue(described(), described().startsWith("Pasta"));
+        StatusBarNotification download =
+                post("tienda", 3, builder("Mapas").setProgress(100, 40, false));
+        assertTrue("lo último: " + described(), described().startsWith("Mapas"));
+        post("reloj", 1, builder("Pasta").setUsesChronometer(true)
+                .setWhen(System.currentTimeMillis()));
+        assertTrue("ponerse al día no es llegar", described().startsWith("Mapas"));
+        for (IslandView.First one : IslandView.First.values()) {
+            first(one);
+            StatusBarNotification call = post("telefono", 2, builder("Ana")
+                    .setCategory(Notification.CATEGORY_CALL).setUsesChronometer(true)
+                    .setWhen(System.currentTimeMillis()));
+            assertTrue(one + ": " + described(), described().startsWith("Ana"));
+            listener.onNotificationRemoved(call, null, 1);
+            idle(1500);
+        }
+        listener.onNotificationRemoved(download, null, 1);
+        idle(1500);
+        assertTrue(described(), described().startsWith("Pasta"));
+        assertNoErrors();
+    }
+
+    private void first(IslandView.First first) {
+        set(e -> e.putString(Prefs.ISLAND_FIRST.key(), first.name()));
+        idle(1500);
+    }
+
+    @Test
+    public void notificationsStayAsLongAsChosen() {
+        enable();
+        set(e -> e.putInt(Prefs.ISLAND_SECONDS.key(), 9));
+        idle(50);
+        assertFalse(bannerFor(message("a", 21, "Hola")));
+        idle(7000); // Más el segundo que ya ha esperado.
+        assertTrue(island().isOpen());
+        idle(2500);
+        assertFalse(island().isOpen());
+        assertNoErrors();
+    }
+
     @Test
     public void chargingPassesByItself() {
         enable();
@@ -333,6 +385,102 @@ public class IslandHookTest {
         send(Intent.ACTION_SCREEN_OFF);
         send(Intent.ACTION_SCREEN_ON);
         assertFalse(island().isOpen());
+        assertNoErrors();
+    }
+
+    /** Una app a la que se le ha dicho que no interrumpa: ni la isla ni Android. */
+    @Test
+    public void anAppCanBeKeptOutOfTheIsland() {
+        rule("a", AppRule.Where.LOCKED);
+        assertFalse("aunque no haya isla", bannerFor(message("a", 20, "Hola")));
+        assertTrue("las demás, igual", bannerFor(message("b", 21, "Hola")));
+        enable();
+        assertFalse(bannerFor(message("a", 20, "Hola")));
+        assertShown(false);
+        assertTrue("lo ha pedido el usuario", banner(message("a", 20, "Hola"), true));
+        keyguard.notifyKeyguardState(true, false);
+        assertTrue("en el bloqueo sí puede", bannerFor(message("a", 20, "Hola")));
+        keyguard.notifyKeyguardState(false, false);
+
+        assertTrue("una alarma", bannerFor(sbn("a", 22, builder("Alarma").setOngoing(false)
+                .setFullScreenIntent(intent("alarma"), true))));
+        assertTrue("una alarma que no puede ocupar la pantalla", bannerFor(sbn("a", 23,
+                builder(null).setOngoing(false).setCategory(Notification.CATEGORY_ALARM))));
+
+        StatusBarNotification download = post("a", 1, builder("Mapas").setProgress(100, 40, false));
+        assertShown(false);
+        StatusBarNotification call = post("a", 2, builder("Ana")
+                .setCategory(Notification.CATEGORY_CALL).setUsesChronometer(true)
+                .setWhen(System.currentTimeMillis()));
+        assertTrue("una llamada pasa siempre", described().startsWith("Ana"));
+        listener.onNotificationRemoved(call, null, 1);
+        idle(1500);
+        assertShown(false);
+        rule("a", AppRule.Where.UNLOCKED);
+        assertTrue("se nota al momento: " + described(), described().startsWith("Mapas"));
+        assertFalse(bannerFor(message("a", 20, "Hola")));
+        assertEquals("cae de la isla", "Ana, Hola", described());
+        listener.onNotificationRemoved(download, null, 1);
+
+        idle(7000);
+        play();
+        idle(1500);
+        assertTrue(described(), described().startsWith("Canción"));
+        rule("musica", AppRule.Where.LOCKED);
+        assertShown(false);
+        assertNoErrors();
+    }
+
+    private void rule(String app, AppRule.Where where) {
+        set(e -> new AppRule(where, 0).put(e, app));
+        idle(1500);
+    }
+
+    /** En el bloqueo lo decide SystemUI; solo se le añade a lo que ya escondía. */
+    @Test
+    public void anAppCanBeKeptOffTheLockScreen() {
+        KeyguardNotificationVisibilityProviderImpl visibility =
+                new KeyguardNotificationVisibilityProviderImpl();
+        NotificationEntry note = new NotificationEntry(message("a", 20, "Hola"));
+        visibility.locked = true;
+        assertFalse(visibility.shouldHideNotification(note));
+        for (AppRule.Where where : AppRule.Where.values()) {
+            rule("a", where);
+            visibility.locked = true;
+            assertEquals(where.name(), where == AppRule.Where.UNLOCKED || where == AppRule.Where.PANEL,
+                    visibility.shouldHideNotification(note));
+            assertFalse("las demás, igual", visibility.shouldHideNotification(
+                    new NotificationEntry(message("b", 21, "Hola"))));
+            visibility.hides = true;
+            assertTrue("lo que Android esconde sigue escondido",
+                    visibility.shouldHideNotification(note));
+            visibility.hides = false;
+            for (String insists : List.of(Notification.CATEGORY_CALL, Notification.CATEGORY_ALARM)) {
+                assertFalse(insists, visibility.shouldHideNotification(new NotificationEntry(
+                        sbn("a", 22, builder("Ana").setCategory(insists)))));
+            }
+            visibility.locked = false;
+            assertFalse("en el panel está siempre", visibility.shouldHideNotification(note));
+        }
+        assertNoErrors();
+
+        visibility.locked = true;
+        assertFalse("si algo no cuadra, se ve", visibility.shouldHideNotification(null));
+        assertTrue(XposedBridge.LOG.toString(), XposedBridge.LOG.stream()
+                .anyMatch(l -> l.contains("Android decides again")));
+    }
+
+    /** La app enseña primero las que acaban de avisar. */
+    @Test
+    public void theAppLearnsWhichOnesNotifiedLast() {
+        long now = System.currentTimeMillis();
+        for (String app : List.of("vieja", "nueva")) {
+            listener.onNotificationPosted(new StatusBarNotification(app, app, 1, null, 10_001, 1, 0,
+                    builder("Hola").build(), Process.myUserHandle(),
+                    now + (app.equals("nueva") ? 60_000 : 30_000)), null);
+        }
+        set(e -> { });
+        assertEquals(List.of("nueva", "vieja"), SettingsProvider.recentApps.subList(0, 2));
         assertNoErrors();
     }
 

@@ -2,6 +2,8 @@
 <resources>
     <color name="on_primary_container">@android:color/system_on_primary_container_dark</color>
     <color name="on_secondary_container">@android:color/system_on_secondary_container_dark</color>
+    <color name="yellow_back">#FCBD00</color>
+    <color name="red_back">#FFB4AB</color>
     <color name="orange_back">#FFB683</color>
     <color name="pink_back">#FFAEE4</color>
     <color name="purple_back">#D9BAFD</color>

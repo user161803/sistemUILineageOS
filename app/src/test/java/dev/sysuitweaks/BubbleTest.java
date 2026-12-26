@@ -452,6 +452,21 @@ public class BubbleTest {
         settle();
         said = (BubbleView.Item) XposedHelpers.getObjectField(bubble(), "announced");
         assertEquals("Luis", said.text());
+
+        // Con el color que se le haya puesto a su app; después, como siempre.
+        idle(5000);
+        settle();
+        int usual = inside(draw());
+        set(e -> new AppRule(AppRule.Where.EVERYWHERE, 0xFFFF453A).put(e, "app.d"));
+        post("d", "Marta", false);
+        settle();
+        int tinted = inside(draw());
+        assertTrue(Integer.toHexString(usual) + " → " + Integer.toHexString(tinted),
+                Color.red(tinted) - Color.blue(tinted) > Color.red(usual) - Color.blue(usual) + 15);
+        save("bubble_announcing_color");
+        idle(5000);
+        settle();
+        assertEquals(usual, inside(draw()));
         assertNoErrors();
     }
 
@@ -706,6 +721,13 @@ public class BubbleTest {
             throw new AssertionError(e);
         }
         idle(32);
+    }
+
+    /** El fondo de la burbuja, junto al borde de arriba: ahí no hay texto ni iconos. */
+    private int inside(Bitmap drawn) {
+        int[] at = new int[2];
+        bubble().getLocationInWindow(at);
+        return drawn.getPixel(at[0] + bubble().getWidth() / 2, at[1] + 8);
     }
 
     private Bitmap draw() {
