@@ -33,6 +33,9 @@ public final class NoteCard extends GradientDrawable {
     /** Lo que se hunde al pulsarla. */
     private static final float SUNK = 0.03f;
 
+    /** Con esta altura ya no se ve nada, y con esta se ve del todo. */
+    private static final int FLAT_DP = 12;
+    private static final int WHOLE_DP = 36;
     /** La opacidad de su texto más flojo. */
     private static final float SOFT = 0.8f;
 
@@ -48,6 +51,8 @@ public final class NoteCard extends GradientDrawable {
 
     private Scenery scenery;
     private float awake = 1f;
+    private float fade = 1f;
+    private int limit;
     private Shader frost;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path path = new Path();
@@ -107,6 +112,39 @@ public final class NoteCard extends GradientDrawable {
         if (this.awake == awake) return;
         this.awake = awake;
         view.invalidate();
+    }
+
+    /** @param fade 0..1, cuánto se ve */
+    public void setFade(float fade) {
+        if (this.fade == fade) return;
+        this.fade = fade;
+        view.invalidate();
+    }
+
+    /** @param limit lo más alta que puede ser, en píxeles; 0 o menos si no hay límite */
+    public void setLimit(int limit) {
+        if (this.limit == limit) return;
+        this.limit = limit;
+        view.invalidate();
+    }
+
+    @Override
+    public void setBounds(int left, int top, int right, int bottom) {
+        super.setBounds(left, top, right, limit > 0 ? Math.min(bottom, top + limit) : bottom);
+    }
+
+    /** Se viste igual que otra; las esquinas son cosa suya. */
+    public void take(NoteCard other) {
+        settings = other.settings;
+        given = other.given;
+        app = other.app;
+        chosen = other.chosen;
+        own = other.own;
+        lined = other.lined;
+        if (scenery != other.scenery) frost = null;
+        scenery = other.scenery;
+        awake = other.awake;
+        dress();
     }
 
     /** @return si hay que volver a pintarla porque el fondo que enseña ya no es el que tiene detrás */
@@ -172,6 +210,22 @@ public final class NoteCard extends GradientDrawable {
 
     @Override
     public void draw(Canvas canvas) {
+        // A las que no caben, Android las aplasta hasta dejarlas en nada: solo se vería la línea, como una raya.
+        float density = view.getResources().getDisplayMetrics().density;
+        float room = (getBounds().height() / density - FLAT_DP) / (WHOLE_DP - FLAT_DP);
+        float shown = fade * Math.max(0f, Math.min(1f, room));
+        if (shown <= 0f) return;
+        if (shown >= 1f) {
+            paint(canvas);
+            return;
+        }
+        shape.set(getBounds());
+        int layer = canvas.saveLayerAlpha(shape, Math.round(255 * shown));
+        paint(canvas);
+        canvas.restoreToCount(layer);
+    }
+
+    private void paint(Canvas canvas) {
         if (isFrosted()) {
             shape.set(getBounds());
             path.rewind();
@@ -222,9 +276,10 @@ public final class NoteCard extends GradientDrawable {
         arrived = 1f - (1f - arrived) * (1f - arrived);
         float scale = (SMALLEST + (1f - SMALLEST) * arrived) * (1f - SUNK * pressed);
         if (arrived >= 1f && pressed == 0f) return false;
-        float x = card.getX() + card.getWidth() / 2f;
+        // Se aplica con la vista ya en su sitio, pero antes de moverla.
+        float x = card.getTranslationX() + card.getWidth() / 2f;
         // Llegan desde arriba, que es de donde salen; al pulsarlas se hunden por el centro.
-        float y = card.getY() + (arrived < 1f ? 0f : card.getHeight() / 2f);
+        float y = card.getTranslationY() + (arrived < 1f ? 0f : card.getHeight() / 2f);
         out.setScale(scale, scale, x, y);
         out.postTranslate(0f, -(1f - arrived) * RISE_DP
                 * card.getResources().getDisplayMetrics().density);

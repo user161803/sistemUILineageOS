@@ -12,6 +12,7 @@ import android.app.Notification;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Matrix;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
 import android.os.Bundle;
@@ -21,6 +22,7 @@ import android.service.notification.NotificationListenerService.Ranking;
 import android.service.notification.StatusBarNotification;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
 import com.android.systemui.statusbar.NotificationShelf;
@@ -154,14 +156,17 @@ public class PanelHookTest {
         assertNoErrors();
     }
 
-    /** Las de un grupo siguen juntas, y las que traen su propio color lo conservan. */
+    /** Las de los montones de Android siguen juntas, y las que traen su propio color lo conservan. */
     @Test
     public void whatBelongsToAndroidStays() {
         enable();
         ExpandableNotificationRow child = post("a", GREEN);
+        child.mNotificationParent = post("bundle", GREEN);
+        child.mNotificationParent.mIsBundle = true;
         child.setIsChildInGroup(true);
         assertNotNull(card(child));
         assertRound(child, 0f);
+        child.mNotificationParent = null;
         child.setIsChildInGroup(false);
         assertRound(child, 1f);
 
@@ -213,6 +218,47 @@ public class PanelHookTest {
     }
 
     @Test
+    public void theHiddenOnesDoNotStayHalfway() {
+        enable();
+        ExpandableNotificationRow first = post("a", GREEN);
+        ExpandableNotificationRow below = post("b", GREEN);
+        ExpandableNotificationRow moved = post("c", GREEN);
+        open(1f);
+        // Al cerrarse, Android deja de enseñar las de abajo antes de que acabe.
+        open(0.4f);
+        assertTrue(scale(below) < 1f);
+        below.setVisibility(View.INVISIBLE);
+        ((ViewGroup) moved.getParent()).removeView(moved);
+        open(0f);
+        open(0.5f);
+        assertTrue("lista para cuando se vea", scale(below) > scale(first) - 0.1f);
+        open(1f);
+        below.setVisibility(View.VISIBLE);
+        assertNull("al bajar por la lista sale entera", below.getAnimationMatrix());
+        assertNull("la que ya no es de la lista, también", moved.getAnimationMatrix());
+        assertNoErrors();
+    }
+
+    @Test
+    public void theyFollowTheListWhileItIsHalfOpen() {
+        enable();
+        ExpandableNotificationRow row = post("a", GREEN);
+        open(0.5f);
+        float before = top(row);
+        row.setTranslationY(300f);
+        open(0.5f);
+        assertEquals("se encoge donde está ahora", before + 300f, top(row), 0.5f);
+        assertNoErrors();
+    }
+
+    /** @return dónde se ve la parte de arriba */
+    private static float top(View row) {
+        float[] point = {0f, row.getTranslationY()};
+        row.getAnimationMatrix().mapPoints(point);
+        return point[1];
+    }
+
+    @Test
     public void theySinkWhenPressed() {
         enable();
         ExpandableNotificationRow row = post("a", GREEN);
@@ -228,6 +274,132 @@ public class PanelHookTest {
         press(row, MotionEvent.ACTION_DOWN);
         idle(300);
         assertNull("un grupo abierto no se hunde entero", row.getAnimationMatrix());
+        assertNoErrors();
+    }
+
+    @Test
+    public void anOpenGroupComesApartWithTheTouch() throws Exception {
+        enable();
+        ExpandableNotificationRow group = post("group", GREEN);
+        ExpandableNotificationRow first = row("first", GREEN);
+        ExpandableNotificationRow last = row("last", GREEN);
+        group.group(first, last);
+        open(1f);
+        idle(500);
+        ExpandableNotificationRow.Children inside = group.mChildrenContainer;
+        assertFilled(1f, group);
+        assertFilled(0f, first, last);
+        assertNull(inside.mGroupHeader.background);
+        assertEquals(Math.round(4 * density), inside.mDividerHeight);
+
+        // Android no cambia los fondos hasta que ha terminado de estirarlo: aquí ya se están separando.
+        group.open(true, true);
+        first.setTranslationY(120);
+        idle(100);
+        float half = fade(first);
+        assertTrue("" + half, half > 0.2f && half < 0.95f);
+        assertFilled(1f - half, group);
+        assertFilled(half, last);
+        NoteCard head = (NoteCard) inside.mGroupHeader.background;
+        head.setBounds(0, 0, 1000, 170);
+        assertEquals("la cabecera no pisa a la primera", 120 - inside.mDividerHeight,
+                head.getBounds().height());
+        first.setTranslationY(190);
+        idle(1500);
+        group.open(true, false);
+        idle(500);
+        assertFilled(0f, group);
+        assertFilled(1f, first, last);
+        assertRound(first, 1f);
+        assertRound(last, 1f);
+        assertTrue("la cabecera, vestida", inside.mGroupHeader.background instanceof NoteCard);
+        assertEquals(first.mRoundableState.maxRadius,
+                inside.mGroupHeaderWrapper.mRoundableState.maxRadius, 0f);
+        assertNoErrors();
+    }
+
+    @Test
+    public void aGroupComesBackTogetherWithoutJumps() {
+        enable();
+        ExpandableNotificationRow group = post("group", GREEN);
+        ExpandableNotificationRow child = row("child", GREEN);
+        group.group(child);
+        open(1f);
+        group.open(true, false);
+        idle(1500);
+        assertFilled(1f, child);
+
+        group.open(false, true);
+        assertEquals("no pierde el fondo de golpe", View.VISIBLE,
+                child.mBackgroundNormal.getVisibility());
+        float before = fade(child);
+        for (int i = 0; i < 40; i++) {
+            idle(16);
+            float now = fade(child);
+            assertTrue(before + " " + now, now <= before && before - now < 0.25f);
+            before = now;
+            // Android puede volver a decidirlo a medias.
+            if (i == 5) group.updateBackgroundTint();
+        }
+        idle(1000);
+        group.open(false, false);
+        assertFilled("al terminar no vuelve a salir", 0f, child);
+        assertFilled(1f, group);
+        assertNull(group.mChildrenContainer.mGroupHeader.background);
+        idle(200);
+        assertFilled(0f, child);
+
+        // La que sale del grupo vuelve a llevar la suya.
+        group.mChildrenContainer.mAttachedChildren.remove(child);
+        child.mNotificationParent = null;
+        child.setIsChildInGroup(false);
+        assertFilled(1f, child);
+        assertNoErrors();
+    }
+
+    private static void assertFilled(float expected, ExpandableNotificationRow... rows) {
+        for (ExpandableNotificationRow row : rows) assertFilled(null, expected, row);
+    }
+
+    private static void assertFilled(String why, float expected, ExpandableNotificationRow row) {
+        assertEquals(why, expected, fade(row), 0.01f);
+        assertEquals(why, expected > 0f ? View.VISIBLE : View.INVISIBLE,
+                row.mBackgroundNormal.getVisibility());
+    }
+
+    private static float fade(ExpandableNotificationRow row) {
+        return ReflectionHelpers.getField(card(row), "fade");
+    }
+
+    @Test
+    public void anOpenGroupGoesBackToAndroid() {
+        enable();
+        ExpandableNotificationRow group = post("group", GREEN);
+        ExpandableNotificationRow child = row("child", GREEN);
+        group.group(child);
+        open(1f);
+        group.open(true, false);
+        idle(1500);
+        set(e -> e.putInt(Prefs.PANEL_ENABLED.key(), 0));
+        idle(100);
+        ExpandableNotificationRow.Children inside = group.mChildrenContainer;
+        assertNull(card(group));
+        assertEquals(View.INVISIBLE, group.mBackgroundNormal.getVisibility());
+        assertEquals(View.VISIBLE, child.mBackgroundNormal.getVisibility());
+        assertTrue(inside.mGroupHeader.background instanceof ColorDrawable);
+        assertEquals(ExpandableNotificationRow.Children.USUAL_GAP, inside.mDividerHeight);
+        assertNoErrors();
+    }
+
+    @Test
+    public void aTouchNobodyTakesDoesNotSinkIt() {
+        enable();
+        ExpandableNotificationRow row = post("a", GREEN);
+        row.setClickable(false);
+        open(1f);
+        press(row, MotionEvent.ACTION_DOWN);
+        idle(300);
+        assertNull(row.getAnimationMatrix());
         assertNoErrors();
     }
 

@@ -64,10 +64,16 @@ final class PanelHook implements ViewTreeObserver.OnPreDrawListener {
         final WeakReference<View> view;
         final Glide press = Glide.fraction(this::redraw);
         final Matrix matrix = new Matrix();
+        final OpenGroup group;
         boolean posed;
 
         Card(View view) {
             this.view = new WeakReference<>(view);
+            group = new OpenGroup(view, () -> guard(this::fade));
+        }
+
+        private void fade() {
+            group.show();
         }
 
         private void redraw() {
@@ -136,6 +142,8 @@ final class PanelHook implements ViewTreeObserver.OnPreDrawListener {
             for (View view : cards.keySet()) {
                 NoteCard dressed = card(view);
                 if (dressed != null) dressed.recolor();
+                NoteCard head = cards.get(view).group.head();
+                if (head != null) head.recolor();
             }
         }));
 
@@ -150,8 +158,9 @@ final class PanelHook implements ViewTreeObserver.OnPreDrawListener {
         optional("sink when pressed", () -> XposedBridge.hookAllMethods(
                 card, "dispatchTouchEvent", new XC_MethodHook() {
             @Override
-            protected void beforeHookedMethod(MethodHookParam param) {
-                if (on) guard(() -> touch((View) param.thisObject, (MotionEvent) param.args[0]));
+            protected void afterHookedMethod(MethodHookParam param) {
+                if (on) guard(() -> touch((View) param.thisObject, (MotionEvent) param.args[0],
+                        Boolean.TRUE.equals(param.getResult())));
             }
         }));
         optional("the motion of the style", () -> springs(loader));
@@ -252,6 +261,7 @@ final class PanelHook implements ViewTreeObserver.OnPreDrawListener {
         NoteCard card = layers.getDrawable(0) instanceof NoteCard found ? found : null;
         if (!isDressed(view)) {
             if (card == null) return;
+            if (isRow(view)) moving.group.undo(view);
             layers.setDrawable(0, card.original);
             repaint(background);
             round(view, false);
@@ -277,6 +287,15 @@ final class PanelHook implements ViewTreeObserver.OnPreDrawListener {
         card.setSettings(settings);
         if (isNew) repaint(background);
         round(view, true);
+        if (isRow(view)) {
+            moving.group.update(view, card, Prefs.PANEL_SPLIT.get(settings), corner(),
+                    Prefs.MOTION.get(settings).pace());
+            // Las de dentro no deciden: van con su grupo.
+            View parent = OpenGroup.of(view);
+            Card group = parent == null ? null : cards.get(parent);
+            if (group != null && group.group.isDressed()) group.group.show();
+            else if (!moving.group.isDressed()) OpenGroup.restore(view);
+        }
     }
 
     /** Que Android vuelva a darle su color y su forma a lo que haya ahora. */
@@ -286,10 +305,7 @@ final class PanelHook implements ViewTreeObserver.OnPreDrawListener {
         XposedHelpers.callMethod(background, "updateBackgroundRadii");
     }
 
-    /**
-     * Las esquinas se piden como las piden las partes de SystemUI: así también recortan lo de dentro.
-     * Las de un grupo abierto siguen juntas, como en Android.
-     */
+    /** Las esquinas se piden como las piden las partes de SystemUI: así también recortan lo de dentro. */
     private void round(View view, boolean dressed) {
         Object state = XposedHelpers.getObjectField(view, "mRoundableState");
         float radius = (float) XposedHelpers.callMethod(view, "calculateMaxRadius");
@@ -297,7 +313,7 @@ final class PanelHook implements ViewTreeObserver.OnPreDrawListener {
             XposedHelpers.setFloatField(state, "maxRadius", radius);
             XposedHelpers.callMethod(view, "applyRoundnessAndInvalidate");
         }
-        boolean alone = dressed && Prefs.PANEL_SPLIT.get(settings) && !isInGroup(view)
+        boolean alone = dressed && Prefs.PANEL_SPLIT.get(settings) && !isInBundle(view)
                 && notification(view) != null;
         try {
             for (Method round : rounds) round.invoke(view, alone ? 1f : 0f, source, false);
@@ -311,8 +327,11 @@ final class PanelHook implements ViewTreeObserver.OnPreDrawListener {
                 .getDisplayMetrics().density);
     }
 
-    private static boolean isInGroup(View view) {
-        return isRow(view) && (boolean) XposedHelpers.callMethod(view, "isChildInGroup");
+    /** En los montones que hace Android con las de poca importancia, que siguen juntas. */
+    private static boolean isInBundle(View view) {
+        if (!isRow(view) || !(boolean) XposedHelpers.callMethod(view, "isChildInGroup")) return false;
+        Object parent = XposedHelpers.getObjectField(view, "mNotificationParent");
+        return parent != null && XposedHelpers.getBooleanField(parent, "mIsBundle");
     }
 
     private static boolean isRow(View view) {
@@ -385,35 +404,47 @@ final class PanelHook implements ViewTreeObserver.OnPreDrawListener {
             space();
             dressAll();
         }
-        boolean moved = now != opened;
+        boolean arrived = now != opened && (now == 0f || now == 1f);
         opened = now;
-        if (moved) {
+        if (now > 0f && now < 1f) {
+            // También las que no se ven: Android las puede enseñar en este mismo fotograma, después de esto.
             int index = 0;
             for (int i = 0; i < stack.getChildCount(); i++) {
                 View view = stack.getChildAt(i);
                 Card card = cards.get(view);
-                if (card == null || view.getVisibility() != View.VISIBLE) continue;
-                pose(view, card, now, index++);
+                if (card == null) continue;
+                pose(view, card, now, index);
+                if (view.getVisibility() == View.VISIBLE) index++;
             }
+        } else if (arrived) {
+            // Todas, estén donde estén: a la que se quede a medias no la vuelve a mover nadie.
+            cards.forEach((view, card) -> {
+                if (card.posed) pose(view, card, now, 0);
+            });
+        }
+        for (int i = 0; i < stack.getChildCount(); i++) {
+            Card card = cards.get(stack.getChildAt(i));
+            if (card != null) card.group.follow();
         }
         if (onKeyguard) {
             float awake = 1f - XposedHelpers.getFloatField(ambient, "mDozeAmount");
-            for (View view : cards.keySet()) {
-                if (view.isShown()) settle(view, awake);
-            }
+            cards.forEach((view, moving) -> {
+                if (!view.isShown()) return;
+                settle(card(view), awake);
+                settle(moving.group.head(), awake);
+            });
         }
     }
 
     /** En el bloqueo enseñan el fondo de pantalla que tienen detrás: si se mueven, cambia. */
-    private static void settle(View view, float awake) {
-        NoteCard card = card(view);
+    private static void settle(NoteCard card, float awake) {
         if (card == null) return;
         card.setAwake(awake);
         if (card.hasMoved()) card.view.invalidate();
     }
 
     /** @return la que se le ha puesto, o null si lleva la de Android */
-    private static NoteCard card(View view) {
+    static NoteCard card(View view) {
         Object background = XposedHelpers.getObjectField(view, "mBackgroundNormal");
         return background != null
                 && XposedHelpers.getObjectField(background, "mBackground") instanceof LayerDrawable all
@@ -443,14 +474,15 @@ final class PanelHook implements ViewTreeObserver.OnPreDrawListener {
         return isRow(view) && (boolean) XposedHelpers.callMethod(view, "isPinned");
     }
 
-    private void touch(View view, MotionEvent event) {
+    /** @param taken si lo ha querido ella o algo de dentro; si no, no se le dirá cuándo se levanta el dedo */
+    private void touch(View view, MotionEvent event, boolean taken) {
         Card card = cards.get(view);
         if (card == null) return;
         Motion motion = Prefs.MOTION.get(settings);
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN -> {
                 // En un grupo abierto se pulsa la de dentro, no el grupo entero.
-                if (!isDressed(view) || isRow(view)
+                if (!taken || !isDressed(view) || isRow(view)
                         && (boolean) XposedHelpers.callMethod(view, "isSummaryWithChildren")
                         && (boolean) XposedHelpers.callMethod(view, "isGroupExpanded")) return;
                 card.press.springTo(1f, PRESS_MS * motion.pace());

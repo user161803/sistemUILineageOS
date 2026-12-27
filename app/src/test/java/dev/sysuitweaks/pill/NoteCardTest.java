@@ -11,6 +11,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
+import org.robolectric.RuntimeEnvironment;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.FrameLayout;
@@ -156,15 +157,37 @@ public class NoteCardTest {
         assertFalse(NoteCard.pose(pose, view, 1f, 3, 0f));
         assertTrue(pose.isIdentity());
         assertTrue(NoteCard.pose(pose, view, 1f, 0, 1f));
-        float[] center = {540f, 595f};
+        // Android la aplica después de poner la vista en su sitio, pero antes de moverla.
+        float[] center = {498f, 595f};
         pose.mapPoints(center);
-        assertArrayEquals("pulsada se hunde por el centro", new float[] {540f, 595f}, center, 0.01f);
+        assertArrayEquals("pulsada se hunde por el centro", new float[] {498f, 595f}, center, 0.01f);
         float before = 0f;
         for (float open = 0f; open <= 1f; open += 0.05f) {
             NoteCard.pose(pose, view, open, 2, 0f);
             float width = pose.mapRadius(1f);
             assertTrue("siempre a más, sin dar la vuelta", width >= before);
             before = width;
+        }
+    }
+
+    /** Android aplasta hasta dejar en nada a la que ya no cabe: que no quede su línea, como una raya. */
+    @Test
+    public void whatHasNoRoomIsNotSeen() {
+        Bundle settings = new Bundle();
+        View view = new View(RuntimeEnvironment.getApplication());
+        NoteCard card = card(view, 0xFF1B1B1F, settings);
+        float density = view.getResources().getDisplayMetrics().density;
+        int before = -1;
+        for (int height : new int[] {4, 11, 20, 28, 36, 72}) {
+            int tall = Math.round(height * density);
+            Bitmap seen = Bitmap.createBitmap(400, tall, Bitmap.Config.ARGB_8888);
+            card.setBounds(0, 0, 400, tall);
+            card.draw(new Canvas(seen));
+            int alpha = Color.alpha(seen.getPixel(200, tall / 2));
+            if (height < 12) assertEquals(0, alpha);
+            else if (height <= 36) assertTrue(height + ": " + alpha, alpha > before);
+            else assertEquals(before, alpha);
+            before = alpha;
         }
     }
 

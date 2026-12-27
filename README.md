@@ -192,6 +192,9 @@ top, with the color of the app coming up from the bottom, the corners and the ou
 space between them. They arrive one after another as the panel comes down, sink a little under your finger, and
 make room for each other with the style's motion.
 
+An open group comes apart into cards of its own, one for the header and one for each notification, a bit closer
+together than the rest.
+
 Only the card changes. What's inside, groups, conversations, replies, buttons and swipes are Android's, and a
 notification that brings its own background keeps it. So is the blur: Android already blurs the whole panel once,
 and the cards just let it through, so there is nothing extra to blur. When Android turns it off, for example to
