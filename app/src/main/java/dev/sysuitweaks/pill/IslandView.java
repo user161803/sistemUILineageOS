@@ -234,6 +234,7 @@ public final class IslandView extends FrameLayout {
     private final Pulse pulse = new Pulse(this);
     private final Artwork artwork = new Artwork(this, this::recolor);
     private final Equalizer equalizer = new Equalizer(this, BEAT_MS);
+    private final FaceScan scan = new FaceScan(this, this::changed);
 
     private final Handle handle;
     private final LinearLayout body;
@@ -600,6 +601,9 @@ public final class IslandView extends FrameLayout {
                 && (other || !next.text().equals(main.text()))) {
             shake.set(0f);
             shake.kick(SHAKE_PER_SECOND / pace, SHAKE_MS * pace, motion.damping(SHAKE_BOUNCE));
+        }
+        if (wanted && next.kind() == Happening.Kind.FACE) {
+            scan.show(next.look(), other || !isOut(), pace);
         }
         if (isOpen && isShown() && isOtherSong(main, next)) {
             flip.set(0f);
@@ -1080,8 +1084,9 @@ public final class IslandView extends FrameLayout {
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
             if (main == null || !wanted()) return;
-            Spoken.button(info);
             info.setContentDescription(describe(main)); // El reloj sigue corriendo.
+            if (!main.kind().opens()) return;
+            Spoken.button(info);
             info.setClickable(true);
             if (isOpen) {
                 if (leads(main)) Spoken.says(info, AccessibilityNodeInfo.ACTION_CLICK, "Open the app");
@@ -1153,7 +1158,7 @@ public final class IslandView extends FrameLayout {
     }
 
     private void act(Prefs.EnumPref<Gesture> gesture, Happening what) {
-        if (!wanted()) return;
+        if (!wanted() || !what.kind().opens()) return;
         Gesture meant = meant(gesture, what);
         if (meant == Gesture.NOTHING) return;
         performHapticFeedback(gesture == Prefs.ISLAND_HOLD ? HapticFeedbackConstants.LONG_PRESS
@@ -1209,6 +1214,7 @@ public final class IslandView extends FrameLayout {
 
     private int color(Happening item) {
         if (item.kind() == Happening.Kind.MUSIC) return artwork.palette.main();
+        if (item.kind() == Happening.Kind.FACE) return scan.color();
         return chosen(item) != 0 ? chosen(item) : item.color();
     }
 
@@ -1260,7 +1266,7 @@ public final class IslandView extends FrameLayout {
         if (!both && apart.get() <= 0f) second = null;
         boolean moving = false;
         for (Glide glide : all) moving |= glide.isMoving();
-        hurry(moving);
+        hurry(moving || scan.isMoving());
         invalidate();
         rest();
     }
@@ -1545,10 +1551,19 @@ public final class IslandView extends FrameLayout {
         }
         float right = compact.right - dp(INSET_DP);
         glyph.set(right - size, y - size / 2f, right, y + size / 2f);
-        if (item.track() != null) drawBeat(canvas, item, alpha);
-        else if (item.progress() >= 0f) drawRing(canvas, item, alpha, 0f);
-        else drawDot(canvas, color(item), glyph.centerX(), y, size / 5f,
+        if (item.track() != null) {
+            drawBeat(canvas, item, alpha);
+        } else if (item.kind() == Happening.Kind.FACE) {
+            canvas.save();
+            canvas.translate(glyph.left, glyph.top);
+            scan.drawMark(canvas, size, alpha, wanted());
+            canvas.restore();
+        } else if (item.progress() >= 0f) {
+            drawRing(canvas, item, alpha, 0f);
+        } else {
+            drawDot(canvas, color(item), glyph.centerX(), y, size / 5f,
                     item.kind() == Happening.Kind.RINGING, alpha);
+        }
     }
 
     /** Lo que la tarjeta lleva dibujado a los lados del texto. */
@@ -1663,6 +1678,7 @@ public final class IslandView extends FrameLayout {
                 drawDot(canvas, color, size / 2f, size / 2f, size / 4f, true, alpha);
             }
             case PROGRESS, NOTE -> drawIcon(canvas, item, 0f, size, alpha);
+            case FACE -> scan.drawFace(canvas, size, alpha, wanted());
             default -> {
                 paint.setColor(PillView.withAlpha(color, 0.25f * alpha));
                 canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint);
@@ -1867,7 +1883,7 @@ public final class IslandView extends FrameLayout {
     }
 
     private void expand(Happening what) {
-        if (!wanted()) return;
+        if (!wanted() || !what.kind().opens()) return;
         if (!what.isSameAs(main)) {
             chosen = what.key();
             arrange(true);

@@ -187,12 +187,14 @@
     <string name="volume_color">Color</string>
     <string name="volume_length">Length: %1$d</string>
     <string name="island_title">Island</string>
-    <string name="island_enabled">Island around the camera while the phone is unlocked</string>
+    <string name="island_enabled">Island around the camera</string>
     <string name="island_music">Show what\'s playing</string>
     <string name="island_notes">Show calls, timers, recordings and downloads</string>
     <string name="island_banners">Drop notifications and calls from the island instead of the Android banner</string>
     <string name="island_torch">Show the flashlight while it\'s on, with its brightness</string>
     <string name="island_notices">Show changes to Bluetooth, ringer, Do Not Disturb and airplane mode</string>
+    <string name="island_locked">Also on the lock screen, for what isn\'t shown there: the flashlight and those changes</string>
+    <string name="island_face">Show Face Unlock on the lock screen while it looks for you</string>
     <string name="island_charging">Show when charging starts</string>
     <string name="island_chips">Remove from the status bar what the island already shows</string>
     <string name="island_brackets">A bracket on each side of the island</string>

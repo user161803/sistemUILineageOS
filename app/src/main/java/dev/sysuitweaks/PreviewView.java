@@ -284,7 +284,10 @@ public final class PreviewView extends FrameLayout {
         island.setSlowdown(slowdown);
     }
 
-    /** Aparece, se abre, se cierra y avisa de la carga; con lo que esté activado. */
+    /**
+     * Aparece, se abre, se cierra y avisa de la carga; y luego, en el bloqueo, busca la cara y enseña la
+     * linterna. Con lo que esté activado.
+     */
     private void showIsland(Bundle settings, int slowdown) {
         unlocked(settings, slowdown);
         if (!Prefs.ISLAND_ENABLED.get(settings)) return;
@@ -298,6 +301,26 @@ public final class PreviewView extends FrameLayout {
         if (Prefs.ISLAND_CHARGING.get(settings)) {
             postDelayed(charge, music ? 3500 + 1500L * slowdown : 300);
         }
+        if (!Prefs.ISLAND_LOCKED.get(settings)) return;
+        long unlocked = (music ? 3700 + 1500L * slowdown : 0)
+                + (Prefs.ISLAND_CHARGING.get(settings) ? 1800 : 0);
+        later(unlocked, () -> island.setItems(List.of()));
+        later(unlocked + 500L * slowdown, () -> lockWithIsland(settings, slowdown));
+    }
+
+    private void lockWithIsland(Bundle settings, int slowdown) {
+        home.setAlpha(0f);
+        clock.setVisibility(VISIBLE);
+        for (View side : sides) side.setVisibility(VISIBLE);
+        Happening light = Happening.torch(0.6f, icon("ic_qs_flashlight"), () -> { });
+        List<Happening> lasts = Prefs.ISLAND_TORCH.get(settings) ? List.of(light) : List.of();
+        if (!Prefs.ISLAND_FACE.get(settings)) {
+            later(300, () -> island.setItems(lasts));
+            return;
+        }
+        later(300, () -> island.setItems(List.of(Happening.face(Happening.Look.LOOKING))));
+        later(1700, () -> island.setItems(List.of(Happening.face(Happening.Look.KNOWN))));
+        later(2900 + 300L * slowdown, () -> island.setItems(lasts));
     }
 
     /** Como si se pulsara tres veces el botón de subir; después se tira de él. */

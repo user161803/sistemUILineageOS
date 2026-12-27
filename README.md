@@ -2,7 +2,7 @@
 
 Xposed module that customizes SystemUI on **LineageOS 24 (Android 17)**. It changes the unlock
 animations, adds a pill with what's playing and a bubble with your notifications to the lock screen, and
-puts an island around the camera while the phone is unlocked:
+puts an island around the camera:
 
 | Part | Styles | Settings |
 |---|---|---|
@@ -126,6 +126,22 @@ for sharing or casting the screen always stay.
 It's a window of SystemUI itself: no permissions, no service, no permanent notification. The idea and the way
 it moves come from Droidbubble, part of [droidtools](https://github.com/Velocity081/droidtools): same timings
 and bounces; the code is our own.
+
+### On the lock screen
+
+The island is there too, but only with what the lock screen doesn't already show: the flashlight, with its
+brightness and a button to turn it off, and those brief changes to Bluetooth, the ringer, Do Not Disturb or
+airplane mode. Music, notifications and charging have their own place there, so they aren't repeated.
+
+If the phone has Face Unlock, the island also shows it working: a face that looks around while Android looks for
+you, and then a green check or a red shake of the head. It only appears if the search takes a moment, so
+unlocking with your finger doesn't make it flicker, and it just goes away if nobody is there. It only reads how
+Android's own search is going; it doesn't change it or see the camera.
+
+It's a view inside the lock screen's own window, above the PIN too. It hides with the screen off, on the
+always-on display and while the panel or Quick Settings come down. When you unlock with the flashlight on, the
+usual island is already underneath, so nothing moves. Both the lock screen and Face Unlock can be turned off on
+their own.
 
 ## Volume
 
