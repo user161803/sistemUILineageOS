@@ -97,7 +97,7 @@ public class BreakerTest {
         assertFalse(new Breaker(systemUi).isOpen());
         XposedBridge.LOG.clear();
         load();
-        assertEquals(15, XposedBridge.LOG.stream().filter(l -> l.contains(": active: ")).count());
+        assertEquals(16, XposedBridge.LOG.stream().filter(l -> l.contains(": active: ")).count());
         await(() -> !SettingsProviderAccess.paused());
     }
 
@@ -109,7 +109,7 @@ public class BreakerTest {
         launcher.deviceProtectedDataDir = Files.createTempDirectory("launcher").toString();
         for (int i = 3; i > 0; i--) crash(LAUNCHER, ApplicationExitInfo.REASON_CRASH, 10_000L * i);
         load();
-        assertEquals(15, XposedBridge.LOG.stream().filter(l -> l.contains(": active: ")).count());
+        assertEquals(16, XposedBridge.LOG.stream().filter(l -> l.contains(": active: ")).count());
         // Aquí comparten la app, que solo puede creer que la llama uno.
         await(() -> XposedBridge.LOG.stream().anyMatch(l -> l.contains("settings read")));
         XposedBridge.LOG.clear();

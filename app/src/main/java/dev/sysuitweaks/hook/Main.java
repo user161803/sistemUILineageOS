@@ -54,6 +54,7 @@ public final class Main implements IXposedHookLoadPackage {
         install("PIN and pattern", () -> new BouncerHook().install(lpp.classLoader));
         install("PIN pad", () -> new PinHook().install(lpp.classLoader));
         install("pill", () -> new PillHook().install(lpp.classLoader));
+        install("fingerprint icon", () -> new FingerprintHook().install(lpp.classLoader));
         install("lock screen shortcuts", () -> new ShortcutsHook().install(lpp.classLoader));
         install("island", () -> new IslandHook().install(lpp.classLoader));
         install("volume", () -> new VolumeHook().install(lpp.classLoader));

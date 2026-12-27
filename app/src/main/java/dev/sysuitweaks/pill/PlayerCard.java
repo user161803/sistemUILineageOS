@@ -528,7 +528,10 @@ public final class PlayerCard extends LinearLayout {
         super.dispatchDraw(canvas);
         if (fingerprint != null && progress > 0f) {
             canvas.translate(fingerprint.getX(), fingerprint.getY());
-            canvas.saveLayerAlpha(0f, 0f, fingerprint.getWidth(), fingerprint.getHeight(),
+            // Lo que rodea al dedo se sale de la vista.
+            float around = fingerprint.getWidth() / 2f;
+            canvas.saveLayerAlpha(-around, -around, fingerprint.getWidth() + around,
+                    fingerprint.getHeight() + around,
                     Math.round(255 * progress * fingerprint.getAlpha()));
             fingerprint.draw(canvas);
         }

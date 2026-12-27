@@ -47,6 +47,8 @@ import dev.sysuitweaks.pill.IslandView;
 import dev.sysuitweaks.pill.Loudness;
 import dev.sysuitweaks.pill.MainColor;
 import dev.sysuitweaks.pill.PillView;
+import dev.sysuitweaks.pill.PrintStyle;
+import dev.sysuitweaks.pill.PrintView;
 import dev.sysuitweaks.pill.PlayerCard;
 import dev.sysuitweaks.pill.PlayerSheet;
 import dev.sysuitweaks.pill.Scenery;
@@ -64,6 +66,10 @@ public final class PreviewView extends FrameLayout {
     private static final int SHORTCUTS_WIDTH_DP = 283;
     private static final int SHORTCUTS_HEIGHT_DP = 433;
     private static final int SHORTCUTS_BOTTOM_DP = 24;
+    /** El sensor, y lo que hay de su borde al dibujo. */
+    private static final int PRINT_DP = 78;
+    private static final int PRINT_GAP_DP = 16;
+    private static final int PRINT_BOTTOM_DP = 104;
     /** La cámara de mentira de la isla. */
     private static final int CAMERA_DP = 30;
     private static final int CAMERA_TOP_DP = 14;
@@ -105,6 +111,7 @@ public final class PreviewView extends FrameLayout {
     private final DeskPreview icons;
     private final RecentsPreview recents;
     private final PinPreview pin;
+    private final PrintView print;
     private final StatusPreview status;
     private final Runnable openIsland;
     private final Runnable closeIsland;
@@ -199,6 +206,7 @@ public final class PreviewView extends FrameLayout {
         icons = new DeskPreview(context);
         recents = new RecentsPreview(context);
         pin = new PinPreview(context);
+        print = new PrintView(context);
         openIsland = () -> island.setOpen(true);
         closeIsland = () -> island.setOpen(false);
         charge = () -> island.setItems(List.of(Happening.charging(0.83f, ""), music()));
@@ -246,6 +254,7 @@ public final class PreviewView extends FrameLayout {
         else if (section.key().equals("desk")) showDesk(settings, slowdown);
         else if (section.key().equals("recents")) showRecents(settings, slowdown);
         else if (section.key().equals("pin")) showPin(settings, slowdown);
+        else if (section.key().equals("print")) showPrint(settings, slowdown);
         else if (section.key().equals("shortcuts")) showShortcuts(section, settings, slowdown);
         else if (section.style() == null) showPill(section, settings, slowdown);
         else if (section.style() == Prefs.EXIT_STYLE) playExit(settings, slowdown);
@@ -304,6 +313,42 @@ public final class PreviewView extends FrameLayout {
         }
     }
 
+    /**
+     * Aparece, un dedo que no es, y otro que sí.
+     *
+     * @return lo que tarda, en milisegundos
+     */
+    private long showPrint(Bundle settings, int slowdown) {
+        showPill(Prefs.section("print"), settings, slowdown);
+        boolean on = Prefs.PRINT_ENABLED.get(settings);
+        Bundle look = settings;
+        if (!on) {
+            // Más o menos el de Android: las líneas y nada más.
+            look = new Bundle(settings);
+            look.putString(Prefs.PRINT_STYLE.key(), PrintStyle.LINES.name());
+            look.putString(Prefs.PRINT_COLOR.key(), MainColor.Use.ANDROID.name());
+            look.putInt(Prefs.PRINT_SIZE.key(), 100);
+            for (Prefs.BoolPref extra : List.of(
+                    Prefs.PRINT_DROP, Prefs.PRINT_RING, Prefs.PRINT_ENTRANCE)) {
+                look.putInt(extra.key(), 0);
+            }
+        }
+        print.setVisibility(VISIBLE);
+        print.dress(look, slowdown);
+        print.show(PrintView.Figure.PRINT, true);
+        print.enter(false);
+        if (!on) return 0;
+        long first = 700 + 700L * slowdown;
+        long wrong = first + 560L * slowdown;
+        later(first, print::press);
+        later(wrong, print::fail);
+        later(wrong + 260L * slowdown, print::release);
+        long second = wrong + 700 + 900L * slowdown;
+        later(second, print::press);
+        later(second + 560L * slowdown, print::pass);
+        return second + 600 + 900L * slowdown;
+    }
+
     /** Como los de Android, o con el material de la píldora. */
     private void dressSides(Bundle settings) {
         for (Shortcut side : sides) {
@@ -348,7 +393,7 @@ public final class PreviewView extends FrameLayout {
             postDelayed(announce, 700);
             return;
         }
-        if (section.key().equals("shortcuts")) return;
+        if (section.key().equals("shortcuts") || section.key().equals("print")) return;
         if (!Prefs.opensControls(settings)) return;
         // Un rato cerrada, para ver también los ajustes de la píldora.
         postDelayed(open, 700);
@@ -599,6 +644,12 @@ public final class PreviewView extends FrameLayout {
         }
         row.addView(pill);
         row.addView(bubble);
+        LayoutParams sensor = new LayoutParams(dp(PRINT_DP), dp(PRINT_DP),
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        sensor.bottomMargin = dp(PRINT_BOTTOM_DP);
+        print.setIcon(dp(PRINT_GAP_DP), dp(PRINT_GAP_DP),
+                dp(PRINT_DP - PRINT_GAP_DP), dp(PRINT_DP - PRINT_GAP_DP));
+        row.addView(print, sensor);
         row.setClipChildren(false); // Sus sombras se salen un poco.
         screen.addView(row, matchParent());
         screen.addView(menu, matchParent());
@@ -676,6 +727,7 @@ public final class PreviewView extends FrameLayout {
         drawer.setScenery(scenery);
         recents.setScenery(scenery);
         pin.setScenery(scenery);
+        print.setScenery(scenery);
         for (Shortcut side : sides) side.setScenery(scenery);
     }
 
@@ -694,6 +746,9 @@ public final class PreviewView extends FrameLayout {
         for (Shortcut side : sides) {
             side.follow(pill.getVisibility() == VISIBLE ? pill.artColor() : 0xFF000000);
             side.view().setTransitionAlpha(sheet.behindAlpha());
+        }
+        if (print.getVisibility() == VISIBLE) {
+            print.follow(0f, 0xFFFFFFFF, pill.getVisibility() == VISIBLE ? pill.artColor() : 0xFF000000);
         }
         bubble.setTransitionAlpha(sheet.behindAlpha());
         clock.setTransitionAlpha(sheet.behindAlpha());
@@ -810,8 +865,8 @@ public final class PreviewView extends FrameLayout {
     }
 
     /**
-     * El estilo lo comparten todas las partes: las enseña una detrás de otra, encendidas o no. El
-     * bloqueo, el reproductor, el desbloqueo, la isla con la barra de estado, los ajustes rápidos, el
+     * El estilo lo comparten todas las partes: las enseña una detrás de otra, encendidas o no. La
+     * huella, el bloqueo, el reproductor, el desbloqueo, la isla con la barra de estado, los ajustes rápidos, el
      * panel, el volumen, el gesto de volver, el menú de apagado, las carpetas, el de mantener pulsado, el
      * cajón de apps y el escritorio.
      */
@@ -823,9 +878,16 @@ public final class PreviewView extends FrameLayout {
                 Prefs.CONTROLS_ENABLED, Prefs.PANEL_ENABLED, Prefs.VOLUME_ENABLED,
                 Prefs.BACK_ENABLED, Prefs.POWER_ENABLED, Prefs.FOLDERS_ENABLED,
                 Prefs.MENU_ENABLED, Prefs.DRAWER_ENABLED, Prefs.DESK_ENABLED,
-                Prefs.RECENTS_ENABLED, Prefs.PIN_ENABLED)) {
+                Prefs.RECENTS_ENABLED, Prefs.PIN_ENABLED, Prefs.PRINT_ENABLED)) {
             settings.putInt(on.key(), 1);
         }
+        later(showPrint(settings, slowdown), () -> {
+            stop();
+            tourOn(settings, slowdown);
+        });
+    }
+
+    private void tourOn(Bundle settings, int slowdown) {
         showPill(Prefs.section("pill"), settings, slowdown);
         long player = (long) Prefs.PILL_CARD_DURATION.get(settings) * slowdown;
         long unlock = 700 + 1500 + 2 * player + 600;
@@ -907,6 +969,8 @@ public final class PreviewView extends FrameLayout {
         shortcuts.setAlpha(1f);
         stopIsland();
         sheet.closeNow();
+        print.rest();
+        print.setVisibility(INVISIBLE);
         showLockscreen();
     }
 

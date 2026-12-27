@@ -145,6 +145,23 @@ never reads what you type, only how many digits there are. The keys, the vibrati
 own, and how the PIN leaves is still **PIN and pattern animation**. If anything fails, Android's PIN pad comes back.
 The pattern and the password aren't touched.
 
+## Fingerprint icon
+
+Off by default. It redraws the icon over the fingerprint sensor, on the lock screen and when an app asks for it.
+
+- **Four drawings**: lines, fine lines, dots or a ring, in the main color or in Android's, and from 70 to 130% of
+  its size. The padlock that takes its place when your finger isn't enough is drawn the same way.
+- **On a drop of the material**, which swells under your finger. It can be turned off.
+- **While it reads**, a line closes around your finger. If it matches, it opens up and leaves; if it doesn't, it
+  turns red and shakes.
+- **When the screen wakes** it draws itself line by line or, if it was already on the always-on display, a wave
+  runs through it.
+- **On the always-on display** it's thinner and has nothing behind it. It can be left to Android.
+
+Nothing moves right under your finger while it reads, and the module doesn't touch the sensor or how it's read:
+Android still decides what to show, where and when. The effect over the whole screen is still **Fingerprint and
+face**. If anything fails, Android's icon comes back.
+
 ## Camera island
 
 Off by default. While the phone is unlocked, the camera hole widens to tell you what's going on: music,

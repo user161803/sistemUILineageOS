@@ -25,7 +25,7 @@
     <string name="original">Original</string>
     <string name="back">Back</string>
     <string name="active">SysUI Tweaks %1$s is active</string>
-    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble, lock screen shortcuts, PIN pad, camera island, status bar, quick settings, notification panel, volume, back gesture, power menu, home screen folders, long-press menu, app drawer, icons and recent apps</string>
+    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble, lock screen shortcuts, PIN pad, fingerprint icon, camera island, status bar, quick settings, notification panel, volume, back gesture, power menu, home screen folders, long-press menu, app drawer, icons and recent apps</string>
     <string name="inactive">SystemUI isn\'t responding: the module isn\'t active. Enable it in Vector/LSPosed for “System UI”, then restart SystemUI or the phone. Until then, changes you make here won\'t show when unlocking.</string>
     <string name="outdated">You\'ve updated the app, but SystemUI is still running the previous version of the module. Restart it to load the new one.</string>
     <string name="paused">SystemUI crashed several times in a row, so the module turned itself off, just in case. It may not be its fault. If it happens again after turning it back on, undo the last thing you changed.</string>
@@ -248,6 +248,21 @@
     <string name="pin_title">PIN pad</string>
     <string name="pin_enabled">PIN keys that match the style</string>
     <string name="pin_drops">What you type as drops that split apart</string>
+
+    <string name="print_title">Fingerprint icon</string>
+    <string name="print_enabled">Icon that matches the style</string>
+    <string name="print_style">Drawing</string>
+    <string-array name="print_style_names">
+        <item>Lines</item>
+        <item>Fine lines</item>
+        <item>Dots</item>
+        <item>Ring</item>
+    </string-array>
+    <string name="print_size">Size: %1$d%%</string>
+    <string name="print_drop">On a drop of the material, which swells under your finger</string>
+    <string name="print_ring">A line closes around your finger while it reads</string>
+    <string name="print_entrance">It draws itself when the screen wakes</string>
+    <string name="print_aod">Also on the always-on display, thinner</string>
     <string name="desk_title">Icons and page dots</string>
     <string name="desk_enabled">Icons and page dots that match the style</string>
     <string name="desk_dots">Page dots like a drop that stretches</string>

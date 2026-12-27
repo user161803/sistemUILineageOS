@@ -23,6 +23,7 @@ import dev.sysuitweaks.pill.Linger;
 import dev.sysuitweaks.pill.MainColor;
 import dev.sysuitweaks.pill.Material;
 import dev.sysuitweaks.pill.PillView;
+import dev.sysuitweaks.pill.PrintStyle;
 import dev.sysuitweaks.pill.Type;
 import dev.sysuitweaks.pill.VolumeView;
 
@@ -392,6 +393,20 @@ public final class Prefs {
     public static final BoolPref PIN_ENABLED = new BoolPref("pin_enabled", R.string.pin_enabled, false);
     public static final BoolPref PIN_DROPS = new BoolPref("pin_drops", R.string.pin_drops, true);
 
+    public static final BoolPref PRINT_ENABLED =
+            new BoolPref("print_enabled", R.string.print_enabled, false);
+    public static final EnumPref<PrintStyle> PRINT_STYLE = new EnumPref<>(
+            "print_style", R.string.print_style, R.array.print_style_names, PrintStyle.LINES);
+    public static final EnumPref<MainColor.Use> PRINT_COLOR = new EnumPref<>(
+            "print_color", R.string.color, R.array.controls_color_names, MainColor.Use.MAIN);
+    public static final IntPref PRINT_SIZE =
+            new IntPref("print_size", R.string.print_size, 100, 70, 130, 5);
+    public static final BoolPref PRINT_DROP = new BoolPref("print_drop", R.string.print_drop, true);
+    public static final BoolPref PRINT_RING = new BoolPref("print_ring", R.string.print_ring, true);
+    public static final BoolPref PRINT_ENTRANCE =
+            new BoolPref("print_entrance", R.string.print_entrance, true);
+    public static final BoolPref PRINT_AOD = new BoolPref("print_aod", R.string.print_aod, true);
+
     public static final BoolPref DESK_ENABLED =
             new BoolPref("desk_enabled", R.string.desk_enabled, false);
     public static final BoolPref DESK_DOTS = new BoolPref("desk_dots", R.string.desk_dots, true);
@@ -401,7 +416,6 @@ public final class Prefs {
     public static final EnumPref<IslandView.Tint> ISLAND_TINT = new EnumPref<>(
             "island_tint", R.string.island_tint, R.array.island_tint_names,
             IslandView.Tint.CONTENT);
-    /** La isla, la píldora y la burbuja. La clave es de cuando solo la tenía la isla. */
     public static final BoolPref RECENTS_ENABLED =
             new BoolPref("recents_enabled", R.string.recents_enabled, false);
     public static final BoolPref RECENTS_CORNERS =
@@ -411,6 +425,7 @@ public final class Prefs {
     public static final BoolPref RECENTS_BUTTONS =
             new BoolPref("recents_buttons", R.string.recents_buttons, true);
 
+    /** La isla, la píldora y la burbuja. La clave es de cuando solo la tenía la isla. */
     public static final BoolPref OUTLINE =
             new BoolPref("island_outline", R.string.outline, false);
 
@@ -678,6 +693,15 @@ public final class Prefs {
                     // El de lo encendido: es el que llena la tecla que se toca.
                     new Row(CONTROLS_COLOR, false, PIN_ENABLED::get),
                     new Row(PIN_DROPS, false, PIN_ENABLED::get))),
+            new Section("print", R.string.print_title, null, List.of(
+                    new Row(PRINT_ENABLED, false, b -> true),
+                    new Row(PRINT_STYLE, false, PRINT_ENABLED::get),
+                    new Row(PRINT_COLOR, false, PRINT_ENABLED::get),
+                    new Row(PRINT_SIZE, false, PRINT_ENABLED::get),
+                    new Row(PRINT_DROP, false, PRINT_ENABLED::get),
+                    new Row(PRINT_RING, false, PRINT_ENABLED::get),
+                    new Row(PRINT_ENTRANCE, false, PRINT_ENABLED::get),
+                    new Row(PRINT_AOD, false, PRINT_ENABLED::get))),
             // Desde aquí, las del launcher; ver HOME.
             new Section("folders", R.string.folders_title, null, List.of(
                     new Row(FOLDERS_ENABLED, false, b -> true),
