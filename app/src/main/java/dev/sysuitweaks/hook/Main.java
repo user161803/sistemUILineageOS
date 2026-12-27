@@ -79,6 +79,9 @@ public final class Main implements IXposedHookLoadPackage {
         install("folders", () -> new FolderHook().install(lpp.classLoader));
         install("long-press menu", () -> new MenuHook().install(lpp.classLoader));
         install("app drawer", () -> new DrawerHook().install(lpp.classLoader));
+        install("page dots", () -> new DotsHook().install(lpp.classLoader));
+        install("icon press", () -> new PressHook().install(lpp.classLoader));
+        install("icon colors", () -> new TintHook().install(lpp.classLoader));
     }
 
     private static boolean hasClass(ClassLoader loader, String name) {

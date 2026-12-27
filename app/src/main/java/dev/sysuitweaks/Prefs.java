@@ -389,6 +389,12 @@ public final class Prefs {
     public static final BoolPref DRAWER_ENABLED =
             new BoolPref("drawer_enabled", R.string.drawer_enabled, false);
 
+    public static final BoolPref DESK_ENABLED =
+            new BoolPref("desk_enabled", R.string.desk_enabled, false);
+    public static final BoolPref DESK_DOTS = new BoolPref("desk_dots", R.string.desk_dots, true);
+    public static final BoolPref DESK_PRESS = new BoolPref("desk_press", R.string.desk_press, true);
+    public static final BoolPref DESK_THEMED = new BoolPref("desk_themed", R.string.desk_themed, true);
+
     public static final EnumPref<IslandView.Tint> ISLAND_TINT = new EnumPref<>(
             "island_tint", R.string.island_tint, R.array.island_tint_names,
             IslandView.Tint.CONTENT);
@@ -666,6 +672,11 @@ public final class Prefs {
                     // El de las notificaciones y los ajustes rápidos.
                     new Row(PANEL_OPACITY, false, b -> DRAWER_ENABLED.get(b)
                             && PILL_MATERIAL.get(b) != Material.PLAIN))),
+            new Section("desk", R.string.desk_title, null, List.of(
+                    new Row(DESK_ENABLED, false, b -> true),
+                    new Row(DESK_DOTS, false, DESK_ENABLED::get),
+                    new Row(DESK_PRESS, false, DESK_ENABLED::get),
+                    new Row(DESK_THEMED, false, DESK_ENABLED::get))),
             // Lo que comparten todas.
             new Section("style", R.string.style, null, List.of(
                     new Row(MAIN_COLOR, false, b -> true),
@@ -697,7 +708,7 @@ public final class Prefs {
             .distinct().toList();
 
     /** Las partes que no pinta SystemUI, sino el launcher. */
-    private static final List<String> HOME = List.of("folders", "menu", "drawer");
+    private static final List<String> HOME = List.of("folders", "menu", "drawer", "desk");
 
     /** Todos los de las páginas. */
     static final List<Setting> ALL = SECTIONS.stream().flatMap(s -> Stream.concat(

@@ -20,7 +20,7 @@ The **Custom** exit style combines size, movement, rotation, 3D tilt and blur. E
 Everything shares one style: material, color, roundness and motion. Pick a ready-made one (Subtle, Glass, Vivid,
 Minimal or One color) and fine-tune it, in **Style** or in each part. The preview walks through all of them: lock
 screen, player, unlock, island with the status bar, quick settings, panel, volume, back gesture, power menu,
-folders, long-press menu and app drawer.
+folders, long-press menu, app drawer, icons and page dots.
 
 - **Main color**: from the wallpaper, from the cover of what's playing, or your own. The pill, the island, the
   volume, the status bar, the quick settings and the fingerprint effect follow it when their color is set to *Main color*, and each
@@ -338,6 +338,21 @@ Off by default, under **Home screen**, and also part of the launcher.
 
 The apps, their order, the search results and how the drawer opens and closes are Android's. Colors follow the light
 or dark theme, like the names of the apps. If anything fails, Android's drawer comes back.
+
+## Icons and page dots
+
+Off by default, under **Home screen**, and also part of the launcher. Each of the three has its own switch.
+
+- **Page dots**: the page you're on is a drop. When you swipe it stretches to the next dot, thins in the middle and
+  pulls its tail in, following your finger, and swells a little as it swallows the dot. It has the color of the
+  outline when the style has one. Also inside folders. When the dots show up and fade is Android's.
+- **Touching an icon or a folder** makes it sink and spring back, instead of growing. The name of a folder stays
+  where it is. How much it bounces depends on the **Motion** of the style.
+- **Themed icons** take the main color, on the home screen, in folders and in the drawer, and change along with it
+  without reloading. Only the ones Android already shows as themed: turn those on in **Wallpaper & style**. The
+  others keep their own colors.
+
+If one of them fails, that one goes back to Android's and the others stay.
 
 ## Settings
 

@@ -65,6 +65,7 @@ public final class SettingsActivity extends PageActivity {
         show(group, "folders", R.drawable.ic_folders, R.color.blue_front, R.color.blue_back);
         show(group, "menu", R.drawable.ic_menu, R.color.green_front, R.color.green_back);
         show(group, "drawer", R.drawable.ic_drawer, R.color.orange_front, R.color.orange_back);
+        show(group, "desk", R.drawable.ic_desk, R.color.purple_front, R.color.purple_back);
         make.heading(list, R.string.group_locked);
         group = make.group(list);
         show(group, "pill", R.drawable.ic_pill, R.color.pink_front, R.color.pink_back);

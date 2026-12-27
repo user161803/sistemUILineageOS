@@ -128,6 +128,9 @@ public class HomeLinkTest extends InSystemUi {
         activity.getContentResolver().call(
                 SettingsProvider.URI, SettingsProvider.METHOD_HOME, null, told);
         as(LAUNCHER);
+        // Aquí quien llama es el mismo para todos los hilos: si el launcher ha leído entre medias, lo ha
+        // hecho como SystemUI. Que lo haga otra vez.
+        SettingsProvider.notifyChanged(activity);
     }
 
     private static Object scenery() {
