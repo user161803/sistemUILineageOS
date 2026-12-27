@@ -787,6 +787,35 @@ public class PillTest {
         assertNoErrors();
     }
 
+    /** Con forma de plasma va más cerca del borde, llega hasta él y nadie lo recorta. */
+    @Test
+    public void plasmaReachesTheEdge() throws Exception {
+        root.setClipChildren(true);
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));
+        play("Canción", "Artista", PlaybackState.STATE_PLAYING);
+        idle(1500);
+        frame();
+        float floating = pill().getY();
+        set(e -> e.putString(Prefs.PILL_SHAPE.key(), PillView.Shape.PLASMA.name()));
+        idle(1500);
+        frame();
+        idle(50);
+        PillView pill = pill();
+        assertTrue("más abajo: " + pill.getY(), pill.getY() > floating);
+        assertTrue("sin salirse", pill.getY() + pill.getHeight() < root.getHeight());
+        assertFalse("sin recortarlo", root.getClipChildren());
+        assertEquals(1f, pill.getTransitionAlpha(), 0f);
+        save("pill_plasma", 160);
+
+        openPlayer();
+        assertEquals("el reproductor sale de él", 0f, pill.getTransitionAlpha(), 0.01f);
+
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 0));
+        idle(50);
+        assertTrue("todo como estaba", root.getClipChildren());
+        assertNoErrors();
+    }
+
     @Test
     public void inAodItIsThereAtOnce() {
         set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1));

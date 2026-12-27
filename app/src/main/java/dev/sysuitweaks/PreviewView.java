@@ -245,10 +245,11 @@ public final class PreviewView extends FrameLayout {
                 Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         params.bottomMargin = dp(SHORTCUTS_BOTTOM_DP + 24) - pill.heightPx() / 2;
         pill.setLayoutParams(params);
-        pill.setTranslationY(-dp(Prefs.PILL_OFFSET.get(settings)));
+        float sunk = pill.sinks(params.bottomMargin);
+        pill.setTranslationY(sunk - dp(Prefs.PILL_OFFSET.get(settings)));
         track = sampleTrack();
         pill.setTrack(track);
-        showBubble(settings, pill.getVisibility() == VISIBLE);
+        showBubble(settings, pill.getVisibility() == VISIBLE, sunk);
         // Nacen al llegar a su sección o al encenderlas, no con cada ajuste que se toca.
         String now = section.key() + pill.getVisibility() + bubble.getVisibility();
         if (!now.equals(born)) {
@@ -370,7 +371,7 @@ public final class PreviewView extends FrameLayout {
         return Happening.music("", track, null);
     }
 
-    private void showBubble(Bundle settings, boolean above) {
+    private void showBubble(Bundle settings, boolean above, float sunk) {
         boolean gathers = Prefs.BUBBLE_ENABLED.get(settings);
         bubble.setVisibility(gathers ? VISIBLE : INVISIBLE);
         notifications.setVisibility(gathers ? INVISIBLE : VISIBLE);
@@ -381,7 +382,7 @@ public final class PreviewView extends FrameLayout {
         params.bottomMargin = dp(SHORTCUTS_BOTTOM_DP + 24) - bubble.heightPx() / 2;
         bubble.setLayoutParams(params);
         bubble.setTranslationY(pill.getTranslationY() - (above
-                ? pill.heightPx() / 2f + dp(8) + bubble.heightPx() / 2f : 0f));
+                ? pill.heightPx() / 2f + dp(8) + bubble.heightPx() / 2f : sunk));
     }
 
     private static Drawable dot(int color) {
@@ -475,6 +476,7 @@ public final class PreviewView extends FrameLayout {
             getLocationOnScreen(place);
             scenery.startAt(place[0], place[1]);
         }
+        pill.setEdge(((View) pill.getParent()).getHeight() - pill.getY());
         pill.look();
         bubble.look();
         sheet.follow(1f, pill, null);

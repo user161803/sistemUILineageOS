@@ -36,8 +36,13 @@ public final class BubbleView extends View {
     /**
      * @param text lo que se puede enseñar en el bloqueo
      * @param color el que toma la burbuja mientras lo dice, o 0 para dejarla como está
+     * @param line el de la línea que la rodea, o 0 para sacarlo del icono
      */
-    public record Item(String app, String text, Drawable icon, int color) {}
+    public record Item(String app, String text, Drawable icon, int color, int line) {
+        public Item(String app, String text, Drawable icon, int color) {
+            this(app, text, icon, color, color);
+        }
+    }
 
     public interface Listener {
         void onTap();
@@ -74,6 +79,7 @@ public final class BubbleView extends View {
 
     private final Listener listener;
     private final Surface surface = new Surface(this);
+    private final Outline outline = new Outline(this);
     private final TextPaint text = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     /** El nombre de la app que anuncia. */
     private final TextPaint strong = new TextPaint(Paint.ANTI_ALIAS_FLAG);
@@ -103,6 +109,10 @@ public final class BubbleView extends View {
     private String more = "";
     private String oldMore = "";
     private Item announced;
+    /** El color de la app de la notificación más reciente. */
+    private int newest = Color.GRAY;
+    /** El de la que se anuncia. */
+    private int speaker = Color.GRAY;
     private float maxWidth = Float.MAX_VALUE;
     private float ambient;
     private int artColor = Color.BLACK;
@@ -149,6 +159,7 @@ public final class BubbleView extends View {
             paint.setTypeface(Type.of(this, settings, paint == strong ? 700 : 500));
         }
         surface.setSettings(settings);
+        outline.setSettings(settings);
         setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
         place(false);
         invalidate();
@@ -176,7 +187,7 @@ public final class BubbleView extends View {
         for (Glide glide : new Glide[] {speech, swap, moreAt, shake}) {
             if (glide.isMoving()) return true;
         }
-        return blob.isMoving() || !gone.isEmpty() || chips.stream().anyMatch(Chip::isMoving);
+        return blob.isMoving() || outline.isMoving() || !gone.isEmpty() || chips.stream().anyMatch(Chip::isMoving);
     }
 
     /** @param scenery lo que hay detrás del todo, o null si no se sabe */
@@ -203,6 +214,12 @@ public final class BubbleView extends View {
      * @param total cuántas notificaciones hay
      */
     public void setContent(List<Drawable> icons, int total) {
+        setContent(icons, total, 0);
+    }
+
+    /** @param color el de la app más reciente, o 0 para sacarlo de su icono */
+    public void setContent(List<Drawable> icons, int total, int color) {
+        newest = icons.isEmpty() ? Color.GRAY : color != 0 ? color : Palette.of(icons.get(0));
         int count = Math.min(icons.size(), Prefs.BUBBLE_ICONS.get(settings));
         boolean first = chips.isEmpty() && more.isEmpty();
         List<Chip> next = new ArrayList<>();
@@ -282,6 +299,7 @@ public final class BubbleView extends View {
         int seconds = Prefs.BUBBLE_ANNOUNCE.get(settings);
         if (seconds == 0) return;
         announced = item;
+        speaker = item.line() != 0 ? item.line() : Palette.of(item.icon());
         go(speech, 1f, SPEAK_MS, SPEAK_BOUNCE);
         if (ambient < 1f) {
             blob.jolt();
@@ -399,6 +417,10 @@ public final class BubbleView extends View {
         corner += (Math.min(height / 2f, dp(CARD_CORNER_DP)) - corner) * merge;
         ink = Ink.on(settings, base, surface.behind(), ambient, PillView.SOFT);
         surface.draw(canvas, capsule, corner, base, ink.opacity(), 1f - ambient);
+        boolean speaking = announced != null && speech.target() == 1f;
+        outline.setColor(outline.color(speaking ? speaker : newest,
+                speaking && announced.color() != 0, ink.text()), ambient == 1f);
+        outline.draw(canvas, capsule, corner, outline.shown(), (1f - ambient) * (1f - merge));
         float lit = blob.glow() * (1f - ambient);
         if (lit > 0f) {
             light.setColor(PillView.withAlpha(Color.WHITE, lit));

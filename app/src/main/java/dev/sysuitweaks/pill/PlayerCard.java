@@ -59,6 +59,10 @@ public final class PlayerCard extends LinearLayout {
         void onRelease(float velocity);
     }
 
+    /** Lo abierto que está cuando ya no le queda nada del negro del plasma. */
+    private static final float CLEARS = 0.7f;
+    /** Lo deprisa que le sale el borde. */
+    private static final float EDGED = 6f;
     private static final int CORNER_DP = 40;
     private static final int COVER_CORNER_DP = 20;
     private static final int TINT_MS = 700;
@@ -99,6 +103,7 @@ public final class PlayerCard extends LinearLayout {
     private final Listener listener;
     private final Backdrop backdrop = new Backdrop(this);
     private final Surface surface = new Surface(this);
+    private final Outline outline = new Outline(this);
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Artwork artwork;
     private final RectF square = new RectF();
@@ -136,12 +141,16 @@ public final class PlayerCard extends LinearLayout {
     private final Runnable comeBack = this::comeBack;
     /** Hay que recolocarlo todo aunque la forma sea la misma. */
     private boolean stale = true;
+    private final Paint black = new Paint(Paint.ANTI_ALIAS_FLAG);
     /** Forma actual, en coordenadas propias: de la píldora al panel entero. */
     private final RectF shape = new RectF();
     private final Path clip = new Path();
     private float corner;
     private int screenCorner;
     private float progress;
+    /** Si sale del plasma, y el color de la línea que lo rodea. */
+    private boolean liquid;
+    private int lineColor;
     /** Colores del fondo, arriba y abajo: los de antes, los de ahora, y cuánto hay de estos. */
     private int[] oldTint = {Color.BLACK, Color.BLACK, Color.BLACK};
     private int[] tint = oldTint;
@@ -326,6 +335,8 @@ public final class PlayerCard extends LinearLayout {
             if (!look.equals(fingerprintLook) || fingerprint.isDirty()) invalidate();
             fingerprintLook.set(look);
         }
+        liquid = pill.flows();
+        lineColor = pill.lineColor();
         RectF from = pill.capsuleInParent();
         if (!stale && progress == this.progress && (progress == 1f || from.equals(pillShape))) return;
         stale = false;
@@ -336,8 +347,10 @@ public final class PlayerCard extends LinearLayout {
         shape.set(lerp(from.left, 0, wide), lerp(from.top, 0, progress),
                 lerp(from.right, getWidth(), wide), lerp(from.bottom, getHeight(), progress));
         // Las esquinas no se cierran hasta llegar a las de la pantalla.
-        corner = progress == 1f ? 0f : lerp(pill.radius(),
+        corner = progress == 1f ? 0f : lerp(pill.corner(),
                 screenCorner > 0 ? screenCorner : dp(CORNER_DP), Math.min(1f, 2f * progress));
+        // El plasma no se despega del borde: las esquinas de abajo quedan fuera de la pantalla.
+        if (liquid) shape.bottom += corner;
 
         float below = placeCover(pill, wide);
         float scale = getWidth() == 0 ? 1f : shape.width() / getWidth();
@@ -450,8 +463,17 @@ public final class PlayerCard extends LinearLayout {
         float apart = Math.min(1f, 2f * (1f - progress));
         surface.shadow(canvas, shape, corner, apart);
         backdrop.draw(canvas, shape, corner, dp(Prefs.PLAYER_BLUR.get(settings)), upper, lower,
-                accent, flows() ? flow() : -1f, opacity, progress);
-        surface.edge(canvas, shape, corner, apart);
+                accent, flows() ? flow() : -1f, opacity, progress, liquid ? 1f : progress);
+        if (liquid && progress < CLEARS) {
+            // Nace negro, como él, y se aclara mientras crece.
+            float left = 1f - progress / CLEARS;
+            black.setColor(PillView.withAlpha(Color.BLACK, left * (2f - left)));
+            canvas.drawRoundRect(shape, corner, corner, black);
+        }
+        // Recién salida, sus lados caen dentro del plasma, que aún tiene los suyos.
+        float edged = liquid ? apart * Math.min(1f, EDGED * progress) : apart;
+        if (outline.isOn()) outline.draw(canvas, shape, corner, lineColor, edged);
+        else surface.edge(canvas, shape, corner, edged);
     }
 
     private boolean flows() {
@@ -520,6 +542,7 @@ public final class PlayerCard extends LinearLayout {
             ((RoundButton) buttons.getChildAt(i)).setMotion(motion);
         }
         surface.setSettings(settings);
+        outline.setSettings(settings);
         lyrics.setSettings(settings);
         setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
         line.setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));

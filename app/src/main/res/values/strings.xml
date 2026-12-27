@@ -149,6 +149,7 @@
     <string name="key_stagger">Gap between keys: %1$d%%</string>
     <string name="pill_title">Music pill</string>
     <string name="pill_enabled">Show what\'s playing between the shortcuts</string>
+    <string name="pill_shape">Shape</string>
     <string name="pill_hide_player">Hide the large lock screen player</string>
     <string name="pill_material">Material</string>
     <string name="pill_background">Background color</string>
@@ -176,6 +177,7 @@
     <string name="pill_corners">Roundness: %1$d%%</string>
     <string name="pill_offset">Move up or down: %1$d</string>
     <string name="pill_border">Border</string>
+    <string name="outline">Colored outline on the island, the pill and the bubble</string>
     <string name="pill_progress">Progress line</string>
     <string name="pill_yield">Make way for important messages (fingerprint, security…)</string>
 
@@ -200,7 +202,6 @@
     <string name="island_chips">Remove from the status bar what the island already shows</string>
     <string name="island_brackets">A bracket on each side of the island</string>
     <string name="island_tint">Color</string>
-    <string name="island_outline">Colored outline</string>
     <string name="island_size">Height around the camera: %1$d</string>
     <string name="island_swipe">On swipe sideways</string>
     <string name="island_first">Shown first (calls always are)</string>
@@ -337,6 +338,10 @@
         <item>White</item>
         <item>System accent</item>
         <item>Cover color</item>
+    </string-array>
+    <string-array name="pill_shape_names">
+        <item>Floating pill</item>
+        <item>Plasma from the edge</item>
     </string-array>
     <string-array name="pill_content_names">
         <item>Title and artist</item>

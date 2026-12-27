@@ -68,9 +68,13 @@ final class BubbleHook {
     private static final float SINK = 0.08f;
     private static final int NONE = Integer.MIN_VALUE;
 
-    /** Cómo está el bloqueo en este fotograma. */
-    record Frame(float follow, float doze, PillView pill, float pillShown, boolean warning,
-            View start, View end, View fingerprint, float behind) {}
+    /**
+     * Cómo está el bloqueo en este fotograma.
+     *
+     * @param sunk lo que baja la píldora respecto a su sitio, que es el de la burbuja si no hay música
+     */
+    record Frame(float follow, float doze, PillView pill, float sunk, float pillShown,
+            boolean warning, View start, View end, View fingerprint, float behind) {}
 
     private final Runnable invalidate = this::invalidate;
     /** Lo que ha subido la primera notificación desde el borde de abajo, en píxeles. */
@@ -489,7 +493,8 @@ final class BubbleHook {
         float up = Math.min(fade, list.get());
         float merged = up / fade;
         bubble.setMerge(merged * merged * (3f - 2f * merged), root.getWidth() - 2 * dp(ROW_MARGIN_DP));
-        bubble.setTranslationY(pill.getTranslationY() - lift.get() * above - up);
+        bubble.setTranslationY(pill.getTranslationY() - frame.sunk() * (1f - lift.get())
+                - lift.get() * (above + pill.bump()) - up);
         float ambient = Prefs.BUBBLE_AOD.get(settings) ? frame.doze() : 0f;
         bubble.setAmbient(ambient);
         bubble.setArtColor(frame.pillShown() > 0f ? pill.artColor() : Color.BLACK);
@@ -635,7 +640,8 @@ final class BubbleHook {
         for (StatusBarNotification sbn : all.values()) {
             apps.computeIfAbsent(sbn.getPackageName(), k -> icon(sbn));
         }
-        bubble.setContent(new ArrayList<>(apps.values()), total);
+        bubble.setContent(new ArrayList<>(apps.values()), total,
+                all.isEmpty() ? 0 : color(all.values().iterator().next()));
 
         // Sin nada antes es que se acaba de llegar al bloqueo, no que hayan llegado todas ahora.
         if (!onKeyguard || list.target() > 0f || frame.follow() == 0f && frame.doze() == 0f) return;
@@ -648,9 +654,16 @@ final class BubbleHook {
             View row = byKey.get(sbn.getKey());
             if (!alerts(row)) continue;
             bubble.announce(new BubbleView.Item(appName(sbn), summary(row, sbn), icon(sbn),
-                    AppRule.of(settings, sbn.getPackageName()).color()));
+                    AppRule.of(settings, sbn.getPackageName()).color(), color(sbn)));
             return;
         }
+    }
+
+    /** El elegido para su app o, si no, el que lleve la notificación; 0 si ninguno. */
+    private int color(StatusBarNotification sbn) {
+        int chosen = AppRule.of(settings, sbn.getPackageName()).color();
+        int own = sbn.getNotification().color;
+        return chosen != 0 ? chosen : own == Notification.COLOR_DEFAULT ? 0 : own | 0xFF000000;
     }
 
     /** Un grupo es una sola fila, pero cuenta por todas las que lleva dentro. */

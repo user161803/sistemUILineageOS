@@ -19,6 +19,8 @@ public final class PlayerSheet {
     private static final int GAP_DP = 16;
     /** Cuanto mayor, antes se cambia la píldora por el reproductor. */
     private static final float SWAP = 8f;
+    /** El plasma es opaco: si se cruzaran despacio se vería lo de detrás. */
+    private static final float SOONER = 4f;
     private static final int FLING_DP = 500;
     private static final float CLOSED = 0.005f;
     /** Lo que encoge la píldora cuando el reproductor se cierra lanzado, y como mucho. */
@@ -201,7 +203,7 @@ public final class PlayerSheet {
             return;
         }
         card.setShape(shown(), pill);
-        card.setAlpha(alpha * Math.min(1f, shown() * SWAP));
+        card.setAlpha(alpha * Math.min(1f, shown() * SWAP * (pill.flows() ? SOONER : 1f)));
     }
 
     private float shown() {

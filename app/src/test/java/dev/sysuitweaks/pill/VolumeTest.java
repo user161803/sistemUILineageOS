@@ -406,7 +406,7 @@ public class VolumeTest {
 
     private RectF body() {
         draw();
-        return new RectF(ReflectionHelpers.<RectF>getField(view, "body"));
+        return new RectF(ReflectionHelpers.<Plasma>getField(view, "plasma").body);
     }
 
     /** Lo que se mete en la pantalla. */

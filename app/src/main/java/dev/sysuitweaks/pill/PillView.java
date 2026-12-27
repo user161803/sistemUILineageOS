@@ -39,6 +39,12 @@ import dev.sysuitweaks.anim.Motion;
  * se aclara. La vista mide siempre lo que hace falta; la cápsula que se dibuja es la que va y viene.
  */
 public final class PillView extends LinearLayout {
+    public enum Shape {
+        FLOATING,
+        /** Sale del borde de abajo, como el volumen del de al lado. */
+        PLASMA
+    }
+
     public enum Background { DARK, LIGHT, ACCENT, ART }
 
     public enum TextColor { AUTO, WHITE, BLACK }
@@ -72,6 +78,7 @@ public final class PillView extends LinearLayout {
     /** Lo más que se pasa de ancho al rebotar: a los lados están los accesos rápidos. */
     private static final int SPARE_DP = 5;
     private static final int REST_MS = 1800;
+    private static final int PRESS_MS = 200;
     private static final int HAZE_DP = 10;
     /** El cambio de canción: lo de antes se va hacia un lado y lo nuevo llega del otro. */
     private static final int SWAP_MS = 420;
@@ -84,10 +91,38 @@ public final class PillView extends LinearLayout {
     private static final float JUMP = 0.02f;
     private static final int JUMP_MS = 500;
     private static final float RING_DP = 1.75f;
+    /** El plasma: lo que se abre al juntarse con el borde, lo tendidos que tiene los lados y su sombra. */
+    private static final int FLARE_DP = 34;
+    private static final float SLOPE = 0.1f;
+    private static final float ROUNDER = 1.2f;
+    private static final int LEAST_CORNER_DP = 10;
+    private static final int BEYOND_DP = 16;
+    /** Lo que deja de más a los lados, que se inclinan hacia dentro. */
+    private static final int AIR_DP = 3;
+    private static final int SIDE_DP = 170;
+    private static final float BELLY_PART = 0.65f;
+    /** Tan cerca de los hombros la panza no cabe. */
+    private static final float BELLY_MARGIN = 0.38f;
+    /** Lo que queda entre lo que lleva dentro y el borde: ahí Android pinta la barra de gestos. */
+    private static final int FLOOR_DP = 20;
+    private static final int SHADE_DP = 14;
+    /** Lo que sube al pulsarlo y lo que se acerca al dedo. */
+    private static final int REACH_DP = 3;
+    private static final int TOUCHED_DP = 5;
+    /** Los empujones al salir, al cambiar de canción y al pausar, en dp por segundo. */
+    private static final float SPLASH = 110f;
+    private static final float NUDGE = 70f;
+    private static final float TAP = 60f;
+    private static final int WOBBLE_MS = 560;
+    private static final float WOBBLE = 0.34f;
+    /** Lo que queda de su línea de color en pausa. */
+    private static final float RESTING = 0.4f;
     /** Lo que se ve del artista, para que mande el título. */
     static final float SOFT = 0.8f;
 
     private final Surface surface = new Surface(this);
+    private final Outline outline = new Outline(this);
+    private final Plasma plasma = new Plasma();
     private final RectF shape = new RectF();
     private final Path clip = new Path();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -122,7 +157,15 @@ public final class PillView extends LinearLayout {
     /** Lo que le falta al progreso por recorrer hasta donde debería estar. */
     private final Glide late = new Glide(this::invalidate, 1f / 1000);
     private final Coin coin = new Coin(this::arrange);
-    private final Glide[] all = {swap, awake, late, coin.glide};
+    /** La panza que hace el plasma y lo que se balancea de lado, en px. */
+    private final Glide belly = new Glide(this::arrange, 1f);
+    private final Glide sway = new Glide(this::arrange, 1f);
+    private final Glide[] all = {swap, awake, late, coin.glide, belly, sway};
+    private float bellyAt;
+    private int side = 1;
+    private boolean flows;
+    /** Dónde está el borde de abajo de la pantalla, en px desde lo alto de la vista. */
+    private float edge;
     /** Lo que ponía antes, tal y como se veía, mientras se va. */
     private Picture old;
     private float oldLeft;
@@ -174,8 +217,13 @@ public final class PillView extends LinearLayout {
                 Type.fit(this, Prefs.PILL_TEXT_SIZE.get(settings), TALLEST * height));
         text.setTypeface(Type.of(this, settings, 500));
         surface.setSettings(settings);
+        outline.setSettings(settings);
+        flows = Prefs.PILL_SHAPE.get(settings) == Shape.PLASMA;
+        if (flows) setPivotY(edge);
+        else resetPivot();
         setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
         update();
+        arrange();
     }
 
     /** @param scenery lo que hay detrás del todo, o null si no se sabe */
@@ -198,6 +246,49 @@ public final class PillView extends LinearLayout {
      */
     public void appear(boolean visible, boolean atOnce) {
         blob.appear(visible, atOnce || !moves());
+        if (visible && !atOnce) push(belly, SPLASH, getWidth() / 2f);
+    }
+
+    /** El color de la línea que la rodea. */
+    int lineColor() {
+        return outline.shown();
+    }
+
+    /** Si sale del borde: entonces no se desvanece, se hunde. */
+    public boolean flows() {
+        return flows;
+    }
+
+    /**
+     * El plasma se ciñe a lo que lleva dentro, así que va más cerca del borde que la cápsula.
+     *
+     * @param room lo que queda por debajo de su sitio hasta el borde de la pantalla, en px
+     * @return cuánto hay que bajarla
+     */
+    public float sinks(float room) {
+        return flows ? Math.max(0f, room - dp(FLOOR_DP)) : 0f;
+    }
+
+    /** @param edge dónde está el borde de abajo de la pantalla, en px desde lo alto de la vista */
+    public void setEdge(float edge) {
+        if (this.edge == edge) return;
+        this.edge = edge;
+        if (!flows) return;
+        setPivotY(edge); // Para que al encoger no se despegue de él.
+        arrange();
+    }
+
+    /** Lo que sobresale ahora mismo por encima de su sitio, en px: empuja a lo que tenga encima. */
+    public float bump() {
+        return flows ? Math.max(0f, -down()) + Math.max(0f, belly.get()) : 0f;
+    }
+
+    /** Le da un empujón al plasma, que se queda temblando. */
+    private void push(Glide what, float speed, float at) {
+        if (!flows || !seen()) return;
+        if (what == belly) bellyAt = at;
+        what.kick(speed * getResources().getDisplayMetrics().density, WOBBLE_MS * motion.pace(),
+                motion.damping(WOBBLE));
     }
 
     /** @param veil 0..1, lo que la tapa ya el reproductor */
@@ -211,7 +302,7 @@ public final class PillView extends LinearLayout {
         for (Glide glide : all) {
             if (glide.isMoving()) return true;
         }
-        return blob.isMoving();
+        return blob.isMoving() || outline.isMoving();
     }
 
     /** Todo a su sitio de una vez. */
@@ -270,7 +361,7 @@ public final class PillView extends LinearLayout {
     @Override
     public boolean performLongClick() {
         held = true;
-        blob.release();
+        letGo();
         return super.performLongClick();
     }
 
@@ -279,7 +370,7 @@ public final class PillView extends LinearLayout {
     public boolean onTouchEvent(MotionEvent event) {
         if (pull == null) return super.onTouchEvent(event);
         finger.track(event);
-        squeeze(event.getActionMasked());
+        squeeze(event);
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN -> {
                 held = pulling = false;
@@ -293,7 +384,7 @@ public final class PillView extends LinearLayout {
                 float side = Math.abs(finger.right());
                 if (watching && !pulling && !held && up > slop && up > side) {
                     pulling = true;
-                    blob.release();
+                    letGo();
                     finger.restart();
                     pull.onGrab();
                     MotionEvent cancel = MotionEvent.obtain(event);
@@ -322,11 +413,23 @@ public final class PillView extends LinearLayout {
         return super.onTouchEvent(event);
     }
 
-    private void squeeze(int action) {
+    private void letGo() {
+        blob.release();
+        if (belly.target() != 0f) {
+            belly.bounceTo(0f, WOBBLE_MS * motion.pace(), motion.damping(WOBBLE));
+        }
+    }
+
+    private void squeeze(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (flows && action == MotionEvent.ACTION_DOWN) {
+            bellyAt = event.getX();
+            belly.springTo(dp(TOUCHED_DP), PRESS_MS * motion.pace());
+        }
         if (action == MotionEvent.ACTION_DOWN) {
             blob.press(Prefs.PILL_LONG_PRESS.get(settings) == Action.EXPAND);
         } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-            blob.release();
+            letGo();
         }
     }
 
@@ -358,6 +461,7 @@ public final class PillView extends LinearLayout {
             icon.artwork.set(track.art(), !moves());
             float playing = track.playing() ? 1f : 0f;
             if (seen()) {
+                if (awake.target() != playing) push(belly, TAP, icon.getX() + icon.getWidth() / 2f);
                 awake.bounceTo(playing, PAUSE_MS * motion.pace(), motion.damping(Glide.THROWN));
             } else {
                 awake.set(playing);
@@ -384,6 +488,10 @@ public final class PillView extends LinearLayout {
             swap.set(0f);
             swap.springTo(1f, SWAP_MS * motion.pace());
             coin.flip(motion, motion.pace());
+            // Una vez hacia cada lado, para que varias seguidas no lo dejen torcido.
+            side = -side;
+            push(sway, side * NUDGE, 0f);
+            push(belly, SPLASH, getWidth() / 2f);
         } else {
             old = null;
             swap.set(1f);
@@ -468,8 +576,10 @@ public final class PillView extends LinearLayout {
     private void colors() {
         boolean both = Prefs.PILL_CONTENT.get(settings) == Content.TITLE_ARTIST;
         Ink ink = Ink.on(settings, base(), surface.behind(), ambient, both ? SOFT : 1f);
-        opacity = ink.opacity();
-        foreground = ink.text();
+        // El plasma es el marco del móvil, que se estira: negro.
+        opacity = flows ? 1f : ink.opacity();
+        foreground = flows ? Color.WHITE : ink.text();
+        outline.setColor(outline.color(artColor(), false, foreground), !seen());
         text.setTextColor(withAlpha(foreground, 1f - 0.3f * ambient));
         invalidate();
     }
@@ -495,9 +605,35 @@ public final class PillView extends LinearLayout {
     /** La cápsula de este fotograma, sin contar lo que la hincha el dedo. */
     private void capsule() {
         // Por mucho que rebote o se hinche, no toca lo que tiene a los lados.
+        float swollen = flows ? 1f : Math.max(1f, blob.scale());
         float wide = Math.min(blob.width(getHeight()),
-                Math.max(getWidth(), maxWidth + 2f * dp(SPARE_DP)) / Math.max(1f, blob.scale()));
+                Math.max(getWidth(), maxWidth + 2f * dp(SPARE_DP)) / swollen);
         shape.set((getWidth() - wide) / 2f, 0f, (getWidth() + wide) / 2f, getHeight());
+        if (flows) pour();
+    }
+
+    /** El plasma llega del borde a donde estaría la cápsula, que es su punta. */
+    private void pour() {
+        plasma.depth = Math.max(0f, edge - down());
+        plasma.flare = dp(FLARE_DP);
+        plasma.slope = SLOPE;
+        // Parte del empujón lo sube entero y el resto hace panza; con poco ancho, todo lo primero.
+        float part = BELLY_PART * Blob.clamp((shape.width() - getHeight()) / dp(SIDE_DP));
+        plasma.depth = Math.max(0f, plasma.depth + (1f - part) * belly.get());
+        plasma.bulge = Math.max(-0.4f * plasma.depth, part * belly.get());
+        plasma.bulgeAt = shape.left + shape.width() * Math.max(BELLY_MARGIN,
+                Math.min(1f - BELLY_MARGIN, (bellyAt - shape.left) / shape.width()));
+        plasma.corner = corner();
+        plasma.beyond = dp(BEYOND_DP);
+        float wider = plasma.narrows() + dp(AIR_DP);
+        plasma.from = shape.left - wider + sway.get();
+        plasma.to = shape.right + wider + sway.get();
+        plasma.pour(Plasma.Edge.BOTTOM, edge);
+    }
+
+    /** Lo que le falta al plasma para llegar a su sitio, en px; negativo si se pasa. */
+    private float down() {
+        return edge * (1f - blob.risen()) - dp(REACH_DP) * blob.pressed();
     }
 
     @Override
@@ -509,6 +645,10 @@ public final class PillView extends LinearLayout {
 
     @Override
     public void draw(Canvas canvas) {
+        if (flows) {
+            super.draw(canvas);
+            return;
+        }
         float scale = blob.scale();
         int save = canvas.save();
         canvas.scale(scale, scale, getWidth() / 2f, getHeight() / 2f);
@@ -519,11 +659,25 @@ public final class PillView extends LinearLayout {
     @Override
     protected void onDraw(Canvas canvas) {
         capsule();
-        surface.draw(canvas, shape, radius(), base(), opacity, 1f - ambient);
-        float lit = blob.glow() * (1f - ambient);
-        if (lit <= 0f) return;
-        paint.setColor(withAlpha(Color.WHITE, lit));
-        canvas.drawRoundRect(shape, radius(), radius(), paint);
+        float strength = 1f - ambient;
+        if (flows) {
+            if (strength <= 0f || plasma.depth <= 0f) return;
+            surface.shadow(canvas, plasma.path, strength, SHADE_DP);
+            paint.setColor(withAlpha(Color.BLACK, strength));
+            canvas.drawPath(plasma.path, paint);
+            surface.edge(canvas, plasma.path, plasma.body, strength);
+        } else {
+            surface.draw(canvas, shape, radius(), base(), opacity, strength);
+        }
+        // El plasma no se ilumina al pulsarlo: se acerca al dedo.
+        float lit = flows ? 0f : blob.glow() * strength;
+        if (lit > 0f) {
+            paint.setColor(withAlpha(Color.WHITE, lit));
+            canvas.drawRoundRect(shape, radius(), radius(), paint);
+        }
+        float line = strength * (RESTING + (1f - RESTING) * Blob.clamp(awake.get()));
+        if (flows) outline.draw(canvas, plasma.path, outline.shown(), line);
+        else outline.draw(canvas, shape, radius(), outline.shown(), line);
     }
 
     /** Si no, al desvanecerse se cortaría la sombra, que se sale de la vista. */
@@ -547,14 +701,29 @@ public final class PillView extends LinearLayout {
     @Override
     protected void dispatchDraw(Canvas canvas) {
         capsule();
+        int before = canvas.save();
         clip.rewind();
-        clip.addRoundRect(shape, radius(), radius(), Path.Direction.CW);
+        if (!flows) {
+            clip.addRoundRect(shape, radius(), radius(), Path.Direction.CW);
+        } else if (ambient == 0f) {
+            clip.set(plasma.path);
+        } else {
+            clip.addRect(shape, Path.Direction.CW); // Ahí no hay plasma: solo lo que lleva escrito.
+        }
         int save = canvas.save();
         canvas.clipPath(clip);
+        carry(canvas);
         if (old != null) drawOld(canvas);
         super.dispatchDraw(canvas);
         canvas.restoreToCount(save);
+        carry(canvas);
         drawProgress(canvas);
+        canvas.restoreToCount(before);
+    }
+
+    /** Lo de dentro va en la punta del plasma, esté donde esté. */
+    private void carry(Canvas canvas) {
+        if (flows) canvas.translate(sway.get(), down());
     }
 
     @Override
@@ -666,7 +835,12 @@ public final class PillView extends LinearLayout {
     RectF capsuleInParent() {
         capsule();
         RectF bounds = new RectF(shape);
-        blob.swell(bounds);
+        if (flows) {
+            bounds.offset(sway.get(), down());
+            bounds.bottom = Math.max(bounds.top, edge);
+        } else {
+            blob.swell(bounds);
+        }
         bounds.offset(getX(), getY());
         return bounds;
     }
@@ -683,6 +857,11 @@ public final class PillView extends LinearLayout {
     /** Redondeo de la carátula, para que deje un borde parejo. */
     float iconCorner() {
         return Math.max(0f, radius() - (heightPx() - icon.getWidth()) / 2f);
+    }
+
+    /** El redondeo de lo que se ve, que en el plasma es más suave. */
+    float corner() {
+        return flows ? Math.max(dp(LEAST_CORNER_DP), ROUNDER * radius()) : radius();
     }
 
     float radius() {

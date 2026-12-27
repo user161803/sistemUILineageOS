@@ -22,6 +22,7 @@ import android.graphics.RectF;
 import android.graphics.Region;
 import android.graphics.RenderNode;
 import android.graphics.drawable.BitmapDrawable;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -678,24 +679,40 @@ public class IslandTest {
         int y = Math.round(at.bottom) - 2;
         assertEquals("sin borde es negra", Color.BLACK, draw().getPixel(x, y));
 
-        set(Prefs.ISLAND_OUTLINE, 1);
+        set(Prefs.OUTLINE, 1);
         int own = draw().getPixel(x, y);
         assertTrue("el naranja de los temporizadores: " + Integer.toHexString(own),
                 Color.red(own) > 180 && Color.blue(own) < 90);
-        set(Prefs.ISLAND_OUTLINE, 1, Prefs.ISLAND_TINT, IslandView.Tint.ACCENT);
+        set(Prefs.OUTLINE, 1, Prefs.ISLAND_TINT, IslandView.Tint.ACCENT);
         int accent = draw().getPixel(x, y);
         assertNotEquals(own, accent);
-        set(Prefs.ISLAND_OUTLINE, 1, Prefs.ISLAND_TINT, IslandView.Tint.BLACK);
+        set(Prefs.OUTLINE, 1, Prefs.ISLAND_TINT, IslandView.Tint.BLACK);
         int gray = draw().getPixel(x, y);
         assertEquals(Color.red(gray), Color.blue(gray), 3);
         assertTrue(Color.red(gray) > 60);
+    }
+
+    /** Las notificaciones, el de su app: el suyo si lo traen o, si no, el que más destaca del icono. */
+    @Test
+    public void outlineOfANotificationTakesTheColorOfItsApp() {
+        set(Prefs.OUTLINE, 1);
+        for (int tint : new int[] {0, 0xFF0A84FF}) {
+            show(new Happening(Happening.Kind.NOTE, "note" + tint, "app", "Ana", "Hola",
+                    new ColorDrawable(0xFFFF453A), null, -1f, null, List.of(), null, tint));
+            RectF at = shape();
+            int line = draw().getPixel(Math.round(at.centerX()), Math.round(at.bottom) - 2);
+            boolean blue = Color.blue(line) > Color.red(line);
+            assertEquals(Integer.toHexString(line), tint != 0, blue);
+            assertTrue(Integer.toHexString(line),
+                    Math.abs(Color.blue(line) - Color.red(line)) > 60);
+        }
     }
 
     /** El color que se le ha puesto a una app manda sobre el suyo y sobre el del estilo. */
     @Test
     public void anAppCanHaveItsOwnColor() {
         Bundle settings = new Bundle();
-        settings.putInt(Prefs.ISLAND_OUTLINE.key(), 1);
+        settings.putInt(Prefs.OUTLINE.key(), 1);
         settings.putString("app:" + timer(60_000).app(), "EVERYWHERE ff0a84ff");
         for (IslandView.Tint tint : IslandView.Tint.values()) {
             settings.putString(Prefs.ISLAND_TINT.key(), tint.name());
@@ -1167,7 +1184,7 @@ public class IslandTest {
         }
         SurfaceTest.save(sheet, "island_looks");
 
-        set(Prefs.ISLAND_OUTLINE, 1);
+        set(Prefs.OUTLINE, 1);
         show(music(true));
         int strip = Math.round(HOLE.bottom + 50);
         Bitmap path = Bitmap.createBitmap(WIDTH, 12 * strip, Bitmap.Config.ARGB_8888);

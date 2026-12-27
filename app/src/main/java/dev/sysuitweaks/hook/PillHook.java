@@ -51,6 +51,8 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     /** Al irse primero se recoge, y eso tiene que verse. */
     private static final int LEAVE_MS = 300;
     private static final float LEAVES_LATE = 1.6f;
+    /** El plasma no se desvanece, se hunde: solo se quita lo que quede al final. */
+    private static final float SINKS_LATE = 8f;
     private static final int LIFT_MS = 460;
     private static final float LIFT_BOUNCE = 0.74f;
     /** Lo que encoge el bloqueo al quedarse detrás del reproductor. */
@@ -90,6 +92,8 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     private boolean out;
     private final Matrix matrix = new Matrix();
     private float depth;
+    /** Lo que baja el plasma respecto al sitio de la píldora. */
+    private float sunk;
     /** 0..1: aparición y desaparición propias. */
     private final Glide shown = Glide.fraction(() -> {
         if (pill == null) return;
@@ -102,6 +106,8 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     /** Lo que deja ver del bloqueo el reproductor abierto. */
     private float behind = 1f;
     private boolean broken;
+    /** Si SystemUI recortaba lo que se sale de cada vista. */
+    private boolean clipped;
 
     void install(ClassLoader loader) {
         XposedHelpers.findAndHookMethod(WINDOW, loader, "onAttachedToWindow", new XC_MethodHook() {
@@ -336,6 +342,9 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
                 guard(() -> sheet.release(velocity));
             }
         });
+        // El plasma y las sombras se salen de su vista.
+        clipped = root.getClipChildren();
+        root.setClipChildren(false);
         root.addView(pill, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -460,6 +469,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         if (pill != null) {
             root.getViewTreeObserver().removeOnPreDrawListener(this);
             root.removeView(pill);
+            root.setClipChildren(clipped);
         }
         nowPlaying = null;
         pill = null;
@@ -501,18 +511,19 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
             out = shows;
             pill.appear(shows, doze == 1f);
         }
+        pill.setEdge(root.getHeight() - pill.getY());
         pill.look();
         // Solo con el reproductor abierto: buscarla es contarle a alguien lo que suena.
         lyrics.follow(sheet.isOpen() && Prefs.PLAYER_LYRICS.get(settings) ? track : null);
         sheet.follow(doze > 0f ? 0f : follow * root.getAlpha(), pill, fingerprint);
-        pill.setTransitionAlpha(Math.min(1f, LEAVES_LATE * shown.get())
+        pill.setTransitionAlpha(Math.min(1f, (pill.flows() ? SINKS_LATE : LEAVES_LATE) * shown.get())
                 * Math.max(follow, ambient) * sheet.pillAlpha());
         pill.setVeil(1f - sheet.pillAlpha());
         pill.setScaleX(sheet.pillScale());
         pill.setScaleY(sheet.pillScale());
         hurry(sheet.isMoving() || notifications.isMoving() || shown.isMoving() || pill.isMoving());
         behind(sheet.behindAlpha(), sheet.depth());
-        notifications.follow(new BubbleHook.Frame(follow, doze, pill, wanted ? 1f : 0f,
+        notifications.follow(new BubbleHook.Frame(follow, doze, pill, sunk, wanted ? 1f : 0f,
                 hasWarning(), start, end, fingerprint, behind));
         if (bubble != null && fingerprint != null) {
             fingerprint.setTransitionAlpha(notifications.fingerprintAlpha());
@@ -534,8 +545,9 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     private void shiftWithIndication() {
         View area = indicationArea;
         pill.setTranslationX(area == null ? 0f : area.getTranslationX());
+        sunk = pill.getHeight() == 0 ? 0f : pill.sinks(root.getHeight() - pill.getBottom());
         pill.setTranslationY((area == null ? 0f : area.getTranslationY())
-                - dp(Prefs.PILL_OFFSET.get(settings)));
+                - dp(Prefs.PILL_OFFSET.get(settings)) + sunk);
     }
 
     /**

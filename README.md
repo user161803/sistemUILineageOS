@@ -21,6 +21,9 @@ player, unlock and island.
 
 - **Material**, for the pill, the bubble and the player: frosted (shows the wallpaper blurred, with a lit edge
   and some shadow), plain, or glass, which also bends the background at the edges and is experimental.
+- **Colored outline**: a line in the color of what they show, around the island, the pill and the bubble: the
+  cover, the app that sent the notification, the timer… It follows the color chosen for the island, and an app's
+  own color wins. It dims while the music is paused and goes away on the always-on display.
 - **Motion**: natural, calm (slower, no bounces), springy or crisp. It sets how the island, the pill, the
   bubble, the player and the lock screen move. Durations and curves you've chosen yourself stay as they are.
 
@@ -59,6 +62,10 @@ The lock screen part goes through the same check SystemUI already uses to hide n
 Off by default. It sits between the two lock screen shortcuts and shows what the phone is playing (any app
 with media controls); it can also hide the large player. It doesn't recognize music around you, as «Now
 Playing» does on Pixels. When paused it stays for 10 minutes, or as long as you choose.
+
+It has two shapes. The floating pill, the default, takes the material of the style. **Plasma** flows up from
+the bottom edge of the screen instead, in the same thick black liquid as the volume: it rises towards your
+finger, ripples when the song changes, and sinks back when it has nothing to show.
 
 It comes in as a drop and stretches to fit the song, swells under your finger, and flips the cover when the
 song changes. While paused, the cover dims and shows the resume icon.
@@ -111,8 +118,8 @@ island still opens the panel. It doesn't show in landscape, in full screen, or f
 in front of you.
 
 What tapping, holding and swiping do can be changed: for example, tap to pause, or swipe to change songs. So can
-its height around the camera, the color of the card (from what it shows, the system accent, or black), a colored
-outline, and what goes first when there are several things: the usual order, music, or the latest. Calls always
+its height around the camera, the color of the card (from what it shows, the system accent, or black),
+and what goes first when there are several things: the usual order, music, or the latest. Calls always
 go first. The island itself is always black and round, so it blends into the camera.
 
 Notifications that Android would show as a banner drop from the island like a droplet, with their buttons,
