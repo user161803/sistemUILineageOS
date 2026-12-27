@@ -383,6 +383,9 @@ public final class Prefs {
     public static final BoolPref FOLDERS_BLUR =
             new BoolPref("folders_blur", R.string.folders_blur, true);
 
+    public static final BoolPref MENU_ENABLED =
+            new BoolPref("menu_enabled", R.string.menu_enabled, false);
+
     public static final EnumPref<IslandView.Tint> ISLAND_TINT = new EnumPref<>(
             "island_tint", R.string.island_tint, R.array.island_tint_names,
             IslandView.Tint.CONTENT);
@@ -653,6 +656,8 @@ public final class Prefs {
             new Section("folders", R.string.folders_title, null, List.of(
                     new Row(FOLDERS_ENABLED, false, b -> true),
                     new Row(FOLDERS_BLUR, false, FOLDERS_ENABLED::get))),
+            new Section("menu", R.string.menu_title, null, List.of(
+                    new Row(MENU_ENABLED, false, b -> true))),
             // Lo que comparten todas.
             new Section("style", R.string.style, null, List.of(
                     new Row(MAIN_COLOR, false, b -> true),
@@ -684,7 +689,7 @@ public final class Prefs {
             .distinct().toList();
 
     /** Las partes que no pinta SystemUI, sino el launcher. */
-    private static final List<String> HOME = List.of("folders");
+    private static final List<String> HOME = List.of("folders", "menu");
 
     /** Todos los de las páginas. */
     static final List<Setting> ALL = SECTIONS.stream().flatMap(s -> Stream.concat(
@@ -701,9 +706,13 @@ public final class Prefs {
         return HOME.contains(section.key());
     }
 
-    /** Si hay algo encendido en el launcher. */
+    /** Las que están encendidas en el launcher. */
+    public static List<String> atHome(Bundle b) {
+        return HOME.stream().filter(key -> section(key).main().get(b)).toList();
+    }
+
     public static boolean usesHome(Bundle b) {
-        return HOME.stream().anyMatch(key -> section(key).main().get(b));
+        return !atHome(b).isEmpty();
     }
 
     public static int customColor(Bundle b) {

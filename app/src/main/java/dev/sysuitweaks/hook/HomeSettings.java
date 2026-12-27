@@ -8,6 +8,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.WindowManager;
 
+import java.util.List;
+
 import dev.sysuitweaks.Moments;
 import dev.sysuitweaks.Prefs;
 import dev.sysuitweaks.SettingsProvider;
@@ -70,7 +72,8 @@ final class HomeSettings extends RemoteSettings {
         }
         main.post(() -> MainColor.setCover(cover));
         use(Moments.apply(loaded, moment));
-        Main.log("settings read: " + (Prefs.FOLDERS_ENABLED.get(loaded) ? "folders" : "nothing on")
+        List<String> on = Prefs.atHome(loaded);
+        Main.log("settings read: " + (on.isEmpty() ? "nothing on" : String.join(", ", on))
                 + (moment == null ? "" : ", with the style for " + moment));
     }
 

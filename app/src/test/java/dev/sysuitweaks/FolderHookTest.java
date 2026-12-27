@@ -131,7 +131,8 @@ public class FolderHookTest extends InSystemUi {
     }
 
     private RectF shape() {
-        Object card = XposedHelpers.getObjectField(folder.getTag(0x5E000001), "card");
+        Object card = XposedHelpers.getObjectField(
+                XposedHelpers.getObjectField(folder.getTag(0x5E000001), "card"), "drop");
         return (RectF) XposedHelpers.getObjectField(card, "shape");
     }
 
@@ -424,9 +425,10 @@ public class FolderHookTest extends InSystemUi {
 
     /** Solo se mete lo del launcher: la isla y lo demás son de SystemUI. */
     @Test
-    public void onlyTheFoldersAreInstalledHere() {
-        assertEquals(1, XposedBridge.LOG.stream().filter(l -> l.contains(": active: ")).count());
+    public void onlyTheLaunchersPartsAreInstalledHere() {
+        assertEquals(2, XposedBridge.LOG.stream().filter(l -> l.contains(": active: ")).count());
         assertTrue(logged("folders"));
+        assertTrue(logged("long-press menu"));
         assertFalse(logged("island"));
         assertEquals(Color.GREEN, PreviewBackground.STOCK);
     }

@@ -154,6 +154,31 @@ public final class Glide {
         return 1f - (1f + turns) * (float) Math.exp(-turns);
     }
 
+    /** @return lo que llevaría recorrido, y puede pasarse de 1, uno que rebota y salió parado hace ese rato */
+    public static float bounced(float elapsed, float millis, float damping) {
+        if (elapsed <= 0f) return 0f;
+        float turns = stiffness(millis) * elapsed / 1000f;
+        if (damping >= 1f) return 1f - (1f + turns) * (float) Math.exp(-turns);
+        double swing = Math.sqrt(1f - damping * damping);
+        return 1f - (float) (Math.exp(-damping * turns)
+                * (Math.cos(swing * turns) + damping / swing * Math.sin(swing * turns)));
+    }
+
+    /** @return los milisegundos que tarda ese en quedarse quieto a la vista */
+    public static float settles(float millis, float damping) {
+        // Lo que falta para entonces no llega a cinco milésimas.
+        return 1000f * (damping >= 1f ? 7.5f : 5.3f / damping) / stiffness(millis);
+    }
+
+    /**
+     * @param from dónde estaba, y {@code speed}, lo que cambiaba por milisegundo
+     * @return dónde estaría a ese rato uno sin rebote que va hacia 0
+     */
+    public static float returned(float elapsed, float millis, float from, float speed) {
+        float pull = stiffness(millis) / 1000f;
+        return (from + (speed + pull * from) * elapsed) * (float) Math.exp(-pull * elapsed);
+    }
+
     private static float stiffness(float millis) {
         return (float) (2 * Math.PI) * 1000f / Math.max(1f, millis);
     }

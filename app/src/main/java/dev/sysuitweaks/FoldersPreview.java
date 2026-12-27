@@ -22,15 +22,8 @@ import dev.sysuitweaks.pill.Scenery;
 /** El escritorio de la vista previa, con una carpeta que se abre y se cierra como lo hace el launcher. */
 @SuppressLint("ViewConstructor")
 final class FoldersPreview extends FrameLayout {
-    private static final int[] COLORS = {0xFF25D366, 0xFF4285F4, 0xFFEA4335, 0xFFFBBC04, 0xFF8E24AA,
-            0xFF00ACC1, 0xFFFF7043, 0xFF5C6BC0, 0xFF43A047};
-    private static final int COLUMNS = 4;
-    private static final int ROWS = 5;
     /** En qué hueco del escritorio está la carpeta. */
     private static final int FOLDER = 14;
-    private static final float TOP_DP = 64f;
-    private static final float ROW_DP = 72f;
-    private static final float ICON_DP = 46f;
     private static final float TILE_DP = 54f;
     private static final float MINI_DP = 17f;
     private static final float CARD_WIDTH_DP = 224f;
@@ -115,7 +108,7 @@ final class FoldersPreview extends FrameLayout {
     }
 
     private void icon(Canvas canvas, int which, float x, float y, float size, float alpha) {
-        paint.setColor(COLORS[which % COLORS.length]);
+        paint.setColor(SampleDesk.COLORS[which % SampleDesk.COLORS.length]);
         paint.setAlpha(Math.round(255 * Math.max(0f, Math.min(1f, alpha))));
         canvas.drawCircle(x, y, size / 2f, paint);
     }
@@ -130,7 +123,7 @@ final class FoldersPreview extends FrameLayout {
     }
 
     /** Los iconos, y la carpeta cerrada entre ellos. */
-    private final class Desk extends View {
+    private final class Desk extends SampleDesk {
         final FolderTile tile = new FolderTile(this);
         final RectF folder = new RectF();
         private final int[] place = new int[2];
@@ -138,14 +131,14 @@ final class FoldersPreview extends FrameLayout {
         boolean shut = true;
 
         Desk(Context context) {
-            super(context);
+            super(context, FOLDER);
         }
 
         @Override
         protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
             float half = dp(TILE_DP) / 2f;
-            float x = x(FOLDER % COLUMNS);
-            float y = y(FOLDER / COLUMNS);
+            float x = x(FOLDER);
+            float y = y(FOLDER);
             folder.set(x - half, y - half, x + half, y + half);
             // Centrada en su icono, sin salirse.
             float wide = dp(CARD_WIDTH_DP);
@@ -155,21 +148,9 @@ final class FoldersPreview extends FrameLayout {
                     height - edge - dp(CARD_HEIGHT_DP), y - dp(CARD_HEIGHT_DP) / 2f));
         }
 
-        private float x(int column) {
-            return dp(14) + (column + 0.5f) * (getWidth() - 2 * dp(14)) / COLUMNS;
-        }
-
-        private float y(int row) {
-            return dp(TOP_DP) + (row + 0.5f) * dp(ROW_DP);
-        }
-
         @Override
         protected void onDraw(Canvas canvas) {
-            for (int i = COLUMNS; i < COLUMNS * ROWS; i++) {
-                if (i == FOLDER) continue;
-                paint.setColor(0x8CFFFFFF);
-                canvas.drawCircle(x(i % COLUMNS), y(i / COLUMNS), dp(ICON_DP) / 2f, paint);
-            }
+            super.onDraw(canvas);
             if (!shut) return;
             getLocationOnScreen(place);
             tile.draw(canvas, null, folder, folder.width() / 2f, place[0], place[1]);
@@ -206,7 +187,7 @@ final class FoldersPreview extends FrameLayout {
             setTranslationX(x + (1f - there) * (desk.folder.left - x));
             setTranslationY(y + (1f - there) * (desk.folder.top - y));
             bounds.set(0f, 0f, small + (getWidth() - small) * opened, small + (getHeight() - small) * opened);
-            float scale = MINI_DP / ICON_DP + (1f - MINI_DP / ICON_DP) * there;
+            float scale = MINI_DP / SampleDesk.ICON_DP + (1f - MINI_DP / SampleDesk.ICON_DP) * there;
             inside.follow(there == 1f ? null : bounds,
                     small / 2f + (inside.corner() - small / 2f) * opened, null, scale);
             invalidate();
@@ -220,15 +201,15 @@ final class FoldersPreview extends FrameLayout {
             if (opened < 1f) canvas.clipRect(bounds);
             float side = (getWidth() - 3 * dp(CELL_DP)) / 2f;
             float late = (opened - 0.45f) / 0.45f;
-            for (int i = 0; i < COLORS.length; i++) {
+            for (int i = 0; i < SampleDesk.COLORS.length; i++) {
                 float farX = side + (i % 3 + 0.5f) * dp(CELL_DP);
                 float farY = side + (i / 3 + 0.42f) * dp(CELL_DP);
                 boolean first = i % 3 < 2 && i / 3 < 2;
-                float nearX = first ? mini(i % 3) : farX * MINI_DP / ICON_DP;
-                float nearY = first ? mini(i / 3) : farY * MINI_DP / ICON_DP;
+                float nearX = first ? mini(i % 3) : farX * MINI_DP / SampleDesk.ICON_DP;
+                float nearY = first ? mini(i / 3) : farY * MINI_DP / SampleDesk.ICON_DP;
                 float at = nearX + (farX - nearX) * there;
                 float down = nearY + (farY - nearY) * there;
-                float size = dp(MINI_DP + (ICON_DP - 4f - MINI_DP) * there);
+                float size = dp(MINI_DP + (SampleDesk.ICON_DP - 4f - MINI_DP) * there);
                 icon(canvas, first ? i % 3 + 2 * (i / 3) : i + 2, at, down, size, first ? 1f : late);
                 paint.setColor(inside.ink());
                 paint.setAlpha(Math.round(120 * Math.max(0f, Math.min(1f, late))));

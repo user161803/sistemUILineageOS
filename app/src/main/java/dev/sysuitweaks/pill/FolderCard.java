@@ -11,9 +11,7 @@ import dev.sysuitweaks.anim.Motion;
 
 /**
  * Una carpeta abierta. Las vistas, el sitio y los muelles que la mueven son de Android, que la va
- * destapando desde su icono: aquí se pinta lo que hay debajo, y a mitad de camino es una gota. El lado que
- * más lejos va se adelanta, el que se queda junto al icono se retrasa, y las esquinas se redondean hasta
- * que llega.
+ * destapando desde su icono: aquí se pinta lo que hay debajo, que sale como una {@link Drop gota}.
  */
 public final class FolderCard {
     /** Lo que duran los muelles con los que el launcher la abre y la cierra. */
@@ -26,12 +24,6 @@ public final class FolderCard {
     private static final float CORNER_DP = 40f;
     private static final float LEAST_CORNER_DP = 14f;
     private static final int SHADE_DP = 22;
-    /** Sin material se transparentarían los iconos que hay debajo. */
-    private static final float LEAST_OPACITY = 0.92f;
-    /** Lo cerca que se queda de un óvalo a mitad de camino. */
-    private static final float ROUNDER = 0.6f;
-    private static final float AHEAD = 0.74f;
-    private static final float BEHIND = 1.4f;
     private static final float SOFT = 0.72f;
 
     private final View view;
@@ -40,12 +32,10 @@ public final class FolderCard {
     /** El icono del que sale, medido desde donde queda la tarjeta. */
     private final RectF icon = new RectF();
     private final RectF whole = new RectF();
-    private final RectF shape = new RectF();
-    private final Path path = new Path();
+    private final Drop drop = new Drop();
+    private final RectF bounds = new RectF();
     /** La de Android, si no es un rectángulo redondeado. */
     private Path strange;
-    private float roundX;
-    private float roundY;
     private float opened;
     private float opacityClosed;
     private float opacityOpen;
@@ -91,7 +81,7 @@ public final class FolderCard {
     private void choose() {
         opacityClosed = pane.choose(icon, true).opacity();
         opacityOpen = pane.choose(whole, true).opacity();
-        if (!pane.surface.covers()) opacityOpen = Math.max(opacityOpen, LEAST_OPACITY);
+        if (!pane.surface.covers()) opacityOpen = Math.max(opacityOpen, Pane.LEAST_OPACITY);
     }
 
     /** Con qué se escribe en ella. */
@@ -121,54 +111,26 @@ public final class FolderCard {
         this.strange = strange;
         if (bounds == null) {
             opened = 1f;
-            shape.set(whole);
-            roundX = roundY = corner();
+            drop.set(whole, corner());
             return;
         }
         float far = whole.width() - icon.width();
         opened = far <= 0f ? 1f : Blob.clamp((bounds.width() - icon.width()) / far);
-        shape.set(bounds);
-        roundX = roundY = corner;
-        if (strange != null) return;
-        float left = -icon.left;
-        float top = -icon.top;
-        float right = whole.right - icon.right;
-        float bottom = whole.bottom - icon.bottom;
-        float most = Math.max(Math.max(Math.abs(left), Math.abs(right)),
-                Math.max(Math.abs(top), Math.abs(bottom)));
-        if (most == 0f) return;
-        shape.left += astray(left, most);
-        shape.top += astray(top, most);
-        shape.right += astray(right, most);
-        shape.bottom += astray(bottom, most);
-        if (scale > 1f) {
-            shape.right += (scale - 1f) * shape.width();
-            shape.bottom += (scale - 1f) * shape.height();
+        this.bounds.set(bounds);
+        if (strange == null && scale > 1f) {
+            this.bounds.right += (scale - 1f) * bounds.width();
+            this.bounds.bottom += (scale - 1f) * bounds.height();
         }
-        float halfway = ROUNDER * 4f * opened * (1f - opened);
-        roundX += Math.max(0f, shape.width() / 2f - roundX) * halfway;
-        roundY += Math.max(0f, shape.height() / 2f - roundY) * halfway;
-    }
-
-    /** @return lo que se aparta un lado de por donde iría, según lo que le toque recorrer */
-    private float astray(float way, float most) {
-        float pace = BEHIND + (AHEAD - BEHIND) * Math.abs(way) / most;
-        return ((float) Math.pow(opened, pace) - opened) * way;
+        drop.set(this.bounds, corner);
+        if (strange == null) drop.bend(icon, whole, opened);
     }
 
     public void draw(Canvas canvas) {
-        if (shape.isEmpty()) return;
+        if (drop.shape.isEmpty()) return;
         float opacity = opacityClosed + (opacityOpen - opacityClosed) * opened;
         int shade = Math.round(FolderTile.SHADE_DP + (SHADE_DP - FolderTile.SHADE_DP) * opened);
-        if (strange == null && roundX == roundY) {
-            pane.draw(canvas, shape, roundX, opacity, shade);
-            return;
-        }
-        if (strange == null) {
-            path.rewind();
-            path.addRoundRect(shape, roundX, roundY, Path.Direction.CW);
-        }
-        pane.draw(canvas, strange == null ? path : strange, shape, Math.min(roundX, roundY), opacity, shade);
+        if (strange == null) drop.draw(canvas, pane, opacity, shade, 0f, 1f);
+        else pane.draw(canvas, strange, bounds, bounds.width() / 2f, opacity, shade);
     }
 
     private float dp(float value) {

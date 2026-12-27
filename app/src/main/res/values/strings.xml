@@ -3,8 +3,8 @@
     <string name="app_name">SysUI Tweaks</string>
     <!-- Lo que sale en los Ajustes de Android; las palabras clave son para su buscador. -->
     <string name="interface_title">Interface</string>
-    <string name="interface_summary">Island, status bar, quick settings, notifications, volume, back gesture, power menu, folders, lock screen, unlock animations</string>
-    <string name="interface_keywords">sysui tweaks, systemui, island, status bar, quick settings, notification panel, volume, back gesture, power menu, power off, restart, home screen, launcher, folder, pill, bubble, lock screen, shortcuts, flashlight, animation, fingerprint effect, pin, pattern</string>
+    <string name="interface_summary">Island, status bar, quick settings, notifications, volume, back gesture, power menu, folders, long-press menu, lock screen, unlock animations</string>
+    <string name="interface_keywords">sysui tweaks, systemui, island, status bar, quick settings, notification panel, volume, back gesture, power menu, power off, restart, home screen, launcher, folder, long press, app shortcuts, pill, bubble, lock screen, shortcuts, flashlight, animation, fingerprint effect, pin, pattern</string>
     <string name="island_keywords">dynamic island, camera, punch hole, heads up, banner, now playing, flashlight, charging</string>
     <string name="status_keywords">status bar, clock, battery, percentage, icons, hide, wifi, signal, color</string>
     <string name="controls_keywords">quick settings, tiles, toggles, brightness, slider, media player, control center, color</string>
@@ -25,7 +25,7 @@
     <string name="original">Original</string>
     <string name="back">Back</string>
     <string name="active">SysUI Tweaks %1$s is active</string>
-    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble, lock screen shortcuts, camera island, status bar, quick settings, notification panel, volume, back gesture, power menu and home screen folders</string>
+    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble, lock screen shortcuts, camera island, status bar, quick settings, notification panel, volume, back gesture, power menu, home screen folders and long-press menu</string>
     <string name="inactive">SystemUI isn\'t responding: the module isn\'t active. Enable it in Vector/LSPosed for “System UI”, then restart SystemUI or the phone. Until then, changes you make here won\'t show when unlocking.</string>
     <string name="outdated">You\'ve updated the app, but SystemUI is still running the previous version of the module. Restart it to load the new one.</string>
     <string name="paused">SystemUI crashed several times in a row, so the module turned itself off, just in case. It may not be its fault. If it happens again after turning it back on, undo the last thing you changed.</string>
@@ -243,6 +243,11 @@
     <string name="folders_enabled">Folders that match the pill and open like a drop</string>
     <string name="folders_blur">Blur what\'s behind an open one</string>
     <string name="sample_folder">Favorites</string>
+    <string name="menu_title">Long-press menu</string>
+    <string name="menu_enabled">A single card that grows out of the icon</string>
+    <string name="sample_menu_message">New message</string>
+    <string name="sample_menu_photo">Take a photo</string>
+    <string name="sample_menu_info">App info</string>
     <string name="sample_emergency">Emergency</string>
     <string name="sample_lockdown">Lockdown</string>
     <string name="sample_power_off">Power off</string>

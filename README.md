@@ -3,7 +3,8 @@
 Xposed module that customizes SystemUI and the launcher on **LineageOS 24 (Android 17)**. It changes the unlock
 animations, adds a pill with what's playing and a bubble with your notifications to the lock screen, puts an
 island around the camera, and gives the lock screen shortcuts, the status bar, the quick settings, the
-notification panel, the volume, the back gesture, the power menu and the home screen folders the same look:
+notification panel, the volume, the back gesture, the power menu, the home screen folders and the long-press
+menu the same look:
 
 | Part | Styles | Settings |
 |---|---|---|
@@ -18,21 +19,21 @@ The **Custom** exit style combines size, movement, rotation, 3D tilt and blur. E
 
 Everything shares one style: material, color, roundness and motion. Pick a ready-made one (Subtle, Glass, Vivid,
 Minimal or One color) and fine-tune it, in **Style** or in each part. The preview walks through all of them: lock
-screen, player, unlock, island with the status bar, quick settings, panel, volume, back gesture, power menu and
-folders.
+screen, player, unlock, island with the status bar, quick settings, panel, volume, back gesture, power menu,
+folders and long-press menu.
 
 - **Main color**: from the wallpaper, from the cover of what's playing, or your own. The pill, the island, the
   volume, the status bar, the quick settings and the fingerprint effect follow it when their color is set to *Main color*, and each
   can have a different one instead. With nothing playing, the cover gives way to the wallpaper. Picking a ready-made style
   changes which parts follow it, never the color itself.
-- **Material**, for the pill, the bubble, the shortcuts, the player, the notifications, the power menu and the folders: frosted (shows the wallpaper
+- **Material**, for the pill, the bubble, the shortcuts, the player, the notifications, the power menu, the folders and the long-press menu: frosted (shows the wallpaper
   blurred, with a lit edge and some shadow), plain, or glass, which also bends the background at the edges and
   is experimental. Notifications don't bend it: with glass they look frosted.
 - **Colored outline**: a line in the color of what they show, around the island, the pill, the bubble, the
   notifications and the rest: the cover, the app that sent the notification, the timer… It follows the color chosen for the
   island, and an app's own color wins. It dims while the music is paused and goes away on the always-on display.
 - **Motion**: natural, calm (slower, no bounces), springy or crisp. It sets how the island, the pill, the
-  bubble, the player, the status bar, the notifications, the folders and the lock screen move. Durations and curves you've
+  bubble, the player, the status bar, the notifications, the folders, the long-press menu and the lock screen move. Durations and curves you've
   chosen yourself stay as they are.
 
 You can save your own styles and share them as a file. A style keeps how everything looks and moves, including
@@ -303,7 +304,23 @@ What's inside, where it goes, the drag and drop and the name are the launcher's.
 blurred copy, the color of the cover and the current automatic style in the app, and only the launcher is given
 them. If anything fails, Android's folders come back.
 
-It works next to Pixel Launcher Enhanced as long as its own folder background is off; otherwise both are drawn.
+It works next to Pixel Launcher Enhanced as long as its own folder background is off. That module brings Android's
+back every time a folder opens, so it's hidden again.
+
+## Long-press menu
+
+Off by default, under **Home screen**, and also part of the launcher. It's the menu you get by holding an icon, a
+folder, a widget or an empty spot, on the home screen and in the app drawer.
+
+- **One card** instead of several pieces and an arrow, with the pill's material, the outline and the roundness of
+  the style. Groups are separated by a thin line.
+- **It grows out of what you're holding** like a drop, and the options come in one after another, starting with the
+  closest one. When you close it, it goes back, from wherever it was.
+- What you touch lights up with rounded corners that follow the card's.
+
+Which options there are, where the menu goes and what each one does are Android's, and shortcuts keep the colors of
+their app. It adds no blur behind it, so the icon you're holding stays sharp. If anything fails, Android's menu shows
+in its place.
 
 ## Settings
 

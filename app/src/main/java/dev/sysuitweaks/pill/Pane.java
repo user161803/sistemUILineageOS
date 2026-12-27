@@ -11,6 +11,9 @@ import dev.sysuitweaks.Prefs;
 
 /** Un trozo de la píldora en el escritorio: el mismo color, la misma línea y el fondo de inicio detrás. */
 final class Pane {
+    /** Lo menos que tapa, sin material, algo que se abre encima de otras cosas. */
+    static final float LEAST_OPACITY = 0.92f;
+
     private final View view;
     final Surface surface;
     private final Outline outline;
@@ -51,6 +54,7 @@ final class Pane {
         return ink;
     }
 
+    /** @param shade lo que parece que se levanta, en dp */
     void draw(Canvas canvas, RectF shape, float corner, float opacity, int shade) {
         surface.shadow(canvas, shape, corner, 1f, shade);
         surface.fill(canvas, null, shape, corner, base, opacity, 1f);
@@ -60,8 +64,11 @@ final class Pane {
 
     /** @param bounds lo que ocupa esa forma, y {@code corner}, más o menos sus esquinas */
     void draw(Canvas canvas, Path path, RectF bounds, float corner, float opacity, int shade) {
-        // Su sombra solo queda tapada si lo de encima es opaco; si no, no tiene material.
-        if (surface.covers()) surface.shadow(canvas, path, 1f, shade);
+        int save = canvas.save();
+        // Es una silueta entera: si lo de encima no la tapa, solo por fuera.
+        if (!surface.covers()) canvas.clipOutPath(path);
+        surface.shadow(canvas, path, 1f, shade);
+        canvas.restoreToCount(save);
         surface.fill(canvas, path, bounds, corner, base, opacity, 1f);
         surface.edge(canvas, path, bounds, 1f);
         outline.draw(canvas, path, outline.shown(), 1f);
