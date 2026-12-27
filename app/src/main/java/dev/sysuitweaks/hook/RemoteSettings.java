@@ -119,7 +119,8 @@ final class RemoteSettings {
                 + (Prefs.BUBBLE_ENABLED.get(loaded) ? ", bubble" : "")
                 + (Prefs.ISLAND_ENABLED.get(loaded) ? ", island" : "")
                 + (Prefs.PANEL_ENABLED.get(loaded) ? ", panel" : "")
-                + (Prefs.STATUS_ENABLED.get(loaded) ? ", status bar" : "");
+                + (Prefs.STATUS_ENABLED.get(loaded) ? ", status bar" : "")
+                + (Prefs.CONTROLS_ENABLED.get(loaded) ? ", quick settings" : "");
         usual = loaded;
         moments.setSettings(loaded);
         use(moments.ruling());

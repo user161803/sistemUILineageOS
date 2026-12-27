@@ -604,6 +604,36 @@ public class SettingsTest {
                 save(preview, "status_preview_island");
                 continue;
             }
+            if (section.key().equals("controls")) {
+                Bundle b = new Bundle();
+                View tiles = views(activity, ControlsPreview.class).get(0);
+                preview.play(section, b, 1);
+                idle(1500);
+                assertEquals("apagado no se ve", View.INVISIBLE, tiles.getVisibility());
+                b.putInt(Prefs.CONTROLS_ENABLED.key(), 1);
+                b.putString(Prefs.CONTROLS_COLOR.key(), MainColor.Use.MAIN.name());
+                preview.play(section, b, 1);
+                idle(420);
+                save(preview, "controls_preview_opening");
+                idle(900);
+                save(preview, "controls_preview");
+                idle(3600);
+                save(preview, "controls_preview_song");
+                b = new Bundle(b);
+                b.putInt(Prefs.CONTROLS_TILES.key(), 0);
+                b.putInt(Prefs.CONTROLS_LIGHT.key(), 0);
+                b.putInt(Prefs.CONTROLS_SONG.key(), 0);
+                preview.play(section, b, 1);
+                idle(1800);
+                save(preview, "controls_preview_stock");
+                b = new Bundle();
+                b.putInt(Prefs.CONTROLS_ENABLED.key(), 1);
+                b.putInt(Prefs.OUTLINE.key(), 1);
+                preview.play(section, b, 1);
+                idle(3000);
+                save(preview, "controls_preview_outline");
+                continue;
+            }
             if (section.key().equals("panel")) {
                 Bundle b = new Bundle();
                 View cards = views(activity, PanelPreview.class).get(0);
@@ -732,7 +762,7 @@ public class SettingsTest {
                     .create().get();
             assertEquals(context.getString(section.title()), opened.getTitle().toString());
         }
-        assertEquals(8, entries);
+        assertEquals(9, entries);
     }
 
     /** Los Ajustes de Android ven cómo está cada parte y pueden encenderla; las demás apps no. */

@@ -2,7 +2,7 @@
 
 Xposed module that customizes SystemUI on **LineageOS 24 (Android 17)**. It changes the unlock
 animations, adds a pill with what's playing and a bubble with your notifications to the lock screen, puts an
-island around the camera, and gives the status bar and the notification panel the same look:
+island around the camera, and gives the status bar, the quick settings and the notification panel the same look:
 
 | Part | Styles | Settings |
 |---|---|---|
@@ -17,10 +17,10 @@ The **Custom** exit style combines size, movement, rotation, 3D tilt and blur. E
 
 Everything shares one style: material, color, roundness and motion. Pick a ready-made one (Subtle, Glass, Vivid,
 Minimal or One color) and fine-tune it, in **Style** or in each part. The preview walks through all of them: lock
-screen, player, unlock, island with the status bar, panel and volume.
+screen, player, unlock, island with the status bar, quick settings, panel and volume.
 
 - **Main color**: from the wallpaper, from the cover of what's playing, or your own. The pill, the island, the
-  volume, the status bar and the fingerprint effect follow it when their color is set to *Main color*, and each
+  volume, the status bar, the quick settings and the fingerprint effect follow it when their color is set to *Main color*, and each
   can have a different one instead. With nothing playing, the cover gives way to the wallpaper. Picking a ready-made style
   changes which parts follow it, never the color itself.
 - **Material**, for the pill, the bubble, the player and the notifications: frosted (shows the wallpaper
@@ -185,6 +185,26 @@ the whole bar (`DarkIconDispatcherImpl`), and the battery is drawn over Android'
 above the panel you won't see the time left that Android shows next to the battery. If anything fails, the bar goes
 back to Android's.
 
+## Quick settings
+
+Off by default. The tiles, the brightness and the player match the cards below them. Each can be left as in Android:
+
+- **Tiles**: dark and see-through when off, like the cards, and lit in Android's color or in the main color when on,
+  with the corners of the style and the thin line around them. The text is black or white, whichever reads better.
+- **Brightness**: the volume's liquid tube, lying down. The sun's rays grow with the light, and it shows the
+  percentage while you hold it. Drag from anywhere, or tap to jump there. The button for automatic brightness
+  next to it matches.
+- **Player**: the colors of the cover blended into each other instead of the cover itself, with everything else in
+  white. When the song changes they fade from one to the other, and they dim while paused.
+
+Which tiles there are, their size, where they go and what they do is up to Android, and so are the buttons and
+gestures of the player. Android still decides how bright the screen can get, and explains why when it can't be
+changed.
+
+SystemUI draws the tiles and the slider with Compose. The module doesn't bring its own: it changes the colors and
+the corners where the tiles ask for them (`TileDefaults`), and puts its bar where the slider would go. Each of the
+three goes back to Android's on its own if it fails.
+
 ## Notification panel
 
 Off by default. The notifications in the panel become the same card that drops from the island: black at the
@@ -231,7 +251,7 @@ Everything is under **Interface** in Android Settings, between Display and Wallp
 you'd look for them, with their own switch and showing whether they're on:
 
 - **Notifications**: the island and the notification panel.
-- **Display**: the status bar.
+- **Display**: the status bar and the quick settings.
 - **Sound**: the volume.
 - **Lock screen**: the music pill, the notification bubble and the unlock animation.
 

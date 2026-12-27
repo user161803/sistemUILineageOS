@@ -55,6 +55,7 @@ public final class SettingsActivity extends PageActivity {
         group = make.group(list);
         show(group, "island", R.drawable.ic_island, R.color.orange_front, R.color.orange_back);
         show(group, "status", R.drawable.ic_status, R.color.cyan_front, R.color.cyan_back);
+        show(group, "controls", R.drawable.ic_controls, R.color.green_front, R.color.green_back);
         show(group, "panel", R.drawable.ic_panel, R.color.red_front, R.color.red_back);
         show(group, "volume", R.drawable.ic_volume, R.color.blue_front, R.color.blue_back);
         make.heading(list, R.string.group_locked);

@@ -50,6 +50,7 @@ public final class Main implements IXposedHookLoadPackage {
         install("volume", () -> new VolumeHook().install(lpp.classLoader));
         install("notification panel", () -> new PanelHook().install(lpp.classLoader));
         install("status bar", () -> new StatusBarHook().install(lpp.classLoader));
+        install("quick settings", () -> new ControlsHook().install(lpp.classLoader));
         install("rules for each app", () -> new AppsHook().install(lpp.classLoader));
     }
 

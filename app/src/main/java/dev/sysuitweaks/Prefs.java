@@ -302,6 +302,19 @@ public final class Prefs {
     public static final IntPref PANEL_OPACITY =
             new IntPref("panel_opacity", R.string.pill_opacity, 65, 40, 100, 5);
 
+    public static final BoolPref CONTROLS_ENABLED =
+            new BoolPref("controls_enabled", R.string.controls_enabled, false);
+    public static final BoolPref CONTROLS_TILES =
+            new BoolPref("controls_tiles", R.string.controls_tiles, true);
+    public static final BoolPref CONTROLS_LIGHT =
+            new BoolPref("controls_light", R.string.controls_light, true);
+    public static final BoolPref CONTROLS_SONG =
+            new BoolPref("controls_song", R.string.controls_song, true);
+    /** El de lo que está encendido. */
+    public static final EnumPref<MainColor.Use> CONTROLS_COLOR = new EnumPref<>(
+            "controls_color", R.string.controls_color, R.array.controls_color_names,
+            MainColor.Use.ANDROID);
+
     public static final BoolPref STATUS_ENABLED =
             new BoolPref("status_enabled", R.string.status_enabled, false);
     public static final EnumPref<MainColor.Use> STATUS_COLOR = new EnumPref<>(
@@ -370,7 +383,8 @@ public final class Prefs {
      */
     static final List<Setting> LOOK = List.of(MOTION, PILL_MATERIAL, PILL_BACKGROUND, PILL_OPACITY,
             PILL_CORNERS, PILL_BORDER, PILL_TEXT_COLOR, PILL_PROGRESS, PLAYER_TINT, PLAYER_BLUR,
-            PLAYER_DIM, ISLAND_TINT, OUTLINE, VOLUME_COLOR, RIPPLE_COLOR, STATUS_COLOR);
+            PLAYER_DIM, ISLAND_TINT, OUTLINE, VOLUME_COLOR, RIPPLE_COLOR, STATUS_COLOR,
+            CONTROLS_COLOR);
 
     /**
      * @param key con la que se guarda; no puede cambiar
@@ -412,7 +426,8 @@ public final class Prefs {
             // Todo del color principal.
             new Look("one", R.string.look_one, Map.of(PILL_BACKGROUND, PillView.Background.ACCENT,
                     PILL_OPACITY, 60, ISLAND_TINT, IslandView.Tint.ACCENT, OUTLINE, true,
-                    VOLUME_COLOR, VolumeView.Fill.ACCENT, STATUS_COLOR, MainColor.Use.MAIN)));
+                    VOLUME_COLOR, VolumeView.Fill.ACCENT, STATUS_COLOR, MainColor.Use.MAIN,
+                    CONTROLS_COLOR, MainColor.Use.MAIN)));
 
     /** @return un Integer, un Boolean o la opción de su enum, siempre dentro de sus límites */
     static Object valueOf(Setting setting, Bundle b) {
@@ -453,6 +468,9 @@ public final class Prefs {
             b -> RIPPLE_COLOR.get(b) == RippleEffect.ColorMode.CUSTOM);
     private static final Predicate<Bundle> MAIN_CUSTOM =
             b -> MAIN_COLOR.get(b) == MainColor.From.CUSTOM;
+    /** El reproductor va siempre con los de la carátula. */
+    private static final Predicate<Bundle> CONTROLS_COLORED = b -> CONTROLS_ENABLED.get(b)
+            && (CONTROLS_TILES.get(b) || CONTROLS_LIGHT.get(b));
     private static final Predicate<Bundle> BOUNCER_MOVES =
             b -> not(BOUNCER_STYLE.get(b), BouncerEffect.STOCK, BouncerEffect.INSTANT);
     private static final Predicate<Bundle> BOUNCER_KEYS =
@@ -572,6 +590,15 @@ public final class Prefs {
                     new Row(STATUS_VPN, true, STATUS_ENABLED::get),
                     new Row(STATUS_HOTSPOT, true, STATUS_ENABLED::get),
                     new Row(STATUS_NFC, true, STATUS_ENABLED::get))),
+            new Section("controls", R.string.controls_title, null, List.of(
+                    new Row(CONTROLS_ENABLED, false, b -> true),
+                    new Row(CONTROLS_COLOR, false, CONTROLS_COLORED),
+                    new Row(CONTROLS_TILES, false, CONTROLS_ENABLED::get),
+                    new Row(CONTROLS_LIGHT, false, CONTROLS_ENABLED::get),
+                    new Row(CONTROLS_SONG, false, CONTROLS_ENABLED::get),
+                    // La misma que la de las tarjetas: están en el mismo panel.
+                    new Row(PANEL_OPACITY, false, b -> CONTROLS_COLORED.test(b)
+                            && PILL_MATERIAL.get(b) != Material.PLAIN))),
             new Section("panel", R.string.panel_title, null, List.of(
                     new Row(PANEL_ENABLED, false, b -> true),
                     new Row(PANEL_LOCKED, false, PANEL_ENABLED::get),
