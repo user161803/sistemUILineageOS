@@ -42,6 +42,14 @@ final class RemoteSettings {
     private boolean firstLoad = true;
     private String restartRequest;
 
+    /** Null si el módulo funciona; si no, solo se espera a que la app pida que vuelva. */
+    private final Breaker breaker;
+
+    /** @param breaker si el módulo está apartado, o null */
+    RemoteSettings(Breaker breaker) {
+        this.breaker = breaker;
+    }
+
     /** Se puede llamar antes de que exista la Application de SystemUI. */
     void start() {
         new Handler(Looper.getMainLooper()).post(() -> {
@@ -67,31 +75,25 @@ final class RemoteSettings {
                         load();
                     }
                 });
-                moments = new MomentWatcher(context, worker, this::onMoment);
-                moments.start();
+                if (breaker == null) {
+                    moments = new MomentWatcher(context, worker, this::onMoment);
+                    moments.start();
+                }
                 observing = true;
             }
-            moments.setSettings(usual);
             Bundle told = new Bundle();
-            told.putStringArrayList(SettingsProvider.RECENT_APPS, RecentApps.list());
-            told.putParcelableArrayList(SettingsProvider.MODES, modes());
+            told.putBoolean(SettingsProvider.PAUSED, breaker != null);
+            if (breaker == null) {
+                moments.setSettings(usual);
+                told.putStringArrayList(SettingsProvider.RECENT_APPS, RecentApps.list());
+                told.putParcelableArrayList(SettingsProvider.MODES, modes());
+            }
             Bundle loaded = context.getContentResolver().call(
                     SettingsProvider.URI, SettingsProvider.METHOD_GET,
                     String.valueOf(BuildConfig.VERSION_CODE), told);
             if (loaded == null) throw new IllegalStateException("the app isn't responding");
-            // Forzar la lectura aquí: el Bundle llega comprimido y se abre al primer acceso.
-            String summary = Prefs.EXIT_STYLE.get(loaded) + ", " + Prefs.RIPPLE_STYLE.get(loaded) + ", "
-                    + Prefs.BOUNCER_STYLE.get(loaded)
-                    + (Prefs.PILL_ENABLED.get(loaded) ? ", pill" : "")
-                    + (Prefs.BUBBLE_ENABLED.get(loaded) ? ", bubble" : "")
-                    + (Prefs.ISLAND_ENABLED.get(loaded) ? ", island" : "");
-            usual = loaded;
-            moments.setSettings(loaded);
-            use(moments.ruling());
-            Main.log("settings read: " + summary
-                    + (moments.modes().isEmpty() ? "" : ", " + moments.modes().size() + " modes")
-                    + (ruling == null ? "" : ", with the style for " + ruling));
-            if (loaded.getString(SettingsProvider.WALLPAPER_REQUEST) != null) sendWallpaper(context);
+            if (breaker == null) take(context, loaded);
+            else Main.log("off, waiting for the app to turn it back on");
             // La petición que ya estaba al arrancar es la que causó este arranque, o una antigua.
             String request = loaded.getString(SettingsProvider.RESTART_REQUEST);
             boolean restart = !firstLoad && request != null && !request.equals(restartRequest);
@@ -99,6 +101,7 @@ final class RemoteSettings {
             restartRequest = request;
             if (restart) {
                 Main.log("restarting SystemUI as the app asked");
+                if (breaker != null) breaker.close();
                 Process.killProcess(Process.myPid()); // El sistema lo vuelve a abrir enseguida.
             }
         } catch (Throwable t) {
@@ -106,6 +109,28 @@ final class RemoteSettings {
             Main.log("couldn't read the settings, retrying: " + t);
             worker.postDelayed(this::load, RETRY_MS);
         }
+    }
+
+    private void take(Context context, Bundle loaded) {
+        // Forzar la lectura aquí: el Bundle llega comprimido y se abre al primer acceso.
+        String summary = Prefs.EXIT_STYLE.get(loaded) + ", " + Prefs.RIPPLE_STYLE.get(loaded) + ", "
+                + Prefs.BOUNCER_STYLE.get(loaded)
+                + (Prefs.PILL_ENABLED.get(loaded) ? ", pill" : "")
+                + (Prefs.BUBBLE_ENABLED.get(loaded) ? ", bubble" : "")
+                + (Prefs.SHORTCUTS_ENABLED.get(loaded) ? ", shortcuts" : "")
+                + (Prefs.BACK_ENABLED.get(loaded) ? ", back" : "")
+                + (Prefs.POWER_ENABLED.get(loaded) ? ", power menu" : "")
+                + (Prefs.ISLAND_ENABLED.get(loaded) ? ", island" : "")
+                + (Prefs.PANEL_ENABLED.get(loaded) ? ", panel" : "")
+                + (Prefs.STATUS_ENABLED.get(loaded) ? ", status bar" : "")
+                + (Prefs.CONTROLS_ENABLED.get(loaded) ? ", quick settings" : "");
+        usual = loaded;
+        moments.setSettings(loaded);
+        use(moments.ruling());
+        Main.log("settings read: " + summary
+                + (moments.modes().isEmpty() ? "" : ", " + moments.modes().size() + " modes")
+                + (ruling == null ? "" : ", with the style for " + ruling));
+        if (loaded.getString(SettingsProvider.WALLPAPER_REQUEST) != null) sendWallpaper(context);
     }
 
     private void onMoment() {

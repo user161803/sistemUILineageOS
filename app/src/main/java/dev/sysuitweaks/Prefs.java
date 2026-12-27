@@ -5,6 +5,8 @@ import android.content.res.Resources;
 import android.graphics.Color;
 import android.os.Bundle;
 
+import org.json.JSONObject;
+
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
@@ -15,10 +17,13 @@ import dev.sysuitweaks.anim.Curve;
 import dev.sysuitweaks.anim.ExitEffect;
 import dev.sysuitweaks.anim.Motion;
 import dev.sysuitweaks.anim.RippleEffect;
+import dev.sysuitweaks.pill.Cell;
 import dev.sysuitweaks.pill.IslandView;
 import dev.sysuitweaks.pill.Linger;
+import dev.sysuitweaks.pill.MainColor;
 import dev.sysuitweaks.pill.Material;
 import dev.sysuitweaks.pill.PillView;
+import dev.sysuitweaks.pill.Type;
 import dev.sysuitweaks.pill.VolumeView;
 
 /**
@@ -288,6 +293,66 @@ public final class Prefs {
     /** Lo que sobresale de la cámara por arriba y por abajo. */
     public static final IntPref ISLAND_SIZE =
             new IntPref("island_size", R.string.island_size, 3, 0, 8, 1);
+    public static final BoolPref PANEL_ENABLED =
+            new BoolPref("panel_enabled", R.string.panel_enabled, false);
+    public static final BoolPref PANEL_LOCKED =
+            new BoolPref("panel_locked", R.string.panel_locked, true);
+    public static final BoolPref PANEL_SPLIT =
+            new BoolPref("panel_split", R.string.panel_split, true);
+    public static final IntPref PANEL_OPACITY =
+            new IntPref("panel_opacity", R.string.pill_opacity, 65, 40, 100, 5);
+
+    public static final BoolPref CONTROLS_ENABLED =
+            new BoolPref("controls_enabled", R.string.controls_enabled, false);
+    public static final BoolPref CONTROLS_TILES =
+            new BoolPref("controls_tiles", R.string.controls_tiles, true);
+    public static final BoolPref CONTROLS_LIGHT =
+            new BoolPref("controls_light", R.string.controls_light, true);
+    public static final BoolPref CONTROLS_SONG =
+            new BoolPref("controls_song", R.string.controls_song, true);
+    /** El de lo que está encendido. */
+    public static final EnumPref<MainColor.Use> CONTROLS_COLOR = new EnumPref<>(
+            "controls_color", R.string.controls_color, R.array.controls_color_names,
+            MainColor.Use.ANDROID);
+
+    public static final BoolPref SHORTCUTS_ENABLED =
+            new BoolPref("shortcuts_enabled", R.string.shortcuts_enabled, false);
+    public static final BoolPref SHORTCUTS_RING =
+            new BoolPref("shortcuts_ring", R.string.shortcuts_ring, true);
+
+    public static final BoolPref STATUS_ENABLED =
+            new BoolPref("status_enabled", R.string.status_enabled, false);
+    public static final EnumPref<MainColor.Use> STATUS_COLOR = new EnumPref<>(
+            "status_color", R.string.status_color, R.array.status_color_names,
+            MainColor.Use.ANDROID);
+    public static final EnumPref<Type.Weight> STATUS_CLOCK = new EnumPref<>(
+            "status_clock", R.string.status_clock, R.array.status_clock_names,
+            Type.Weight.SEMIBOLD);
+    public static final BoolPref STATUS_ROLL =
+            new BoolPref("status_roll", R.string.status_roll, true);
+    public static final EnumPref<Cell.Look> STATUS_BATTERY = new EnumPref<>(
+            "status_battery", R.string.status_battery, R.array.status_battery_names,
+            Cell.Look.NUMBER);
+    /** Qué iconos se ven. LineageOS tiene su propia lista, que sigue valiendo aparte. */
+    public static final BoolPref STATUS_NOTES =
+            new BoolPref("status_notes", R.string.status_notes, true);
+    public static final BoolPref STATUS_ALARM =
+            new BoolPref("status_alarm", R.string.status_alarm, true);
+    public static final BoolPref STATUS_SILENT =
+            new BoolPref("status_silent", R.string.status_silent, true);
+    public static final BoolPref STATUS_BLUETOOTH =
+            new BoolPref("status_bluetooth", R.string.status_bluetooth, true);
+    public static final BoolPref STATUS_VPN =
+            new BoolPref("status_vpn", R.string.status_vpn, true);
+    public static final BoolPref STATUS_HOTSPOT =
+            new BoolPref("status_hotspot", R.string.status_hotspot, true);
+    public static final BoolPref STATUS_NFC =
+            new BoolPref("status_nfc", R.string.status_nfc, true);
+    public static final BoolPref STATUS_WIFI =
+            new BoolPref("status_wifi", R.string.status_wifi, true);
+    public static final BoolPref STATUS_MOBILE =
+            new BoolPref("status_mobile", R.string.status_mobile, true);
+
     public static final BoolPref VOLUME_ENABLED =
             new BoolPref("volume_enabled", R.string.volume_enabled, false);
     public static final BoolPref VOLUME_LOCKED =
@@ -303,6 +368,16 @@ public final class Prefs {
     public static final IntPref VOLUME_LENGTH =
             new IntPref("volume_length", R.string.volume_length, 164, 130, 200, 2);
 
+    public static final BoolPref BACK_ENABLED =
+            new BoolPref("back_enabled", R.string.back_enabled, false);
+    public static final IntPref BACK_SIZE =
+            new IntPref("back_size", R.string.back_size, 100, 70, 140, 5);
+
+    public static final BoolPref POWER_ENABLED =
+            new BoolPref("power_enabled", R.string.power_enabled, false);
+    public static final BoolPref POWER_BLUR =
+            new BoolPref("power_blur", R.string.power_blur, true);
+
     public static final EnumPref<IslandView.Tint> ISLAND_TINT = new EnumPref<>(
             "island_tint", R.string.island_tint, R.array.island_tint_names,
             IslandView.Tint.CONTENT);
@@ -310,10 +385,21 @@ public final class Prefs {
     public static final BoolPref OUTLINE =
             new BoolPref("island_outline", R.string.outline, false);
 
-    /** Lo que cambia de una vez al elegir un estilo listo. */
+    /** Lo siguen las partes que lo tengan elegido: de serie, el efecto de la huella. */
+    public static final EnumPref<MainColor.From> MAIN_COLOR = new EnumPref<>(
+            "main_color", R.string.main_color, R.array.main_color_names, MainColor.From.WALLPAPER);
+    public static final IntPref MAIN_HUE = new IntPref("main_hue", R.string.hue, 210, 0, 360, 5);
+    public static final IntPref MAIN_SATURATION =
+            new IntPref("main_saturation", R.string.saturation, 70, 0, 100, 5);
+
+    /**
+     * Lo que cambia de una vez al elegir un estilo listo: también qué partes siguen el color principal,
+     * pero no cuál es, que lo elige el usuario.
+     */
     static final List<Setting> LOOK = List.of(MOTION, PILL_MATERIAL, PILL_BACKGROUND, PILL_OPACITY,
             PILL_CORNERS, PILL_BORDER, PILL_TEXT_COLOR, PILL_PROGRESS, PLAYER_TINT, PLAYER_BLUR,
-            PLAYER_DIM, ISLAND_TINT, OUTLINE);
+            PLAYER_DIM, ISLAND_TINT, OUTLINE, VOLUME_COLOR, RIPPLE_COLOR, STATUS_COLOR,
+            CONTROLS_COLOR);
 
     /**
      * @param key con la que se guarda; no puede cambiar
@@ -347,16 +433,32 @@ public final class Prefs {
                     PLAYER_BLUR, 20, PLAYER_DIM, 35, MOTION, Motion.SPRINGY)),
             new Look("vivid", R.string.look_vivid, Map.of(PILL_BACKGROUND, PillView.Background.ART,
                     PILL_OPACITY, 60, PLAYER_BLUR, 45, PLAYER_DIM, 40, PILL_PROGRESS, true,
-                    MOTION, Motion.SPRINGY, OUTLINE, true)),
+                    MOTION, Motion.SPRINGY, OUTLINE, true, VOLUME_COLOR, VolumeView.Fill.ACCENT)),
             new Look("minimal", R.string.look_minimal, Map.of(PILL_MATERIAL, Material.PLAIN,
                     PILL_OPACITY, 60, PLAYER_TINT, false, PLAYER_DIM, 70, MOTION, Motion.CRISP,
-                    ISLAND_TINT, IslandView.Tint.BLACK)));
+                    ISLAND_TINT, IslandView.Tint.BLACK,
+                    RIPPLE_COLOR, RippleEffect.ColorMode.WHITE)),
+            // Todo del color principal.
+            new Look("one", R.string.look_one, Map.of(PILL_BACKGROUND, PillView.Background.ACCENT,
+                    PILL_OPACITY, 60, ISLAND_TINT, IslandView.Tint.ACCENT, OUTLINE, true,
+                    VOLUME_COLOR, VolumeView.Fill.ACCENT, STATUS_COLOR, MainColor.Use.MAIN,
+                    CONTROLS_COLOR, MainColor.Use.MAIN)));
 
     /** @return un Integer, un Boolean o la opción de su enum, siempre dentro de sus límites */
     static Object valueOf(Setting setting, Bundle b) {
         if (setting instanceof IntPref pref) return pref.get(b);
         if (setting instanceof BoolPref pref) return pref.get(b);
         return ((EnumPref<?>) setting).get(b);
+    }
+
+    /** Saca de un archivo los valores que se conozcan. Aún sin comprobar: de eso se encarga valueOf. */
+    static void read(JSONObject from, List<Setting> wanted, Bundle into) {
+        for (Setting setting : wanted) {
+            Object value = from.opt(setting.key());
+            if (value instanceof Boolean on) into.putInt(setting.key(), on ? 1 : 0);
+            if (value instanceof Number number) into.putInt(setting.key(), number.intValue());
+            if (value instanceof String option) into.putString(setting.key(), option);
+        }
     }
 
     static void put(Bundle b, Setting setting, Object value) {
@@ -379,6 +481,11 @@ public final class Prefs {
             b -> not(RIPPLE_STYLE.get(b), RippleEffect.STOCK, RippleEffect.NONE);
     private static final Predicate<Bundle> RIPPLE_CUSTOM_COLOR = RIPPLE_DRAWS.and(
             b -> RIPPLE_COLOR.get(b) == RippleEffect.ColorMode.CUSTOM);
+    private static final Predicate<Bundle> MAIN_CUSTOM =
+            b -> MAIN_COLOR.get(b) == MainColor.From.CUSTOM;
+    /** El reproductor va siempre con los de la carátula. */
+    private static final Predicate<Bundle> CONTROLS_COLORED = b -> CONTROLS_ENABLED.get(b)
+            && (CONTROLS_TILES.get(b) || CONTROLS_LIGHT.get(b));
     private static final Predicate<Bundle> BOUNCER_MOVES =
             b -> not(BOUNCER_STYLE.get(b), BouncerEffect.STOCK, BouncerEffect.INSTANT);
     private static final Predicate<Bundle> BOUNCER_KEYS =
@@ -459,6 +566,11 @@ public final class Prefs {
                     new Row(BUBBLE_AOD, false, BUBBLE_ENABLED::get),
                     new Row(BUBBLE_HEIGHT, true, BUBBLE_ENABLED::get),
                     new Row(BUBBLE_DURATION, true, BUBBLE_ENABLED::get))),
+            new Section("shortcuts", R.string.shortcuts_title, null, List.of(
+                    new Row(SHORTCUTS_ENABLED, false, b -> true),
+                    // El mismo que en los ajustes rápidos: la linterna se enciende igual en los dos sitios.
+                    new Row(CONTROLS_COLOR, false, SHORTCUTS_ENABLED::get),
+                    new Row(SHORTCUTS_RING, false, SHORTCUTS_ENABLED::get))),
             new Section("island", R.string.island_title, null, List.of(
                     new Row(ISLAND_ENABLED, false, b -> true),
                     new Row(ISLAND_MUSIC, false, ISLAND_ENABLED::get),
@@ -483,6 +595,37 @@ public final class Prefs {
                     new Row(ISLAND_CHIPS, true,
                             b -> ISLAND_ENABLED.get(b) && ISLAND_NOTES.get(b)),
                     new Row(ISLAND_BRACKETS, true, ISLAND_ENABLED::get))),
+            new Section("status", R.string.status_title, null, List.of(
+                    new Row(STATUS_ENABLED, false, b -> true),
+                    new Row(STATUS_COLOR, false, STATUS_ENABLED::get),
+                    new Row(STATUS_CLOCK, false, STATUS_ENABLED::get),
+                    new Row(STATUS_ROLL, false, STATUS_ENABLED::get),
+                    new Row(STATUS_BATTERY, false, STATUS_ENABLED::get),
+                    new Row(STATUS_NOTES, false, STATUS_ENABLED::get),
+                    new Row(STATUS_WIFI, true, STATUS_ENABLED::get),
+                    new Row(STATUS_MOBILE, true, STATUS_ENABLED::get),
+                    new Row(STATUS_BLUETOOTH, true, STATUS_ENABLED::get),
+                    new Row(STATUS_SILENT, true, STATUS_ENABLED::get),
+                    new Row(STATUS_ALARM, true, STATUS_ENABLED::get),
+                    new Row(STATUS_VPN, true, STATUS_ENABLED::get),
+                    new Row(STATUS_HOTSPOT, true, STATUS_ENABLED::get),
+                    new Row(STATUS_NFC, true, STATUS_ENABLED::get))),
+            new Section("controls", R.string.controls_title, null, List.of(
+                    new Row(CONTROLS_ENABLED, false, b -> true),
+                    new Row(CONTROLS_COLOR, false, CONTROLS_COLORED),
+                    new Row(CONTROLS_TILES, false, CONTROLS_ENABLED::get),
+                    new Row(CONTROLS_LIGHT, false, CONTROLS_ENABLED::get),
+                    new Row(CONTROLS_SONG, false, CONTROLS_ENABLED::get),
+                    // La misma que la de las tarjetas: están en el mismo panel.
+                    new Row(PANEL_OPACITY, false, b -> CONTROLS_COLORED.test(b)
+                            && PILL_MATERIAL.get(b) != Material.PLAIN))),
+            new Section("panel", R.string.panel_title, null, List.of(
+                    new Row(PANEL_ENABLED, false, b -> true),
+                    new Row(PANEL_LOCKED, false, PANEL_ENABLED::get),
+                    new Row(PANEL_SPLIT, false, PANEL_ENABLED::get),
+                    new Row(ISLAND_TINT, false, PANEL_ENABLED::get),
+                    new Row(PANEL_OPACITY, false,
+                            b -> PANEL_ENABLED.get(b) && PILL_MATERIAL.get(b) != Material.PLAIN))),
             new Section("volume", R.string.volume_title, null, List.of(
                     new Row(VOLUME_ENABLED, false, b -> true),
                     new Row(VOLUME_LOCKED, false, VOLUME_ENABLED::get),
@@ -490,8 +633,22 @@ public final class Prefs {
                     new Row(VOLUME_HEIGHT, false, VOLUME_ENABLED::get),
                     new Row(VOLUME_COLOR, false, VOLUME_ENABLED::get),
                     new Row(VOLUME_LENGTH, true, VOLUME_ENABLED::get))),
+            new Section("back", R.string.back_title, null, List.of(
+                    new Row(BACK_ENABLED, false, b -> true),
+                    new Row(BACK_SIZE, false, BACK_ENABLED::get),
+                    // El de lo encendido en los ajustes rápidos: aquí, el de la flecha.
+                    new Row(CONTROLS_COLOR, false, BACK_ENABLED::get))),
+            new Section("power", R.string.power_title, null, List.of(
+                    new Row(POWER_ENABLED, false, b -> true),
+                    new Row(POWER_BLUR, false, POWER_ENABLED::get),
+                    // El de las notificaciones y los ajustes rápidos.
+                    new Row(PANEL_OPACITY, false, b -> POWER_ENABLED.get(b)
+                            && PILL_MATERIAL.get(b) != Material.PLAIN))),
             // Lo que comparten todas.
             new Section("style", R.string.style, null, List.of(
+                    new Row(MAIN_COLOR, false, b -> true),
+                    new Row(MAIN_HUE, false, MAIN_CUSTOM),
+                    new Row(MAIN_SATURATION, false, MAIN_CUSTOM),
                     new Row(MOTION, false, b -> true),
                     new Row(PILL_MATERIAL, false, b -> true),
                     new Row(PILL_BACKGROUND, false, b -> true),
@@ -510,10 +667,16 @@ public final class Prefs {
     static final List<Setting> APPEARANCE = Stream.concat(
             SECTIONS.stream().filter(s -> any(s.key(), "exit", "ripple", "bouncer")).flatMap(
                     s -> Stream.concat(Stream.of(s.style()), s.rows().stream().map(Row::setting))),
-            Stream.concat(LOOK.stream(), Stream.of(PILL_FONT, PILL_SHAPE, PILL_ICON, PILL_TEXT_SIZE,
-                    PILL_HEIGHT, PILL_WIDTH, PILL_CARD_DURATION, PLAYER_LYRICS_SIZE,
-                    PLAYER_LYRICS_BLUR, BUBBLE_HEIGHT, BUBBLE_DURATION, ISLAND_SIZE,
-                    ISLAND_BRACKETS))).toList();
+            Stream.concat(LOOK.stream(), Stream.of(MAIN_COLOR, MAIN_HUE, MAIN_SATURATION, PILL_FONT,
+                    PILL_SHAPE, PILL_ICON, PILL_TEXT_SIZE, PILL_HEIGHT, PILL_WIDTH, PILL_CARD_DURATION,
+                    PLAYER_LYRICS_SIZE, PLAYER_LYRICS_BLUR, BUBBLE_HEIGHT, BUBBLE_DURATION,
+                    ISLAND_SIZE, ISLAND_BRACKETS, VOLUME_LENGTH, PANEL_SPLIT, PANEL_OPACITY,
+                    SHORTCUTS_RING, BACK_SIZE, POWER_BLUR, STATUS_CLOCK, STATUS_ROLL, STATUS_BATTERY)))
+            .distinct().toList();
+
+    /** Todos los de las páginas. */
+    static final List<Setting> ALL = SECTIONS.stream().flatMap(s -> Stream.concat(
+            Stream.ofNullable(s.style()), s.rows().stream().map(Row::setting))).distinct().toList();
 
     private Prefs() {}
 
@@ -525,6 +688,11 @@ public final class Prefs {
     public static int customColor(Bundle b) {
         return Color.HSVToColor(new float[] {RIPPLE_HUE.get(b), RIPPLE_SATURATION.percent(b),
                 RIPPLE_BRIGHTNESS.percent(b)});
+    }
+
+    /** El principal que ha elegido el usuario; lo claro o lo oscuro lo pone cada parte. */
+    public static int mainColor(Bundle b) {
+        return Color.HSVToColor(new float[] {MAIN_HUE.get(b), MAIN_SATURATION.percent(b), 1f});
     }
 
     /** Copia de los ajustes que puede viajar a otro proceso. */

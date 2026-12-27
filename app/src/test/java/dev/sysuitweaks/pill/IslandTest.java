@@ -71,6 +71,7 @@ public class IslandTest {
     private IslandView island;
     private Region touchable = new Region();
     private int width;
+    private final List<Integer> growth = new ArrayList<>();
     private boolean dirty;
     /** Cuántas veces se ha pintado. */
     private int drawn;
@@ -136,6 +137,11 @@ public class IslandTest {
             public void onSpace(Region region, int taken) {
                 touchable = region;
                 width = taken;
+            }
+
+            @Override
+            public void onGrow(int beyond) {
+                growth.add(beyond);
             }
 
             @Override
@@ -348,6 +354,23 @@ public class IslandTest {
         assertEquals("pero se encoge a la vista", View.VISIBLE, island.getVisibility());
         run(1500);
         assertEquals(View.GONE, island.getVisibility());
+    }
+
+    @Test
+    public void tellsHowFarItReaches_frameByFrame() {
+        island.setItems(List.of(music(true)));
+        run(1500);
+        int grown = growth.get(growth.size() - 1);
+        assertEquals("acaba en lo que dijo que ocuparía", width - HOLE.width(), grown, 2f);
+        island.setItems(List.of());
+        run(1500);
+        assertEquals("y vuelve a la cámara", 0, (int) growth.get(growth.size() - 1));
+        assertTrue("sin repetirse: " + growth.size(), growth.size() > 20 && growth.size() < 160);
+        int before = 0;
+        for (int now : growth) {
+            assertTrue("de golpe, de " + before + " a " + now, Math.abs(now - before) < 0.4f * grown);
+            before = now;
+        }
     }
 
     @Test

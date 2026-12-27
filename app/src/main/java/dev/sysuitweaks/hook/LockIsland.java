@@ -133,6 +133,12 @@ final class LockIsland implements ViewTreeObserver.OnPreDrawListener {
         show();
     }
 
+    void recolor() {
+        guard(() -> {
+            if (island != null) island.recolor();
+        });
+    }
+
     /** @param items de más a menos importante */
     void show(List<Happening> items) {
         this.items = items;

@@ -133,6 +133,10 @@ public final class XposedHelpers {
         setObjectField(target, name, value);
     }
 
+    public static void setFloatField(Object target, String name, float value) {
+        setObjectField(target, name, value);
+    }
+
     public static float getFloatField(Object target, String name) {
         return (float) getObjectField(target, name);
     }

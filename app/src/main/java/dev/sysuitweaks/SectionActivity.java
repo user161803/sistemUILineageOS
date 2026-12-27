@@ -10,6 +10,7 @@ import android.view.ViewGroup;
 import android.widget.LinearLayout;
 
 import java.util.List;
+import java.util.function.ToIntFunction;
 
 /**
  * Los ajustes de una parte, con su vista previa. Se abre desde la portada o desde las entradas de
@@ -28,8 +29,9 @@ public final class SectionActivity extends PageActivity {
     private LinearLayout looks;
     private LinearLayout rows;
     private LinearLayout more;
-    /** Muestra del color personalizado; null si no está a la vista. */
+    /** Muestra del color personalizado, y de cuál; null si no está a la vista. */
     private View swatch;
+    private ToIntFunction<Bundle> sampled;
     private List<Prefs.Row> shownRows = List.of();
     private boolean slow;
     private boolean advanced;
@@ -222,7 +224,10 @@ public final class SectionActivity extends PageActivity {
 
     private void show(LinearLayout parent, Prefs.Setting setting) {
         Bundle now = current();
-        if (setting == Prefs.RIPPLE_HUE) swatch = make.swatch(parent, Prefs.customColor(now));
+        if (setting == Prefs.RIPPLE_HUE || setting == Prefs.MAIN_HUE) {
+            sampled = setting == Prefs.MAIN_HUE ? Prefs::mainColor : Prefs::customColor;
+            swatch = make.swatch(parent, sampled.applyAsInt(now));
+        }
         if (setting instanceof Prefs.BoolPref pref) {
             make.toggle(parent, pref.label(), pref.get(now), on -> {
                 turn(pref, on);
@@ -236,7 +241,7 @@ public final class SectionActivity extends PageActivity {
                 save(prefs.edit().putInt(pref.key(), value));
                 if (swatch != null) {
                     ((GradientDrawable) swatch.getBackground().mutate())
-                            .setColor(Prefs.customColor(current()));
+                            .setColor(sampled.applyAsInt(current()));
                 }
             }, this::refresh);
         }

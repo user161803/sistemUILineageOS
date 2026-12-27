@@ -3,12 +3,18 @@
     <string name="app_name">SysUI Tweaks</string>
     <!-- Lo que sale en los Ajustes de Android; las palabras clave son para su buscador. -->
     <string name="interface_title">Interface</string>
-    <string name="interface_summary">Island, volume, music pill, unlock animations</string>
-    <string name="interface_keywords">sysui tweaks, systemui, island, volume, pill, bubble, lock screen, animation, fingerprint effect, pin, pattern</string>
+    <string name="interface_summary">Island, status bar, quick settings, notifications, volume, back gesture, power menu, lock screen, unlock animations</string>
+    <string name="interface_keywords">sysui tweaks, systemui, island, status bar, quick settings, notification panel, volume, back gesture, power menu, power off, restart, pill, bubble, lock screen, shortcuts, flashlight, animation, fingerprint effect, pin, pattern</string>
     <string name="island_keywords">dynamic island, camera, punch hole, heads up, banner, now playing, flashlight, charging</string>
+    <string name="status_keywords">status bar, clock, battery, percentage, icons, hide, wifi, signal, color</string>
+    <string name="controls_keywords">quick settings, tiles, toggles, brightness, slider, media player, control center, color</string>
+    <string name="panel_keywords">notifications, shade, cards, background, blur, corners, transparency</string>
     <string name="volume_keywords">volume panel, slider, media, ring, alarm, silent, vibrate</string>
     <string name="pill_keywords">music, player, now playing, lyrics, media, lock screen</string>
     <string name="bubble_keywords">notifications, lock screen, icons, collapse</string>
+    <string name="shortcuts_keywords">lock screen, flashlight, camera, buttons, hold, corners</string>
+    <string name="back_keywords">back, arrow, edge, swipe, navigation, gesture, drop</string>
+    <string name="power_keywords">power menu, power off, restart, shut down, emergency, lockdown, blur</string>
     <string name="exit_keywords">lock screen, transition, effect, zoom, slide</string>
     <string name="group_unlocked">While you use your phone</string>
     <string name="group_locked">On the lock screen</string>
@@ -18,9 +24,11 @@
     <string name="original">Original</string>
     <string name="back">Back</string>
     <string name="active">SysUI Tweaks %1$s is active</string>
-    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble, camera island and volume</string>
+    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble, lock screen shortcuts, camera island, status bar, quick settings, notification panel, volume, back gesture and power menu</string>
     <string name="inactive">SystemUI isn\'t responding: the module isn\'t active. Enable it in Vector/LSPosed for “System UI”, then restart SystemUI or the phone. Until then, changes you make here won\'t show when unlocking.</string>
     <string name="outdated">You\'ve updated the app, but SystemUI is still running the previous version of the module. Restart it to load the new one.</string>
+    <string name="paused">SystemUI crashed several times in a row, so the module turned itself off, just in case. It may not be its fault. If it happens again after turning it back on, undo the last thing you changed.</string>
+    <string name="resume">Turn it back on</string>
     <string name="restart">Restart SystemUI</string>
     <string name="restarting">Restarting SystemUI… The screen will flicker and you may have to unlock your phone.</string>
     <string name="no_root">Couldn\'t restart SystemUI: root permission is missing. Grant it to this app in Magisk/KernelSU, or restart the phone.</string>
@@ -29,6 +37,7 @@
     <string name="look_glass">Glass</string>
     <string name="look_vivid">Vivid</string>
     <string name="look_minimal">Minimal</string>
+    <string name="look_one">One color</string>
     <string name="look_custom">Custom</string>
     <string name="look_help">Changes how everything looks and moves at once. Fine-tune it below or in each part, then save it as your own.</string>
     <string name="style_shared">Material, color, roundness and motion, for every part at once</string>
@@ -45,6 +54,23 @@
     <string name="style_delete">Delete “%1$s”…</string>
     <string name="style_delete_title">Delete “%1$s”?</string>
     <string name="style_delete_help">Everything stays as it looks now, but you won\'t be able to go back to this style later.</string>
+    <string name="main_color">Main color</string>
+    <string-array name="main_color_names">
+        <item>From the wallpaper</item>
+        <item>From the cover of what\'s playing</item>
+        <item>Custom</item>
+    </string-array>
+    <string name="group_backup">Backup</string>
+    <string name="backup_save">Save all settings to a file…</string>
+    <string name="backup_restore">Restore from a file…</string>
+    <string name="backup_help">Everything: what each part shows, its gestures, your styles and when they change, and the apps with their own rules.</string>
+    <string name="backup_name">SysUI Tweaks %1$s.json</string>
+    <string name="backup_saved">Settings saved</string>
+    <string name="backup_restore_title">Restore this backup?</string>
+    <string name="backup_restore_help">It replaces all your current settings, including your styles and the rules for each app.</string>
+    <string name="backup_restored">Settings restored</string>
+    <string name="backup_restore_failed">That file isn\'t a backup from this app</string>
+    <string name="restore">Restore</string>
     <string name="apps_title">Apps</string>
     <string name="apps_help">Choose where each app shows up, and its color. This goes for its notifications and for the music it plays.</string>
     <string name="apps_none">Where each one shows up, and its color</string>
@@ -177,11 +203,49 @@
     <string name="pill_corners">Roundness: %1$d%%</string>
     <string name="pill_offset">Move up or down: %1$d</string>
     <string name="pill_border">Border</string>
-    <string name="outline">Colored outline on the island, the pill and the bubble</string>
+    <string name="outline">Colored outline around every part</string>
     <string name="pill_progress">Progress line</string>
     <string name="pill_yield">Make way for important messages (fingerprint, security…)</string>
 
     <string name="haptics">Vibrate on gestures (pill, bubble and island)</string>
+    <string name="status_title">Status bar</string>
+    <string name="status_enabled">Clock, battery and icons that match the island</string>
+    <string name="status_color">Color</string>
+    <string name="status_clock">Clock weight</string>
+    <string name="status_roll">Digits roll when the time changes</string>
+    <string name="status_battery">Battery</string>
+    <string name="status_notes">Show notification icons</string>
+    <string name="status_wifi">Show Wi-Fi</string>
+    <string name="status_mobile">Show mobile signal</string>
+    <string name="status_bluetooth">Show Bluetooth and headset</string>
+    <string name="status_silent">Show silent, vibrate and Do Not Disturb</string>
+    <string name="status_alarm">Show alarm</string>
+    <string name="status_vpn">Show VPN</string>
+    <string name="status_hotspot">Show hotspot</string>
+    <string name="status_nfc">Show NFC</string>
+    <string name="shortcuts_title">Lock screen shortcuts</string>
+    <string name="shortcuts_enabled">Shortcuts that match the pill</string>
+    <string name="shortcuts_ring">A line closes around them while you hold</string>
+    <string name="back_title">Back gesture</string>
+    <string name="back_enabled">A drop that flows out of the edge, instead of Android\'s arrow</string>
+    <string name="back_size">Size</string>
+    <string name="power_title">Power menu</string>
+    <string name="power_enabled">Power menu that matches the island</string>
+    <string name="power_blur">Blur what\'s behind it</string>
+    <string name="sample_emergency">Emergency</string>
+    <string name="sample_lockdown">Lockdown</string>
+    <string name="sample_power_off">Power off</string>
+    <string name="sample_restart">Restart</string>
+    <string name="controls_title">Quick settings</string>
+    <string name="controls_enabled">Tiles, brightness and player that match the island</string>
+    <string name="controls_color">Color of what\'s on</string>
+    <string name="controls_tiles">Tiles</string>
+    <string name="controls_light">Liquid brightness slider</string>
+    <string name="controls_song">Player with the colors of the cover</string>
+    <string name="panel_title">Notification panel</string>
+    <string name="panel_enabled">Notifications that match the island, instead of Android\'s cards</string>
+    <string name="panel_locked">Also on the lock screen</string>
+    <string name="panel_split">Separate cards, with some space between them</string>
     <string name="volume_title">Volume panel</string>
     <string name="volume_enabled">Volume that flows out of the edge, instead of Android\'s panel</string>
     <string name="volume_locked">Also on the lock screen</string>
@@ -281,7 +345,7 @@
         <item>Bounce</item>
     </string-array>
     <string-array name="color_names">
-        <item>System accent</item>
+        <item>Main color</item>
         <item>White</item>
         <item>Custom</item>
         <item>Rainbow</item>
@@ -319,13 +383,34 @@
         <item>Right</item>
         <item>Left</item>
     </string-array>
+    <!-- En el orden de MainColor.Use. -->
+    <string-array name="controls_color_names">
+        <item>As in Android</item>
+        <item>Main color</item>
+    </string-array>
+    <!-- En el orden de MainColor.Use, Type.Weight y Cell.Look. -->
+    <string-array name="status_color_names">
+        <item>Black or white, as in Android</item>
+        <item>Main color</item>
+    </string-array>
+    <string-array name="status_clock_names">
+        <item>As in Android</item>
+        <item>Regular</item>
+        <item>Semibold</item>
+        <item>Bold</item>
+    </string-array>
+    <string-array name="status_battery_names">
+        <item>Liquid, with the percentage</item>
+        <item>Liquid</item>
+        <item>As in Android</item>
+    </string-array>
     <string-array name="volume_color_names">
         <item>White</item>
-        <item>System accent</item>
+        <item>Main color</item>
     </string-array>
     <string-array name="island_tint_names">
         <item>From what it shows</item>
-        <item>System accent</item>
+        <item>Main color</item>
         <item>Black</item>
     </string-array>
     <string-array name="pill_material_names">
@@ -336,7 +421,7 @@
     <string-array name="pill_background_names">
         <item>Black</item>
         <item>White</item>
-        <item>System accent</item>
+        <item>Main color</item>
         <item>Cover color</item>
     </string-array>
     <string-array name="pill_shape_names">

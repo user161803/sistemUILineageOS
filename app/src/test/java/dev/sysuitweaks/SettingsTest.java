@@ -63,6 +63,7 @@ import dev.sysuitweaks.anim.ExitEffect;
 import dev.sysuitweaks.anim.Motion;
 import dev.sysuitweaks.anim.Pose;
 import dev.sysuitweaks.anim.RippleEffect;
+import dev.sysuitweaks.pill.MainColor;
 import dev.sysuitweaks.pill.IslandView;
 
 @RunWith(RobolectricTestRunner.class)
@@ -169,6 +170,57 @@ public class SettingsTest {
         Styles.delete(page, "Noche");
         assertTrue(Styles.all(page).isEmpty());
         assertEquals("borrarlo no cambia nada", 75, Prefs.PILL_OPACITY.get(Prefs.toBundle(prefs)));
+    }
+
+    /** Un estilo listo dice qué partes siguen el color principal, no cuál es. */
+    @Test
+    public void aLook_keepsTheMainColor() {
+        SectionActivity page = section("style", false);
+        var prefs = SettingsProvider.prefs(page);
+        var edit = prefs.edit().putString(Prefs.MAIN_COLOR.key(), "CUSTOM")
+                .putInt(Prefs.MAIN_HUE.key(), 30);
+        Prefs.Look one = Prefs.LOOKS.get(4);
+        one.put(edit);
+        edit.commit();
+        Bundle now = Prefs.toBundle(prefs);
+        assertTrue(one.isOn(now));
+        assertEquals("CUSTOM", now.getString(Prefs.MAIN_COLOR.key()));
+        assertEquals("ACCENT", now.getString(Prefs.VOLUME_COLOR.key()));
+        assertTrue(new Styles.Style("Mío", now).all().containsKey(Prefs.MAIN_COLOR.key()));
+    }
+
+    /** Si SystemUI se cerraba sin parar, la app lo cuenta y deja volver a encender el módulo. */
+    @Test
+    public void saysWhenTheModuleTurnedItselfOff() {
+        SectionActivity page = section("style", false);
+        SettingsProvider.paused = true;
+        try {
+            SettingsProvider.onSystemUiRead.accept(BuildConfig.VERSION_CODE);
+            assertTrue(texts(page).contains(page.getString(R.string.paused)));
+            assertTrue(texts(page).contains(page.getString(R.string.resume)));
+        } finally {
+            SettingsProvider.paused = false;
+        }
+        SettingsProvider.onSystemUiRead.accept(BuildConfig.VERSION_CODE);
+        assertFalse(texts(page).contains(page.getString(R.string.paused)));
+    }
+
+    /** Uno guardado antes de que hubiera color principal no lo toca, y se sigue reconociendo. */
+    @Test
+    public void anOldStyle_leavesNewSettingsAlone() throws Exception {
+        SectionActivity page = section("style", false);
+        var prefs = SettingsProvider.prefs(page);
+        Styles.Style old = Styles.read("{\"format\":\"sysuitweaks-style\",\"name\":\"Viejo\","
+                + "\"values\":{\"pill_opacity\":60}}");
+        prefs.edit().putString(Prefs.VOLUME_COLOR.key(), "ACCENT").commit();
+        var edit = prefs.edit();
+        old.put(edit);
+        edit.commit();
+        Bundle now = Prefs.toBundle(prefs);
+        assertEquals(60, Prefs.PILL_OPACITY.get(now));
+        assertEquals("ACCENT", now.getString(Prefs.VOLUME_COLOR.key()));
+        assertTrue(old.isOn(now));
+        assertEquals(List.of(Prefs.PILL_OPACITY.key()), List.copyOf(old.all().keySet()));
     }
 
     /** Se exporta a un archivo, y en otro móvil se importa igual. */
@@ -278,6 +330,7 @@ public class SettingsTest {
         SettingsProvider.prefs(context).edit().putInt(Prefs.PILL_ENABLED.key(), 1)
                 .putInt(Prefs.BUBBLE_ENABLED.key(), 1).putInt(Prefs.ISLAND_ENABLED.key(), 1)
                 .putString(Prefs.EXIT_STYLE.key(), "CUSTOM")
+                .putString(Prefs.MAIN_COLOR.key(), "CUSTOM")
                 .putString(Prefs.RIPPLE_COLOR.key(), "CUSTOM").commit();
         for (Prefs.Section one : Prefs.SECTIONS) {
             SectionActivity page = section(one.key(), true);
@@ -494,6 +547,7 @@ public class SettingsTest {
                 .putString(Prefs.RIPPLE_COLOR.key(), "CUSTOM")
                 .putInt(Prefs.ISLAND_ENABLED.key(), 1)
                 .putInt(Prefs.VOLUME_ENABLED.key(), 1)
+                .putInt(Prefs.PANEL_ENABLED.key(), 1)
                 .putInt(Prefs.PILL_ENABLED.key(), 1).apply();
         for (Prefs.Section one : Prefs.SECTIONS) {
             SectionActivity shown = section(one.key(), true);
@@ -531,6 +585,131 @@ public class SettingsTest {
                 save(preview, "island_preview_open");
                 idle(3300);
                 save(preview, "island_preview_charging");
+                continue;
+            }
+            if (section.key().equals("status")) {
+                Bundle b = new Bundle();
+                preview.play(section, b, 1);
+                idle(400);
+                save(preview, "status_preview_off");
+                b.putInt(Prefs.STATUS_ENABLED.key(), 1);
+                b.putInt(Prefs.ISLAND_ENABLED.key(), 1);
+                b.putString(Prefs.STATUS_COLOR.key(), MainColor.Use.MAIN.name());
+                preview.play(section, b, 1);
+                idle(1040);
+                save(preview, "status_preview_minute");
+                idle(1300);
+                save(preview, "status_preview_plugged");
+                idle(4200);
+                save(preview, "status_preview_island");
+                continue;
+            }
+            if (section.key().equals("controls")) {
+                Bundle b = new Bundle();
+                View tiles = views(activity, ControlsPreview.class).get(0);
+                preview.play(section, b, 1);
+                idle(1500);
+                assertEquals("apagado no se ve", View.INVISIBLE, tiles.getVisibility());
+                b.putInt(Prefs.CONTROLS_ENABLED.key(), 1);
+                b.putString(Prefs.CONTROLS_COLOR.key(), MainColor.Use.MAIN.name());
+                preview.play(section, b, 1);
+                idle(420);
+                save(preview, "controls_preview_opening");
+                idle(900);
+                save(preview, "controls_preview");
+                idle(3600);
+                save(preview, "controls_preview_song");
+                b = new Bundle(b);
+                b.putInt(Prefs.CONTROLS_TILES.key(), 0);
+                b.putInt(Prefs.CONTROLS_LIGHT.key(), 0);
+                b.putInt(Prefs.CONTROLS_SONG.key(), 0);
+                preview.play(section, b, 1);
+                idle(1800);
+                save(preview, "controls_preview_stock");
+                b = new Bundle();
+                b.putInt(Prefs.CONTROLS_ENABLED.key(), 1);
+                b.putInt(Prefs.OUTLINE.key(), 1);
+                preview.play(section, b, 1);
+                idle(3000);
+                save(preview, "controls_preview_outline");
+                continue;
+            }
+            if (section.key().equals("shortcuts")) {
+                Bundle b = new Bundle();
+                preview.play(section, b, 1);
+                idle(1500);
+                save(preview, "shortcuts_preview_off");
+                b.putInt(Prefs.SHORTCUTS_ENABLED.key(), 1);
+                b.putInt(Prefs.PILL_ENABLED.key(), 1);
+                preview.play(section, b, 1);
+                idle(900 + 250);
+                save(preview, "shortcuts_preview_hold");
+                idle(1000);
+                save(preview, "shortcuts_preview_on");
+                continue;
+            }
+            if (section.key().equals("back")) {
+                Bundle b = new Bundle();
+                preview.play(section, b, 1);
+                idle(1500);
+                save(preview, "back_preview_off");
+                b.putInt(Prefs.BACK_ENABLED.key(), 1);
+                preview.play(section, b, 1);
+                idle(900);
+                save(preview, "back_preview_left");
+                idle(2400);
+                save(preview, "back_preview_ready");
+                idle(1500);
+                save(preview, "back_preview_gone");
+                continue;
+            }
+            if (section.key().equals("power")) {
+                Bundle b = new Bundle();
+                View menu = views(activity, PowerPreview.class).get(0);
+                preview.play(section, b, 1);
+                idle(1500);
+                assertEquals("apagado no sale", View.INVISIBLE, menu.getVisibility());
+                b.putInt(Prefs.POWER_ENABLED.key(), 1);
+                preview.play(section, b, 1);
+                idle(300 + 110);
+                save(preview, "power_preview_neck");
+                idle(1300);
+                assertEquals(View.VISIBLE, menu.getVisibility());
+                save(preview, "power_preview_open");
+                idle(500);
+                save(preview, "power_preview_press");
+                idle(2500);
+                assertEquals("y se va", View.INVISIBLE, menu.getVisibility());
+                // Se puede cambiar de ajuste a medias, y también sin desenfoque.
+                b.putInt(Prefs.POWER_BLUR.key(), 0);
+                preview.play(section, b, 1);
+                idle(400);
+                preview.play(section, b, 1);
+                idle(1500);
+                save(preview, "power_preview_clear");
+                continue;
+            }
+            if (section.key().equals("panel")) {
+                Bundle b = new Bundle();
+                View cards = views(activity, PanelPreview.class).get(0);
+                assertEquals("cerrado no se ve", View.INVISIBLE, cards.getVisibility());
+                preview.play(section, b, 1);
+                idle(1500);
+                assertEquals("y apagado tampoco", View.INVISIBLE, cards.getVisibility());
+                b.putInt(Prefs.PANEL_ENABLED.key(), 1);
+                preview.play(section, b, 1);
+                idle(480);
+                save(preview, "panel_preview_opening");
+                idle(900);
+                save(preview, "panel_preview");
+                idle(700);
+                save(preview, "panel_preview_new");
+                b = new Bundle(b);
+                b.putInt(Prefs.PANEL_SPLIT.key(), 0);
+                b.putInt(Prefs.OUTLINE.key(), 1);
+                preview.play(section, b, 1);
+                idle(2600);
+                save(preview, "panel_preview_joined");
                 continue;
             }
             if (section.key().equals("volume")) {
@@ -617,7 +796,9 @@ public class SettingsTest {
             if (data == null || !data.containsKey("com.android.settings.category")) continue;
             entries++;
             assertTrue(info.name, info.exported);
-            assertNotNull(info.name, data.getString("com.android.settings.group_key"));
+            // La de gestos es la única de esas páginas que no tiene grupos.
+            boolean gestures = data.getString("com.android.settings.category").endsWith(".gestures");
+            assertEquals(info.name, !gestures, data.containsKey("com.android.settings.group_key"));
             assertTrue(info.name, data.containsKey("com.android.settings.order"));
             assertFalse(info.name, context.getString(
                     data.getInt("com.android.settings.keywords")).isEmpty());
@@ -638,7 +819,7 @@ public class SettingsTest {
                     .create().get();
             assertEquals(context.getString(section.title()), opened.getTitle().toString());
         }
-        assertEquals(6, entries);
+        assertEquals(12, entries);
     }
 
     /** Los Ajustes de Android ven cómo está cada parte y pueden encenderla; las demás apps no. */

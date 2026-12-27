@@ -573,6 +573,11 @@ public final class PillView extends LinearLayout {
         return true;
     }
 
+    /** Ha cambiado el color principal. */
+    public void recolor() {
+        colors();
+    }
+
     private void colors() {
         boolean both = Prefs.PILL_CONTENT.get(settings) == Content.TITLE_ARTIST;
         Ink ink = Ink.on(settings, base(), surface.behind(), ambient, both ? SOFT : 1f);
@@ -877,7 +882,8 @@ public final class PillView extends LinearLayout {
         return switch (Prefs.PILL_BACKGROUND.get(settings)) {
             case DARK -> Color.BLACK;
             case LIGHT -> Color.WHITE;
-            case ACCENT -> context.getColor(android.R.color.system_accent1_200);
+            case ACCENT -> MainColor.of(
+                    settings, context.getColor(android.R.color.system_accent1_200));
             case ART -> art;
         };
     }

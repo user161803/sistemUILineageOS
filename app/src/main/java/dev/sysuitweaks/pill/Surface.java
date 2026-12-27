@@ -24,7 +24,7 @@ final class Surface {
     private static final float[] LIGHT_AT = {0f, 0.55f, 1f};
     private static final float SHADOW = 0.24f;
     /** El desenfoque apaga los colores: esto se los devuelve. */
-    private static final ColorFilter VIVID = vivid();
+    static final ColorFilter VIVID = vivid();
 
     /**
      * {@code d} es la distancia al borde, negativa dentro. Cerca de él se mira más hacia el centro,
@@ -162,9 +162,7 @@ final class Surface {
     /** El fondo de pantalla borroso, justo donde está. */
     private Shader frost() {
         if (frost == null) frost = scenery.shader();
-        float scale = scenery.scale();
-        matrix.setTranslate(-scenery.left() - origin[0] * scale, -scenery.top() - origin[1] * scale);
-        matrix.postScale(1f / scale, 1f / scale);
+        scenery.place(matrix, origin[0], origin[1]);
         frost.setLocalMatrix(matrix);
         return frost;
     }

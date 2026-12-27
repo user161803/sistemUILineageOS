@@ -89,6 +89,9 @@ public final class IslandView extends FrameLayout {
          */
         void onSpace(Region touchable, int width);
 
+        /** @param beyond lo que sobresale de la cámara, entre los dos lados y tal como va este fotograma, en px */
+        default void onGrow(int beyond) {}
+
         /** Ha entrado en su ventana, o la pantalla ha girado. */
         void onScreenChange();
     }
@@ -108,6 +111,7 @@ public final class IslandView extends FrameLayout {
     public enum First { AUTO, MUSIC, NEWEST }
 
     /** De dónde sale el color de la tarjeta y del borde. */
+    /** {@code ACCENT} es el color principal; se guarda con ese nombre desde que solo era el del sistema. */
     public enum Tint { CONTENT, ACCENT, BLACK }
 
     /** Alto de la ventana que necesita, con su sombra. */
@@ -188,7 +192,7 @@ public final class IslandView extends FrameLayout {
     private static final float SHAKE_PER_SECOND = 420f;
     private static final int SHAKE_MS = 260;
     private static final float SHAKE_BOUNCE = 0.16f;
-    private static final float TINT_LUMINANCE = 0.035f;
+    static final float TINT_LUMINANCE = 0.035f;
     /** Lo más que crece la letra junto a la cámara: ahí el sitio es el que es. */
     private static final float LARGEST = 1.3f;
     /** Lo que se deja siempre a cada lado para el reloj y los iconos del sistema. */
@@ -297,6 +301,7 @@ public final class IslandView extends FrameLayout {
     private boolean both;
     /** Lo que ocupaba la isla en la barra de estado antes de la notificación. */
     private int claimed;
+    private int beyond;
     private boolean brackets;
     /** Lo que sobresale de la cámara, en px. */
     private int rim;
@@ -768,7 +773,22 @@ public final class IslandView extends FrameLayout {
         claimed = width;
         handle.place();
         listener.onSpace(region, width);
+        spread();
         rest();
+    }
+
+    /** Dice cuánto ocupa ahora mismo, para que lo de los lados se mueva con ella. */
+    private void spread() {
+        int now = 0;
+        if (main != null && !hole.isEmpty() && !isIdle()) {
+            float half = side.get();
+            if (second != null) half += (dp(GAP_DP) + thickness()) * clamp(apart.get());
+            if (brackets) half += dp(BRACKET_GAP_DP) + BRACKET_DP * density();
+            now = Math.round(2f * half * Math.max(0f, grown.get()));
+        }
+        if (now == beyond) return;
+        beyond = now;
+        listener.onGrow(now);
     }
 
     private float thickness() {
@@ -1198,7 +1218,7 @@ public final class IslandView extends FrameLayout {
         if (chosen(item) != 0) return chosen(item);
         return switch (tinted) {
             case CONTENT -> color(item);
-            case ACCENT -> Outline.accent(getContext());
+            case ACCENT -> Outline.main(getContext(), settings);
             case BLACK -> Color.BLACK;
         };
     }
@@ -1213,14 +1233,14 @@ public final class IslandView extends FrameLayout {
         return outline.color(color, chosen(item) != 0, Color.WHITE);
     }
 
-    /** Arriba es negra, como la isla de la que sale. */
-    private void recolor() {
+    /** Arriba es negra, como la isla de la que sale. Hay que llamarlo si cambia el color principal. */
+    public void recolor() {
+        invalidate();
         if (card == null) return;
         int end = Tone.darken(tintOf(card), TINT_LUMINANCE);
         tint.setShader(new LinearGradient(0f, 0f, 0f, 1f,
                 new int[] {Color.BLACK, Color.BLACK, end}, new float[] {0f, 0.3f, 1f},
                 Shader.TileMode.CLAMP));
-        invalidate();
     }
 
     private void changed() {
@@ -1238,6 +1258,7 @@ public final class IslandView extends FrameLayout {
         for (Glide glide : all) moving |= glide.isMoving();
         hurry(moving || scan.isMoving());
         invalidate();
+        spread();
         rest();
     }
 

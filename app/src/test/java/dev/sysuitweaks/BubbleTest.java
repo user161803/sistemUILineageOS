@@ -161,7 +161,7 @@ public class BubbleTest {
         assertFalse("el reloj sigue grande", panel.smallClock);
         assertTrue(sensor.handles);
         ExpandableNotificationRow group = (ExpandableNotificationRow) stack.getChildAt(1);
-        group.mIsSummaryWithChildren = true;
+        group.group();
         group.mChildrenContainer.mAttachedChildren.addAll(List.of(1, 2, 3));
         frame();
         assertEquals("un grupo cuenta por todas", "5 notifications",

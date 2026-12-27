@@ -1,8 +1,9 @@
 # SysUI Tweaks
 
 Xposed module that customizes SystemUI on **LineageOS 24 (Android 17)**. It changes the unlock
-animations, adds a pill with what's playing and a bubble with your notifications to the lock screen, and
-puts an island around the camera:
+animations, adds a pill with what's playing and a bubble with your notifications to the lock screen, puts an
+island around the camera, and gives the lock screen shortcuts, the status bar, the quick settings, the
+notification panel, the volume, the back gesture and the power menu the same look:
 
 | Part | Styles | Settings |
 |---|---|---|
@@ -15,21 +16,28 @@ The **Custom** exit style combines size, movement, rotation, 3D tilt and blur. E
 
 ## Style
 
-Everything shares one style: material, color, roundness and motion. Pick a ready-made one (Subtle, Glass, Vivid
-or Minimal) and fine-tune it, in **Style** or in each part. The preview walks through all of them: lock screen,
-player, unlock and island.
+Everything shares one style: material, color, roundness and motion. Pick a ready-made one (Subtle, Glass, Vivid,
+Minimal or One color) and fine-tune it, in **Style** or in each part. The preview walks through all of them: lock
+screen, player, unlock, island with the status bar, quick settings, panel, volume, back gesture and power menu.
 
-- **Material**, for the pill, the bubble and the player: frosted (shows the wallpaper blurred, with a lit edge
-  and some shadow), plain, or glass, which also bends the background at the edges and is experimental.
-- **Colored outline**: a line in the color of what they show, around the island, the pill and the bubble: the
-  cover, the app that sent the notification, the timer… It follows the color chosen for the island, and an app's
-  own color wins. It dims while the music is paused and goes away on the always-on display.
+- **Main color**: from the wallpaper, from the cover of what's playing, or your own. The pill, the island, the
+  volume, the status bar, the quick settings and the fingerprint effect follow it when their color is set to *Main color*, and each
+  can have a different one instead. With nothing playing, the cover gives way to the wallpaper. Picking a ready-made style
+  changes which parts follow it, never the color itself.
+- **Material**, for the pill, the bubble, the shortcuts, the player, the notifications and the power menu: frosted (shows the wallpaper
+  blurred, with a lit edge and some shadow), plain, or glass, which also bends the background at the edges and
+  is experimental. Notifications don't bend it: with glass they look frosted.
+- **Colored outline**: a line in the color of what they show, around the island, the pill, the bubble, the
+  notifications and the rest: the cover, the app that sent the notification, the timer… It follows the color chosen for the
+  island, and an app's own color wins. It dims while the music is paused and goes away on the always-on display.
 - **Motion**: natural, calm (slower, no bounces), springy or crisp. It sets how the island, the pill, the
-  bubble, the player and the lock screen move. Durations and curves you've chosen yourself stay as they are.
+  bubble, the player, the status bar, the notifications and the lock screen move. Durations and curves you've
+  chosen yourself stay as they are.
 
 You can save your own styles and share them as a file. A style keeps how everything looks and moves, including
 the unlock effects and the sizes, but not what each part shows, its gestures or whether it's on. Values in an
 imported file go through the same limits as the controls, and anything that isn't part of a style is ignored.
+Settings that a style doesn't know, because it was saved with an older version, stay as they are.
 
 **Automatic style**, in the same page, puts another style on at night (between two hours, or while the dark theme
 is on) or with one of Android's modes, such as Sleeping or Do Not Disturb, and brings yours back afterwards. A
@@ -48,11 +56,12 @@ island and in the pill. Nothing is ever taken out of the panel, and sounds stay 
 Calls and alarms always come through, whatever the rule. If you tap a notification's chip in the status bar, it
 opens too.
 
-Each app can also have its own color, for its card in the island and for the bubble while it announces it. It
-wins over the color of the style.
+Each app can also have its own color, for its cards in the island and in the panel, and for the bubble while it
+announces it. It wins over the color of the style.
 
 Apps with a rule come first in the list, then the ones that notified you last. The module tells the app which
-ones they are; it's kept in memory only and never leaves the phone. Rules aren't part of the styles you export.
+ones they are; it's kept in memory only and never leaves the phone. Rules aren't part of the styles you export,
+but they are in the backup, which names the apps that have one.
 
 The lock screen part goes through the same check SystemUI already uses to hide notifications there
 (`KeyguardNotificationVisibilityProvider`). If a future version changes it, everything shows as usual.
@@ -102,6 +111,23 @@ sensor doesn't respond.
 The list is SystemUI's own, so it keeps its gestures and groups. On the always-on display you only see the
 ones the system allows there: Do Not Disturb, for example, may hide some.
 
+## Lock screen shortcuts
+
+Off by default. The two shortcuts at the bottom of the lock screen get the material, the corners and the color
+of the pill between them, and sprout along with it when the screen turns on.
+
+- While you hold one, a line closes around it, so you can see how much is left. Let go before it does and it
+  goes back. It can be turned off.
+- When it turns something on, like the flashlight, color fills it from the center. It's the same color as the
+  quick settings that are on: Android's, or the main color.
+
+Which shortcuts there are, where they go and what they do is up to Android, and so is the way they grow into
+the app they open. Android would make them half as big again while you hold them, right over the pill: that's
+the only thing that's stopped. The clock isn't touched.
+
+They're still Android's own views. The module only swaps their background and tints the icon, and if anything
+fails it puts both back.
+
 ## Camera island
 
 Off by default. While the phone is unlocked, the camera hole widens to tell you what's going on: music,
@@ -118,7 +144,7 @@ island still opens the panel. It doesn't show in landscape, in full screen, or f
 in front of you.
 
 What tapping, holding and swiping do can be changed: for example, tap to pause, or swipe to change songs. So can
-its height around the camera, the color of the card (from what it shows, the system accent, or black),
+its height around the camera, the color of the card (from what it shows, the main color, or black),
 and what goes first when there are several things: the usual order, music, or the latest. Calls always
 go first. The island itself is always black and round, so it blends into the camera.
 
@@ -153,6 +179,71 @@ always-on display and while the panel or Quick Settings come down. When you unlo
 usual island is already underneath, so nothing moves. Both the lock screen and Face Unlock can be turned off on
 their own.
 
+## Status bar
+
+Off by default. The clock, the battery and the icons match the island:
+
+- **Color**: black or white depending on what's behind, as in Android, or the main color, light over something dark
+  and dark over something light so it can always be read. It fades from one to another when the cover changes.
+- **Clock**: its weight, in the same typeface as the island. When the minute changes, only the digits that are
+  different roll: the old one leaves upwards and the new one comes from below. With seconds on they don't roll,
+  since they'd never stop. This is the small clock in the bar; the one on the lock screen isn't touched.
+- **Battery**: a capsule filled with liquid up to the charge left, with or without the percentage. Plugging the phone
+  in makes it splash and turn green; it's red at 20% or less, and yellow with Battery Saver. Android's battery can
+  stay instead, and it takes the main color too.
+- **Icons**: notifications, Wi-Fi, mobile signal, Bluetooth, silent, alarm, VPN, hotspot and NFC can be hidden one by
+  one. The rest, like airplane mode or location, always show, because they warn you about something. LineageOS has
+  its own list of icons and its own settings for the clock and the battery: they aren't changed, and still apply.
+
+As the island grows, both sides of the bar move slightly outwards with the same spring. The bar on the lock screen
+and the one above the panel follow along, except that the one above the panel keeps Android's color.
+
+Where everything goes and when it shows is still up to Android. The color is changed in the one place where it tints
+the whole bar (`DarkIconDispatcherImpl`), and the battery is drawn over Android's own, which stays there unseen. So
+above the panel you won't see the time left that Android shows next to the battery. If anything fails, the bar goes
+back to Android's.
+
+## Quick settings
+
+Off by default. The tiles, the brightness and the player match the cards below them. Each can be left as in Android:
+
+- **Tiles**: dark and see-through when off, like the cards, and lit in Android's color or in the main color when on,
+  with the corners of the style and the thin line around them. The text is black or white, whichever reads better.
+- **Brightness**: the volume's liquid tube, lying down. The sun's rays grow with the light, and it shows the
+  percentage while you hold it. Drag from anywhere, or tap to jump there. The button for automatic brightness
+  next to it matches.
+- **Player**: the colors of the cover blended into each other instead of the cover itself, with everything else in
+  white. When the song changes they fade from one to the other, and they dim while paused.
+
+Which tiles there are, their size, where they go and what they do is up to Android, and so are the buttons and
+gestures of the player. Android still decides how bright the screen can get, and explains why when it can't be
+changed.
+
+SystemUI draws the tiles and the slider with Compose. The module doesn't bring its own: it changes the colors and
+the corners where the tiles ask for them (`TileDefaults`), and puts its bar where the slider would go. Each of the
+three goes back to Android's on its own if it fails.
+
+## Notification panel
+
+Off by default. The notifications in the panel become the same card that drops from the island: black at the
+top, with the color of the app coming up from the bottom, the corners and the outline of the style, and some
+space between them. They arrive one after another as the panel comes down, sink a little under your finger, and
+make room for each other with the style's motion.
+
+An open group comes apart into cards of its own, one for the header and one for each notification, a bit closer
+together than the rest.
+
+Only the card changes. What's inside, groups, conversations, replies, buttons and swipes are Android's, and a
+notification that brings its own background keeps it. So is the blur: Android already blurs the whole panel once,
+and the cards just let it through, so there is nothing extra to blur. When Android turns it off, for example to
+save battery, the cards turn solid.
+
+On the lock screen they show the wallpaper blurred behind them, like the pill, and go black on the always-on
+display. That can be turned off on its own.
+
+It replaces one layer of `NotificationBackgroundView` and asks for the corners the way SystemUI's own parts do
+(`Roundable`). If anything fails, every card goes back to Android's.
+
 ## Volume
 
 The volume buttons make the edge of the screen flow inwards, right next to them, like a thick black liquid with
@@ -172,19 +263,47 @@ are always Android's. SystemUI asks for its panel from a single place,
 `VolumeDialogControllerImpl.C.onShowRequested()`, and that's where the module answers instead. If anything
 fails, the panel comes back on that same press.
 
+## Back gesture
+
+Off by default. Swiping in from the edge to go back pulls a small drop of the same black liquid out of it, with the
+arrow inside, instead of Android's bubble. It gathers and the arrow lights up when letting go would take you back,
+and the edge takes it in again when you let go. Its size can be changed.
+
+Only the drawing changes. How far you have to swipe, the vibration, the preview of where you're going and the
+sensitivity of each edge are Android's: the module reads the values its springs give (`BackPanel`) and draws the
+drop with them. If anything fails, the arrow comes back in that same frame.
+
+## Power menu
+
+Off by default. It flows out of the edge next to the power button, lets go of it, and opens into a card with the
+material, the corners and the outline of the style. The actions come in one after another, and color fills the one
+you press from the center. When you close it, the edge takes it back.
+
+What's behind gets blurred and dimmed, unless Android has window blur off, for example to save battery: then the
+card turns almost solid so it can still be read. The blur can be turned off here too.
+
+The actions, their order and what each one does are Android's, and emergency keeps its red. The smaller menus for
+powering off and restarting match. Opened from the quick settings, it grows out of that button, as always. With
+animations removed it just appears, and if anything fails Android's menu shows in its place.
+
 ## Settings
 
 Everything is under **Interface** in Android Settings, between Display and Wallpaper. The parts are also where
 you'd look for them, with their own switch and showing whether they're on:
 
-- **Notifications**: the island.
+- **Notifications**: the island and the notification panel.
+- **Display**: the status bar and the quick settings.
 - **Sound**: the volume.
-- **Lock screen**: the music pill, the notification bubble and the unlock animation.
+- **Lock screen**: the music pill, the notification bubble, the shortcuts and the unlock animation.
+- **System**, in Gestures: the back gesture and the power menu.
 
 Settings search finds them too. The app icon opens the same page, and it works without Android Settings.
 
 Each part has its own page, with a preview that runs the same code as SystemUI; tap it to play it again. What
 they share is in **Style**, the first one.
+
+**Backup**, at the bottom, saves everything to a file: what each part shows, its gestures, your styles and when
+they change, and the rules for each app. Restoring it replaces what you have, after asking.
 
 Android Settings can already show entries that other apps declare in their manifest, but only if they come
 with the system. The module makes an exception for this one (`SettingsHook`); it changes nothing else there.
@@ -234,8 +353,10 @@ key, so Android asks you to uninstall it first. The SHA-256 of the certificate, 
 After updating the module there's no need to restart the phone: open the app and tap **Restart SystemUI**.
 The module does it itself; if it isn't loaded or is older than 0.3.0, the app asks for root.
 
-If SystemUI ever gets stuck in a restart loop, disable the module in Vector or boot into Magisk/KernelSU safe
-mode.
+If SystemUI crashes three times in a row within five minutes, the module turns itself off, whether or not it was
+to blame, and the app says so and lets you turn it back on (`Breaker`). Installing another version turns it back
+on too. Restarting SystemUI on purpose doesn't count. If that isn't enough, disable the module in Vector or boot
+into Magisk/KernelSU safe mode.
 
 ## When the original animation is kept
 
@@ -266,7 +387,7 @@ through R8: after changing something in the settings app, open it on a phone or 
 
 Declare it once in `Prefs.java` (key, limits and when it's shown); the app creates the control and SystemUI
 receives it with no other changes. If it's about how something looks, add it to `APPEARANCE` too, so that saved
-styles keep it.
+styles keep it. The backup includes every setting that's in a page.
 
 ## Automatic styles
 

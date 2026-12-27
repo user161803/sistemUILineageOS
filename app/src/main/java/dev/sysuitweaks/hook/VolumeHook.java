@@ -104,6 +104,9 @@ final class VolumeHook {
             }
         });
         Main.onSettingsChanged(() -> guard(this::apply));
+        Main.onCoverChanged(() -> guard(() -> {
+            if (view != null) view.recolor();
+        }));
     }
 
     private XC_MethodHook hides(Consumer<VolumeView> how) {

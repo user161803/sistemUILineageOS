@@ -19,20 +19,11 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import org.json.JSONException;
 
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 
-/**
- * Donde se elige un estilo, listo o propio, y se guarda, se exporta y se importa. Los archivos los
- * elige el usuario en la ventana de Android: no hace falta permiso.
- */
+/** Donde se elige un estilo, listo o propio, y se guarda, se exporta y se importa. */
 final class StylePicker {
-    private static final String JSON = "application/json";
-
     private final PageActivity page;
     private final Runnable onPicked;
     private final ActivityResultLauncher<String> exporter;
@@ -47,7 +38,7 @@ final class StylePicker {
         this.page = page;
         this.onPicked = onPicked;
         exporter = page.registerForActivityResult(
-                new ActivityResultContracts.CreateDocument(JSON), this::export);
+                new ActivityResultContracts.CreateDocument(TextFile.JSON), this::export);
         importer = page.registerForActivityResult(
                 new ActivityResultContracts.OpenDocument(), this::importFrom);
     }
@@ -92,8 +83,7 @@ final class StylePicker {
                     () -> confirmDelete(current.name()));
         }
         page.make.action(group, page.getString(R.string.style_import),
-                // Según de dónde venga el archivo, Android no sabe que es JSON.
-                () -> importer.launch(new String[] {JSON, "text/*", "application/octet-stream"}));
+                () -> importer.launch(TextFile.LIKELY));
         page.make.note(parent, page.getString(R.string.look_help));
         page.make.link(page.make.group(parent), R.drawable.ic_moments, R.color.blue_front,
                 R.color.blue_back, R.string.moments_title, MomentsActivity.summary(page),
@@ -151,9 +141,8 @@ final class StylePicker {
     void export(Uri where) {
         Styles.Style style = Styles.current(page, page.current());
         if (where == null || style == null) return;
-        try (OutputStream out = Objects.requireNonNull(
-                page.getContentResolver().openOutputStream(where, "wt"))) {
-            out.write(Styles.write(style).getBytes(StandardCharsets.UTF_8));
+        try {
+            TextFile.write(page, where, Styles.write(style));
             tell(R.string.style_exported);
         } catch (IOException | RuntimeException e) {
             Log.w("SysuiTweaks", "Couldn't export the style", e);
@@ -164,11 +153,8 @@ final class StylePicker {
     /** Lo guarda y lo pone. */
     void importFrom(Uri where) {
         if (where == null) return;
-        try (InputStream in = Objects.requireNonNull(
-                page.getContentResolver().openInputStream(where))) {
-            byte[] bytes = in.readNBytes(Styles.MOST_BYTES + 1);
-            if (bytes.length > Styles.MOST_BYTES) throw new JSONException("too large");
-            Styles.Style found = Styles.read(new String(bytes, StandardCharsets.UTF_8));
+        try {
+            Styles.Style found = Styles.read(TextFile.read(page, where, Styles.MOST_BYTES));
             Styles.Style style = new Styles.Style(
                     Styles.free(page, found.name()), found.values());
             Styles.save(page, style);

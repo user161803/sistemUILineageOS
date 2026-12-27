@@ -10,6 +10,7 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import dev.sysuitweaks.Prefs;
 import dev.sysuitweaks.anim.RippleEffect;
+import dev.sysuitweaks.pill.MainColor;
 
 /**
  * Sustituye la onda de AuthRippleView. Se engancha a onDraw porque startUnlockedRipple tiene un
@@ -84,7 +85,8 @@ final class RippleHook {
 
     private void drawCustom(View view, Canvas canvas) {
         Point origin = (Point) XposedHelpers.getObjectField(view, "origin");
-        int accent = XposedHelpers.getIntField(view, "lockScreenColorVal");
+        int accent = MainColor.light(
+                Main.prefs(), XposedHelpers.getIntField(view, "lockScreenColorVal"));
         float p = (AnimationUtils.currentAnimationTimeMillis() - startTime)
                 / (float) params.duration;
         params.draw(canvas, p, origin.x, origin.y, view.getWidth(), view.getHeight(), accent);

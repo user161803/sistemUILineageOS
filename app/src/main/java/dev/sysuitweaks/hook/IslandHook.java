@@ -180,6 +180,10 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
             }
         });
         Main.onSettingsChanged(() -> guard(this::apply));
+        Main.onCoverChanged(() -> guard(() -> {
+            if (island != null) island.recolor();
+            lock.recolor();
+        }));
 
         // Sin lo que sigue funciona, pero con menos cosas que enseñar.
         optional("calls, timers and downloads", () -> {
@@ -556,6 +560,11 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
             }
 
             @Override
+            public void onGrow(int beyond) {
+                Main.islandMoved(beyond);
+            }
+
+            @Override
             public void onScreenChange() {
                 guard(IslandHook.this::show);
             }
@@ -675,6 +684,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         lock.setSettings(settings, false);
         faces.setWanted(false);
         gap.set(0);
+        Main.islandMoved(0);
         context.unregisterReceiver(events);
         unlight();
         quiet();

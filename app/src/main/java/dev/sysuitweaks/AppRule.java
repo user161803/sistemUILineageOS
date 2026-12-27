@@ -51,10 +51,15 @@ public record AppRule(Where where, int color) {
 
     void put(SharedPreferences.Editor edit, String app) {
         if (equals(NONE)) edit.remove(PREFIX + app);
-        else edit.putString(PREFIX + app, String.format(Locale.ROOT, "%s %08x", where, color));
+        else edit.putString(PREFIX + app, write());
     }
 
-    private static AppRule read(String saved) {
+    String write() {
+        return String.format(Locale.ROOT, "%s %08x", where, color);
+    }
+
+    /** @param saved como lo deja {@link #write}, o null */
+    static AppRule read(String saved) {
         if (saved == null) return NONE;
         String[] parts = saved.split(" ");
         try {

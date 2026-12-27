@@ -20,6 +20,13 @@ record Palette(int average, int main, int second) {
     /** Parte de la carátula que tiene que tener color para no darla por gris. */
     private static final float COLORFUL = 0.04f;
 
+    /** @return la misma si se puede leer, una copia si está en la memoria gráfica, o null si no hay */
+    static Bitmap readable(Bitmap art) {
+        if (art == null || art.isRecycled()) return null;
+        return art.getConfig() == Bitmap.Config.HARDWARE
+                ? art.copy(Bitmap.Config.ARGB_8888, false) : art;
+    }
+
     /** La carátula en miniatura. */
     static int[] pixels(Bitmap art) {
         int[] pixels = new int[SIDE * SIDE];

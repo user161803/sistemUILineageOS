@@ -27,7 +27,7 @@ final class Outline {
     private int before;
     private int now;
     private boolean on;
-    private IslandView.Tint tint = IslandView.Tint.CONTENT;
+    private Bundle settings = Bundle.EMPTY;
 
     Outline(View view) {
         this.view = view;
@@ -37,8 +37,8 @@ final class Outline {
     }
 
     void setSettings(Bundle settings) {
+        this.settings = settings;
         on = Prefs.OUTLINE.get(settings);
-        tint = Prefs.ISLAND_TINT.get(settings);
     }
 
     boolean isOn() {
@@ -51,15 +51,21 @@ final class Outline {
      * @param text el del texto, que dice si el fondo es claro u oscuro
      */
     int color(int content, boolean chosen, int text) {
-        int color = content;
-        if (!chosen && tint == IslandView.Tint.BLACK) color = Color.GRAY;
-        if (!chosen && tint == IslandView.Tint.ACCENT) color = accent(view.getContext());
+        return color(view.getContext(), settings, content, chosen, text);
+    }
+
+    static int color(Context context, Bundle settings, int content, boolean chosen, int text) {
+        int color = chosen ? content : switch (Prefs.ISLAND_TINT.get(settings)) {
+            case CONTENT -> content;
+            case ACCENT -> main(context, settings);
+            case BLACK -> Color.GRAY;
+        };
         return text == Color.BLACK ? Tone.darken(color, ON_LIGHT)
                 : color == Color.GRAY ? color : Tone.lighten(color, ON_DARK);
     }
 
-    static int accent(Context context) {
-        return context.getColor(android.R.color.system_accent1_300);
+    static int main(Context context, Bundle settings) {
+        return MainColor.of(settings, context.getColor(android.R.color.system_accent1_300));
     }
 
     /** Para quien no lleve la cuenta de los cambios: pasa de un color a otro poco a poco. */

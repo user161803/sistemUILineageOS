@@ -116,6 +116,100 @@
                 android:value="primary_profile_only" />
         </activity-alias>
 
+        <activity-alias
+            android:name=".PanelEntry"
+            android:exported="true"
+            android:icon="@drawable/ic_panel"
+            android:label="@string/panel_title"
+            android:targetActivity=".SectionActivity">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+            </intent-filter>
+            <meta-data
+                android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.notifications" />
+            <meta-data
+                android:name="com.android.settings.group_key"
+                android:value="general_notifications_category" />
+            <meta-data android:name="com.android.settings.order" android:value="6" />
+            <meta-data android:name="com.android.settings.keyhint" android:value="panel" />
+            <meta-data
+                android:name="com.android.settings.summary_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.switch_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.keywords"
+                android:resource="@string/panel_keywords" />
+            <meta-data
+                android:name="com.android.settings.profile"
+                android:value="primary_profile_only" />
+        </activity-alias>
+
+        <!-- En Pantalla, con el tema oscuro y el tamaño de la letra. -->
+        <activity-alias
+            android:name=".StatusEntry"
+            android:exported="true"
+            android:icon="@drawable/ic_status"
+            android:label="@string/status_title"
+            android:targetActivity=".SectionActivity">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+            </intent-filter>
+            <meta-data
+                android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.display" />
+            <meta-data
+                android:name="com.android.settings.group_key"
+                android:value="category_key_appearance" />
+            <meta-data android:name="com.android.settings.order" android:value="100" />
+            <meta-data android:name="com.android.settings.keyhint" android:value="status" />
+            <meta-data
+                android:name="com.android.settings.summary_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.switch_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.keywords"
+                android:resource="@string/status_keywords" />
+            <meta-data
+                android:name="com.android.settings.profile"
+                android:value="primary_profile_only" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ControlsEntry"
+            android:exported="true"
+            android:icon="@drawable/ic_controls"
+            android:label="@string/controls_title"
+            android:targetActivity=".SectionActivity">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+            </intent-filter>
+            <meta-data
+                android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.display" />
+            <meta-data
+                android:name="com.android.settings.group_key"
+                android:value="category_key_appearance" />
+            <meta-data android:name="com.android.settings.order" android:value="101" />
+            <meta-data android:name="com.android.settings.keyhint" android:value="controls" />
+            <meta-data
+                android:name="com.android.settings.summary_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.switch_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.keywords"
+                android:resource="@string/controls_keywords" />
+            <meta-data
+                android:name="com.android.settings.profile"
+                android:value="primary_profile_only" />
+        </activity-alias>
+
         <!-- En Sonido, debajo de las barras de volumen. -->
         <activity-alias
             android:name=".VolumeEntry"
@@ -233,6 +327,94 @@
             <meta-data
                 android:name="com.android.settings.keywords"
                 android:resource="@string/exit_keywords" />
+            <meta-data
+                android:name="com.android.settings.profile"
+                android:value="primary_profile_only" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ShortcutsEntry"
+            android:exported="true"
+            android:icon="@drawable/ic_shortcuts"
+            android:label="@string/shortcuts_title"
+            android:targetActivity=".SectionActivity">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+            </intent-filter>
+            <meta-data
+                android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.lockscreen" />
+            <meta-data
+                android:name="com.android.settings.group_key"
+                android:value="lockscreen_what_to_show" />
+            <meta-data android:name="com.android.settings.order" android:value="103" />
+            <meta-data android:name="com.android.settings.keyhint" android:value="shortcuts" />
+            <meta-data
+                android:name="com.android.settings.summary_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.switch_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.keywords"
+                android:resource="@string/shortcuts_keywords" />
+            <meta-data
+                android:name="com.android.settings.profile"
+                android:value="primary_profile_only" />
+        </activity-alias>
+
+        <!-- En los gestos no hay grupos: estas dos van al final. -->
+        <activity-alias
+            android:name=".BackEntry"
+            android:exported="true"
+            android:icon="@drawable/ic_gesture"
+            android:label="@string/back_title"
+            android:targetActivity=".SectionActivity">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+            </intent-filter>
+            <meta-data
+                android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.gestures" />
+            <meta-data android:name="com.android.settings.order" android:value="100" />
+            <meta-data android:name="com.android.settings.keyhint" android:value="back" />
+            <meta-data
+                android:name="com.android.settings.summary_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.switch_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.keywords"
+                android:resource="@string/back_keywords" />
+            <meta-data
+                android:name="com.android.settings.profile"
+                android:value="primary_profile_only" />
+        </activity-alias>
+
+        <activity-alias
+            android:name=".PowerEntry"
+            android:exported="true"
+            android:icon="@drawable/ic_power"
+            android:label="@string/power_title"
+            android:targetActivity=".SectionActivity">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+            </intent-filter>
+            <meta-data
+                android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.gestures" />
+            <meta-data android:name="com.android.settings.order" android:value="101" />
+            <meta-data android:name="com.android.settings.keyhint" android:value="power" />
+            <meta-data
+                android:name="com.android.settings.summary_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.switch_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.keywords"
+                android:resource="@string/power_keywords" />
             <meta-data
                 android:name="com.android.settings.profile"
                 android:value="primary_profile_only" />

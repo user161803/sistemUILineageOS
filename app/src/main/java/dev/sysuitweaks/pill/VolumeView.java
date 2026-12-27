@@ -205,17 +205,24 @@ public final class VolumeView extends FrameLayout {
         length = dp(Prefs.VOLUME_LENGTH.get(settings));
         roundness = Prefs.PILL_CORNERS.percent(settings);
         motion = Prefs.MOTION.get(settings);
-        fill = Prefs.VOLUME_COLOR.get(settings) == Fill.ACCENT
-                ? Tone.lighten(getContext().getColor(android.R.color.system_accent1_300), 0.45f)
-                : Color.WHITE;
         surface.setSettings(settings);
         words.setTypeface(Type.of(this, settings, 600));
         words.setColor(Color.WHITE);
-        ringer.setLook(Type.of(this, settings, 600), fill, 1f);
         setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
         ringer.setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
-        setSlowdown(slowdown);
+        pace = slowdown * motion.pace();
+        recolor();
         requestLayout();
+    }
+
+    /** Hay que llamarlo si cambia el color principal. */
+    public void recolor() {
+        fill = Prefs.VOLUME_COLOR.get(settings) == Fill.ACCENT
+                ? Tone.lighten(MainColor.of(settings,
+                        getContext().getColor(android.R.color.system_accent1_300)), 0.45f)
+                : Color.WHITE;
+        ringer.setLook(Type.of(this, settings, 600), fill, 1f);
+        tubes.forEach(this::dress);
         invalidate();
     }
 
