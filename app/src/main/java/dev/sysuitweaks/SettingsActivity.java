@@ -58,6 +58,8 @@ public final class SettingsActivity extends PageActivity {
         show(group, "controls", R.drawable.ic_controls, R.color.green_front, R.color.green_back);
         show(group, "panel", R.drawable.ic_panel, R.color.red_front, R.color.red_back);
         show(group, "volume", R.drawable.ic_volume, R.color.blue_front, R.color.blue_back);
+        show(group, "back", R.drawable.ic_gesture, R.color.purple_front, R.color.purple_back);
+        show(group, "power", R.drawable.ic_power, R.color.pink_front, R.color.pink_back);
         make.heading(list, R.string.group_locked);
         group = make.group(list);
         show(group, "pill", R.drawable.ic_pill, R.color.pink_front, R.color.pink_back);

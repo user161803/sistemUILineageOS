@@ -2,8 +2,8 @@
 
 Xposed module that customizes SystemUI on **LineageOS 24 (Android 17)**. It changes the unlock
 animations, adds a pill with what's playing and a bubble with your notifications to the lock screen, puts an
-island around the camera, and gives the lock screen shortcuts, the status bar, the quick settings and the
-notification panel the same look:
+island around the camera, and gives the lock screen shortcuts, the status bar, the quick settings, the
+notification panel, the volume, the back gesture and the power menu the same look:
 
 | Part | Styles | Settings |
 |---|---|---|
@@ -18,17 +18,17 @@ The **Custom** exit style combines size, movement, rotation, 3D tilt and blur. E
 
 Everything shares one style: material, color, roundness and motion. Pick a ready-made one (Subtle, Glass, Vivid,
 Minimal or One color) and fine-tune it, in **Style** or in each part. The preview walks through all of them: lock
-screen, player, unlock, island with the status bar, quick settings, panel and volume.
+screen, player, unlock, island with the status bar, quick settings, panel, volume, back gesture and power menu.
 
 - **Main color**: from the wallpaper, from the cover of what's playing, or your own. The pill, the island, the
   volume, the status bar, the quick settings and the fingerprint effect follow it when their color is set to *Main color*, and each
   can have a different one instead. With nothing playing, the cover gives way to the wallpaper. Picking a ready-made style
   changes which parts follow it, never the color itself.
-- **Material**, for the pill, the bubble, the shortcuts, the player and the notifications: frosted (shows the wallpaper
+- **Material**, for the pill, the bubble, the shortcuts, the player, the notifications and the power menu: frosted (shows the wallpaper
   blurred, with a lit edge and some shadow), plain, or glass, which also bends the background at the edges and
   is experimental. Notifications don't bend it: with glass they look frosted.
-- **Colored outline**: a line in the color of what they show, around the island, the pill, the bubble and the
-  notifications: the cover, the app that sent the notification, the timer… It follows the color chosen for the
+- **Colored outline**: a line in the color of what they show, around the island, the pill, the bubble, the
+  notifications and the rest: the cover, the app that sent the notification, the timer… It follows the color chosen for the
   island, and an app's own color wins. It dims while the music is paused and goes away on the always-on display.
 - **Motion**: natural, calm (slower, no bounces), springy or crisp. It sets how the island, the pill, the
   bubble, the player, the status bar, the notifications and the lock screen move. Durations and curves you've
@@ -263,6 +263,29 @@ are always Android's. SystemUI asks for its panel from a single place,
 `VolumeDialogControllerImpl.C.onShowRequested()`, and that's where the module answers instead. If anything
 fails, the panel comes back on that same press.
 
+## Back gesture
+
+Off by default. Swiping in from the edge to go back pulls a small drop of the same black liquid out of it, with the
+arrow inside, instead of Android's bubble. It gathers and the arrow lights up when letting go would take you back,
+and the edge takes it in again when you let go. Its size can be changed.
+
+Only the drawing changes. How far you have to swipe, the vibration, the preview of where you're going and the
+sensitivity of each edge are Android's: the module reads the values its springs give (`BackPanel`) and draws the
+drop with them. If anything fails, the arrow comes back in that same frame.
+
+## Power menu
+
+Off by default. It flows out of the edge next to the power button, lets go of it, and opens into a card with the
+material, the corners and the outline of the style. The actions come in one after another, and color fills the one
+you press from the center. When you close it, the edge takes it back.
+
+What's behind gets blurred and dimmed, unless Android has window blur off, for example to save battery: then the
+card turns almost solid so it can still be read. The blur can be turned off here too.
+
+The actions, their order and what each one does are Android's, and emergency keeps its red. The smaller menus for
+powering off and restarting match. Opened from the quick settings, it grows out of that button, as always. With
+animations removed it just appears, and if anything fails Android's menu shows in its place.
+
 ## Settings
 
 Everything is under **Interface** in Android Settings, between Display and Wallpaper. The parts are also where
@@ -272,6 +295,7 @@ you'd look for them, with their own switch and showing whether they're on:
 - **Display**: the status bar and the quick settings.
 - **Sound**: the volume.
 - **Lock screen**: the music pill, the notification bubble, the shortcuts and the unlock animation.
+- **System**, in Gestures: the back gesture and the power menu.
 
 Settings search finds them too. The app icon opens the same page, and it works without Android Settings.
 

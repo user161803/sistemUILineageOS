@@ -1,19 +1,14 @@
 package dev.sysuitweaks.pill;
 
 import android.animation.ValueAnimator;
-import android.content.res.ColorStateList;
-import android.graphics.BlendMode;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ColorFilter;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PathMeasure;
-import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -375,13 +370,8 @@ public final class Shortcut {
         return view.getResources().getDisplayMetrics().density;
     }
 
-    /**
-     * Al abrir una app desde aquí, Android toma prestado el fondo para que crezca hasta ser la app: lee
-     * y cambia sus esquinas, su tamaño y su transparencia. Solo sabe hacerlo con uno de estos.
-     */
-    private final class Back extends GradientDrawable {
-        private int alpha = 255;
-
+    /** Se entera por su estado de si está pulsado o encendido. */
+    private final class Back extends Loan {
         void recede(Matrix matrix) {
             if (matrix == null) away.reset();
             else away.set(matrix);
@@ -389,17 +379,15 @@ public final class Shortcut {
         }
 
         @Override
-        public void draw(Canvas canvas) {
-            shape.set(getBounds());
-            float[] borrowed = getCornerRadii();
-            Shortcut.this.draw(canvas, borrowed != null ? borrowed[0] : getCornerRadius(), alpha / 255f);
-        }
-
-        /** Las de la vista: Android lo pregunta con el fondo ya estirado, y luego se las devuelve. */
-        @Override
-        public float getCornerRadius() {
+        float corner() {
             return Math.min(view.getWidth(), view.getHeight()) / 2f
                     * Prefs.PILL_CORNERS.percent(settings);
+        }
+
+        @Override
+        void paint(Canvas canvas, RectF bounds, float corner, float strength) {
+            shape.set(bounds);
+            Shortcut.this.draw(canvas, corner, strength);
         }
 
         @Override
@@ -418,32 +406,5 @@ public final class Shortcut {
             onState(pressed, activated);
             return true;
         }
-
-        @Override
-        public void setAlpha(int alpha) {
-            if (this.alpha == alpha) return;
-            this.alpha = alpha;
-            invalidateSelf();
-        }
-
-        @Override
-        public int getAlpha() {
-            return alpha;
-        }
-
-        @Override
-        public int getOpacity() {
-            return PixelFormat.TRANSLUCENT;
-        }
-
-        /** El color de Android no se le pone a este. */
-        @Override
-        public void setTintList(ColorStateList tint) {}
-
-        @Override
-        public void setTintBlendMode(BlendMode mode) {}
-
-        @Override
-        public void setColorFilter(ColorFilter filter) {}
     }
 }

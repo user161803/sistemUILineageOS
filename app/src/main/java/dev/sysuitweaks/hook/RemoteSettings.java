@@ -118,6 +118,8 @@ final class RemoteSettings {
                 + (Prefs.PILL_ENABLED.get(loaded) ? ", pill" : "")
                 + (Prefs.BUBBLE_ENABLED.get(loaded) ? ", bubble" : "")
                 + (Prefs.SHORTCUTS_ENABLED.get(loaded) ? ", shortcuts" : "")
+                + (Prefs.BACK_ENABLED.get(loaded) ? ", back" : "")
+                + (Prefs.POWER_ENABLED.get(loaded) ? ", power menu" : "")
                 + (Prefs.ISLAND_ENABLED.get(loaded) ? ", island" : "")
                 + (Prefs.PANEL_ENABLED.get(loaded) ? ", panel" : "")
                 + (Prefs.STATUS_ENABLED.get(loaded) ? ", status bar" : "")

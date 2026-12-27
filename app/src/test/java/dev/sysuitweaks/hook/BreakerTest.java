@@ -96,7 +96,7 @@ public class BreakerTest {
         assertFalse(new Breaker(systemUi).isOpen());
         XposedBridge.LOG.clear();
         load();
-        assertEquals(11, XposedBridge.LOG.stream().filter(l -> l.contains(": active: ")).count());
+        assertEquals(13, XposedBridge.LOG.stream().filter(l -> l.contains(": active: ")).count());
         await(() -> !SettingsProviderAccess.paused());
     }
 

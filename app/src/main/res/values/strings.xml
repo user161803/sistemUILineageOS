@@ -3,8 +3,8 @@
     <string name="app_name">SysUI Tweaks</string>
     <!-- Lo que sale en los Ajustes de Android; las palabras clave son para su buscador. -->
     <string name="interface_title">Interface</string>
-    <string name="interface_summary">Island, status bar, quick settings, notifications, volume, lock screen, unlock animations</string>
-    <string name="interface_keywords">sysui tweaks, systemui, island, status bar, quick settings, notification panel, volume, pill, bubble, lock screen, shortcuts, flashlight, animation, fingerprint effect, pin, pattern</string>
+    <string name="interface_summary">Island, status bar, quick settings, notifications, volume, back gesture, power menu, lock screen, unlock animations</string>
+    <string name="interface_keywords">sysui tweaks, systemui, island, status bar, quick settings, notification panel, volume, back gesture, power menu, power off, restart, pill, bubble, lock screen, shortcuts, flashlight, animation, fingerprint effect, pin, pattern</string>
     <string name="island_keywords">dynamic island, camera, punch hole, heads up, banner, now playing, flashlight, charging</string>
     <string name="status_keywords">status bar, clock, battery, percentage, icons, hide, wifi, signal, color</string>
     <string name="controls_keywords">quick settings, tiles, toggles, brightness, slider, media player, control center, color</string>
@@ -12,6 +12,9 @@
     <string name="volume_keywords">volume panel, slider, media, ring, alarm, silent, vibrate</string>
     <string name="pill_keywords">music, player, now playing, lyrics, media, lock screen</string>
     <string name="bubble_keywords">notifications, lock screen, icons, collapse</string>
+    <string name="shortcuts_keywords">lock screen, flashlight, camera, buttons, hold, corners</string>
+    <string name="back_keywords">back, arrow, edge, swipe, navigation, gesture, drop</string>
+    <string name="power_keywords">power menu, power off, restart, shut down, emergency, lockdown, blur</string>
     <string name="exit_keywords">lock screen, transition, effect, zoom, slide</string>
     <string name="group_unlocked">While you use your phone</string>
     <string name="group_locked">On the lock screen</string>
@@ -21,7 +24,7 @@
     <string name="original">Original</string>
     <string name="back">Back</string>
     <string name="active">SysUI Tweaks %1$s is active</string>
-    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble, lock screen shortcuts, camera island, status bar, quick settings, notification panel and volume</string>
+    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble, lock screen shortcuts, camera island, status bar, quick settings, notification panel, volume, back gesture and power menu</string>
     <string name="inactive">SystemUI isn\'t responding: the module isn\'t active. Enable it in Vector/LSPosed for “System UI”, then restart SystemUI or the phone. Until then, changes you make here won\'t show when unlocking.</string>
     <string name="outdated">You\'ve updated the app, but SystemUI is still running the previous version of the module. Restart it to load the new one.</string>
     <string name="paused">SystemUI crashed several times in a row, so the module turned itself off, just in case. It may not be its fault. If it happens again after turning it back on, undo the last thing you changed.</string>
@@ -223,6 +226,16 @@
     <string name="shortcuts_title">Lock screen shortcuts</string>
     <string name="shortcuts_enabled">Shortcuts that match the pill</string>
     <string name="shortcuts_ring">A line closes around them while you hold</string>
+    <string name="back_title">Back gesture</string>
+    <string name="back_enabled">A drop that flows out of the edge, instead of Android\'s arrow</string>
+    <string name="back_size">Size</string>
+    <string name="power_title">Power menu</string>
+    <string name="power_enabled">Power menu that matches the island</string>
+    <string name="power_blur">Blur what\'s behind it</string>
+    <string name="sample_emergency">Emergency</string>
+    <string name="sample_lockdown">Lockdown</string>
+    <string name="sample_power_off">Power off</string>
+    <string name="sample_restart">Restart</string>
     <string name="controls_title">Quick settings</string>
     <string name="controls_enabled">Tiles, brightness and player that match the island</string>
     <string name="controls_color">Color of what\'s on</string>

@@ -97,6 +97,8 @@ public final class PreviewView extends FrameLayout {
     private final VolumeView volume;
     private final PanelPreview panel;
     private final ControlsPreview controls;
+    private final BackPreview back;
+    private final PowerPreview power;
     private final StatusPreview status;
     private final Runnable openIsland;
     private final Runnable closeIsland;
@@ -183,6 +185,8 @@ public final class PreviewView extends FrameLayout {
         });
         panel = new PanelPreview(context);
         controls = new ControlsPreview(context, sampleArt());
+        back = new BackPreview(context);
+        power = new PowerPreview(context);
         openIsland = () -> island.setOpen(true);
         closeIsland = () -> island.setOpen(false);
         charge = () -> island.setItems(List.of(Happening.charging(0.83f, ""), music()));
@@ -222,6 +226,8 @@ public final class PreviewView extends FrameLayout {
         else if (section.key().equals("panel")) showPanel(settings, slowdown);
         else if (section.key().equals("controls")) showControls(settings, slowdown);
         else if (section.key().equals("volume")) showVolume(settings, slowdown);
+        else if (section.key().equals("back")) showBack(settings, slowdown);
+        else if (section.key().equals("power")) showPower(settings, slowdown);
         else if (section.key().equals("shortcuts")) showShortcuts(section, settings, slowdown);
         else if (section.style() == null) showPill(section, settings, slowdown);
         else if (section.style() == Prefs.EXIT_STYLE) playExit(settings, slowdown);
@@ -424,10 +430,14 @@ public final class PreviewView extends FrameLayout {
                 ? controls.play(settings, slowdown, this::later) : 0;
     }
 
-    /** Como si se pulsara tres veces el botón de subir; después se tira de él. */
-    private void showVolume(Bundle settings, int slowdown) {
+    /**
+     * Como si se pulsara tres veces el botón de subir; después se tira de él.
+     *
+     * @return lo que tarda, en milisegundos
+     */
+    private long showVolume(Bundle settings, int slowdown) {
         unlocked(settings, slowdown);
-        if (!Prefs.VOLUME_ENABLED.get(settings)) return;
+        if (!Prefs.VOLUME_ENABLED.get(settings)) return 0;
         VolumeView.Side side = Prefs.VOLUME_SIDE.get(settings);
         LayoutParams params = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | (side == VolumeView.Side.RIGHT ? Gravity.RIGHT : Gravity.LEFT));
@@ -447,6 +457,18 @@ public final class PreviewView extends FrameLayout {
         }
         later(500 + 1700L * slowdown, () -> volume.setOpen(true));
         later(500 + 3900L * slowdown, volume::hide);
+        return 700 + 4400L * slowdown;
+    }
+
+    /** @return lo que tarda, en milisegundos */
+    private long showBack(Bundle settings, int slowdown) {
+        unlocked(settings, slowdown);
+        return Prefs.BACK_ENABLED.get(settings) ? back.play(settings, slowdown, this::later) : 0;
+    }
+
+    private void showPower(Bundle settings, int slowdown) {
+        unlocked(settings, slowdown);
+        if (Prefs.POWER_ENABLED.get(settings)) power.play(settings, slowdown, this::later);
     }
 
     /** Uno de Android; en SystemUI son los suyos. Null si no está. */
@@ -517,6 +539,8 @@ public final class PreviewView extends FrameLayout {
         screen.addView(island, new LayoutParams(
                 LayoutParams.MATCH_PARENT, dp(IslandView.HEIGHT_DP)));
         screen.addView(volume);
+        screen.addView(back, matchParent());
+        screen.addView(power, matchParent());
         screen.setPivotX(0f);
         screen.setPivotY(0f);
         screen.setScaleX(SHORTCUTS_SCALE * zoom);
@@ -568,6 +592,7 @@ public final class PreviewView extends FrameLayout {
         sheet.setScenery(scenery);
         panel.setScenery(scenery);
         controls.setScenery(scenery);
+        power.setScenery(scenery);
         for (Shortcut side : sides) side.setScenery(scenery);
     }
 
@@ -618,6 +643,8 @@ public final class PreviewView extends FrameLayout {
         volume.vanish();
         panel.stop();
         controls.stop();
+        back.stop();
+        power.stop();
         status.setVisibility(INVISIBLE);
         camera.setVisibility(INVISIBLE);
         showSides(true);
@@ -696,14 +723,15 @@ public final class PreviewView extends FrameLayout {
     /**
      * El estilo lo comparten todas las partes: las enseña una detrás de otra, encendidas o no. El
      * bloqueo, el reproductor, el desbloqueo, la isla con la barra de estado, los ajustes rápidos, el
-     * panel y el volumen.
+     * panel, el volumen, el gesto de volver y el menú de apagado.
      */
     private void tour(Bundle chosen, int slowdown) {
         Bundle settings = new Bundle(chosen);
         for (Prefs.BoolPref on : List.of(Prefs.PILL_ENABLED, Prefs.PILL_SWIPE, Prefs.BUBBLE_ENABLED,
                 Prefs.SHORTCUTS_ENABLED,
                 Prefs.ISLAND_ENABLED, Prefs.ISLAND_MUSIC, Prefs.STATUS_ENABLED,
-                Prefs.CONTROLS_ENABLED, Prefs.PANEL_ENABLED, Prefs.VOLUME_ENABLED)) {
+                Prefs.CONTROLS_ENABLED, Prefs.PANEL_ENABLED, Prefs.VOLUME_ENABLED,
+                Prefs.BACK_ENABLED, Prefs.POWER_ENABLED)) {
             settings.putInt(on.key(), 1);
         }
         showPill(Prefs.section("pill"), settings, slowdown);
@@ -722,7 +750,13 @@ public final class PreviewView extends FrameLayout {
                     stop();
                     later(showPanel(settings, slowdown), () -> {
                         stop();
-                        showVolume(settings, slowdown);
+                        later(showVolume(settings, slowdown), () -> {
+                            stop();
+                            later(showBack(settings, slowdown), () -> {
+                                stop();
+                                showPower(settings, slowdown);
+                            });
+                        });
                     });
                 });
             });

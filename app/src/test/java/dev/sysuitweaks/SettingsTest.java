@@ -648,6 +648,47 @@ public class SettingsTest {
                 save(preview, "shortcuts_preview_on");
                 continue;
             }
+            if (section.key().equals("back")) {
+                Bundle b = new Bundle();
+                preview.play(section, b, 1);
+                idle(1500);
+                save(preview, "back_preview_off");
+                b.putInt(Prefs.BACK_ENABLED.key(), 1);
+                preview.play(section, b, 1);
+                idle(900);
+                save(preview, "back_preview_left");
+                idle(2400);
+                save(preview, "back_preview_ready");
+                idle(1500);
+                save(preview, "back_preview_gone");
+                continue;
+            }
+            if (section.key().equals("power")) {
+                Bundle b = new Bundle();
+                View menu = views(activity, PowerPreview.class).get(0);
+                preview.play(section, b, 1);
+                idle(1500);
+                assertEquals("apagado no sale", View.INVISIBLE, menu.getVisibility());
+                b.putInt(Prefs.POWER_ENABLED.key(), 1);
+                preview.play(section, b, 1);
+                idle(300 + 110);
+                save(preview, "power_preview_neck");
+                idle(1300);
+                assertEquals(View.VISIBLE, menu.getVisibility());
+                save(preview, "power_preview_open");
+                idle(500);
+                save(preview, "power_preview_press");
+                idle(2500);
+                assertEquals("y se va", View.INVISIBLE, menu.getVisibility());
+                // Se puede cambiar de ajuste a medias, y también sin desenfoque.
+                b.putInt(Prefs.POWER_BLUR.key(), 0);
+                preview.play(section, b, 1);
+                idle(400);
+                preview.play(section, b, 1);
+                idle(1500);
+                save(preview, "power_preview_clear");
+                continue;
+            }
             if (section.key().equals("panel")) {
                 Bundle b = new Bundle();
                 View cards = views(activity, PanelPreview.class).get(0);
@@ -755,7 +796,9 @@ public class SettingsTest {
             if (data == null || !data.containsKey("com.android.settings.category")) continue;
             entries++;
             assertTrue(info.name, info.exported);
-            assertNotNull(info.name, data.getString("com.android.settings.group_key"));
+            // La de gestos es la única de esas páginas que no tiene grupos.
+            boolean gestures = data.getString("com.android.settings.category").endsWith(".gestures");
+            assertEquals(info.name, !gestures, data.containsKey("com.android.settings.group_key"));
             assertTrue(info.name, data.containsKey("com.android.settings.order"));
             assertFalse(info.name, context.getString(
                     data.getInt("com.android.settings.keywords")).isEmpty());
@@ -776,7 +819,7 @@ public class SettingsTest {
                     .create().get();
             assertEquals(context.getString(section.title()), opened.getTitle().toString());
         }
-        assertEquals(9, entries);
+        assertEquals(12, entries);
     }
 
     /** Los Ajustes de Android ven cómo está cada parte y pueden encenderla; las demás apps no. */

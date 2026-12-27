@@ -368,6 +368,16 @@ public final class Prefs {
     public static final IntPref VOLUME_LENGTH =
             new IntPref("volume_length", R.string.volume_length, 164, 130, 200, 2);
 
+    public static final BoolPref BACK_ENABLED =
+            new BoolPref("back_enabled", R.string.back_enabled, false);
+    public static final IntPref BACK_SIZE =
+            new IntPref("back_size", R.string.back_size, 100, 70, 140, 5);
+
+    public static final BoolPref POWER_ENABLED =
+            new BoolPref("power_enabled", R.string.power_enabled, false);
+    public static final BoolPref POWER_BLUR =
+            new BoolPref("power_blur", R.string.power_blur, true);
+
     public static final EnumPref<IslandView.Tint> ISLAND_TINT = new EnumPref<>(
             "island_tint", R.string.island_tint, R.array.island_tint_names,
             IslandView.Tint.CONTENT);
@@ -623,6 +633,17 @@ public final class Prefs {
                     new Row(VOLUME_HEIGHT, false, VOLUME_ENABLED::get),
                     new Row(VOLUME_COLOR, false, VOLUME_ENABLED::get),
                     new Row(VOLUME_LENGTH, true, VOLUME_ENABLED::get))),
+            new Section("back", R.string.back_title, null, List.of(
+                    new Row(BACK_ENABLED, false, b -> true),
+                    new Row(BACK_SIZE, false, BACK_ENABLED::get),
+                    // El de lo encendido en los ajustes rápidos: aquí, el de la flecha.
+                    new Row(CONTROLS_COLOR, false, BACK_ENABLED::get))),
+            new Section("power", R.string.power_title, null, List.of(
+                    new Row(POWER_ENABLED, false, b -> true),
+                    new Row(POWER_BLUR, false, POWER_ENABLED::get),
+                    // El de las notificaciones y los ajustes rápidos.
+                    new Row(PANEL_OPACITY, false, b -> POWER_ENABLED.get(b)
+                            && PILL_MATERIAL.get(b) != Material.PLAIN))),
             // Lo que comparten todas.
             new Section("style", R.string.style, null, List.of(
                     new Row(MAIN_COLOR, false, b -> true),
@@ -650,7 +671,7 @@ public final class Prefs {
                     PILL_SHAPE, PILL_ICON, PILL_TEXT_SIZE, PILL_HEIGHT, PILL_WIDTH, PILL_CARD_DURATION,
                     PLAYER_LYRICS_SIZE, PLAYER_LYRICS_BLUR, BUBBLE_HEIGHT, BUBBLE_DURATION,
                     ISLAND_SIZE, ISLAND_BRACKETS, VOLUME_LENGTH, PANEL_SPLIT, PANEL_OPACITY,
-                    SHORTCUTS_RING, STATUS_CLOCK, STATUS_ROLL, STATUS_BATTERY)))
+                    SHORTCUTS_RING, BACK_SIZE, POWER_BLUR, STATUS_CLOCK, STATUS_ROLL, STATUS_BATTERY)))
             .distinct().toList();
 
     /** Todos los de las páginas. */

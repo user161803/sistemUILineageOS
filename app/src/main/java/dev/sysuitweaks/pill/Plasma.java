@@ -16,6 +16,8 @@ final class Plasma {
     private static final float ROUND = 0.6f;
     /** Lo más que se come la punta redonda de lo que sobresale. */
     private static final float TIP = 0.62f;
+    /** Con más, las curvas se pasarían de largo y se arrugarían. */
+    private static final float SOFT = 0.67f;
 
     final Path path = new Path();
     /** Lo que ocupa, sin contar lo que se abre al juntarse con el borde. */
@@ -44,6 +46,13 @@ final class Plasma {
         float across = Math.min(corner, TIP * depth);
         // Lo recto entre las dos curvas va igual de inclinado, y así no se nota dónde empieza.
         return slope * (depth - across - Math.min(flare, depth - across));
+    }
+
+    /** La inclinación con la que solo es un bulto en el borde, sin hombros. */
+    float softest() {
+        float across = Math.min(corner, TIP * depth);
+        float along = Math.min(corner, (to - from) / 2f);
+        return SOFT * Math.min(flare / Math.min(flare, depth - across), along / across);
     }
 
     /** @param at dónde está el borde, en px */
