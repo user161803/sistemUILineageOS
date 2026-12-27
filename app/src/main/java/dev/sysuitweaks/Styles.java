@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Stream;
 
 /**
  * Los estilos que guarda el usuario: cómo se ve y se mueve todo, pero no qué se enseña ni qué hace cada
@@ -25,26 +26,30 @@ final class Styles {
     private static final String NAME = "name";
     private static final String VALUES = "values";
 
-    /** @param values con las claves de {@link Prefs#APPEARANCE}; lo que falte queda como de serie */
+    /**
+     * @param values con las claves de {@link Prefs#APPEARANCE}. Lo que falte es de cuando ese ajuste no
+     *     existía, y ponerlo no lo cambia
+     */
     record Style(String name, Bundle values) {
         boolean isOn(Bundle now) {
-            return Prefs.APPEARANCE.stream().allMatch(setting ->
+            return known().allMatch(setting ->
                     Prefs.valueOf(setting, values).equals(Prefs.valueOf(setting, now)));
+        }
+
+        private Stream<Prefs.Setting> known() {
+            return Prefs.APPEARANCE.stream().filter(setting -> values.containsKey(setting.key()));
         }
 
         /** Pasa por los límites de cada ajuste: un archivo puede traer cualquier cosa. */
         void put(SharedPreferences.Editor edit) {
-            for (Prefs.Setting setting : Prefs.APPEARANCE) {
-                Prefs.put(edit, setting, Prefs.valueOf(setting, values));
-            }
+            known().forEach(setting ->
+                    Prefs.put(edit, setting, Prefs.valueOf(setting, values)));
         }
 
-        /** Todo lo que cambia, también lo que lleva como de serie. */
+        /** Todo lo que cambia. */
         Bundle all() {
             Bundle all = new Bundle();
-            for (Prefs.Setting setting : Prefs.APPEARANCE) {
-                Prefs.put(all, setting, Prefs.valueOf(setting, values));
-            }
+            known().forEach(setting -> Prefs.put(all, setting, Prefs.valueOf(setting, values)));
             return all;
         }
     }
@@ -77,6 +82,13 @@ final class Styles {
     /** Si ya hay uno con ese nombre, lo cambia. */
     static void save(Context context, Style style) {
         saved(context).edit().putString(style.name(), write(style)).apply();
+    }
+
+    /** Se queda solo con estos. */
+    static void replace(Context context, List<Style> all) {
+        SharedPreferences.Editor edit = saved(context).edit().clear();
+        for (Style style : all) edit.putString(style.name(), write(style));
+        edit.apply();
     }
 
     static void delete(Context context, String name) {
@@ -120,12 +132,8 @@ final class Styles {
         if (name.isEmpty()) throw new JSONException("no name");
         JSONObject from = file.getJSONObject(VALUES);
         Bundle values = new Bundle();
-        for (Prefs.Setting setting : Prefs.APPEARANCE) {
-            Object value = from.opt(setting.key());
-            if (value instanceof Boolean on) values.putInt(setting.key(), on ? 1 : 0);
-            if (value instanceof Number number) values.putInt(setting.key(), number.intValue());
-            if (value instanceof String option) values.putString(setting.key(), option);
-        }
+        Prefs.read(from, Prefs.APPEARANCE, values);
+        if (values.isEmpty()) throw new JSONException("no values");
         return new Style(name, values);
     }
 }

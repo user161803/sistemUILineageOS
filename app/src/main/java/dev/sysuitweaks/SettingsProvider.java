@@ -44,6 +44,8 @@ public final class SettingsProvider extends ContentProvider {
     public static final String MODE_ID = "id";
     public static final String MODE_NAME = "name";
     public static final String MODE_ON = "on";
+    /** Que el módulo se ha apartado porque SystemUI se cerraba una y otra vez. */
+    public static final String PAUSED = "paused";
     /** Si está, la app espera el fondo de pantalla. */
     public static final String WALLPAPER_REQUEST = "wallpaper_request";
     private static final String SYSTEMUI = "com.android.systemui";
@@ -71,6 +73,8 @@ public final class SettingsProvider extends ContentProvider {
     /** Paquetes, de más a menos reciente. Solo en memoria. */
     static volatile List<String> recentApps = List.of();
     static volatile List<Moments.Mode> modes = List.of();
+    /** Lo último que ha dicho SystemUI de {@link #PAUSED}. */
+    static volatile boolean paused;
     /** Solo en memoria, mientras la app esté abierta; null si no ha llegado. */
     static Bitmap wallpaper;
     /** Se llama en el hilo principal al llegar {@link #wallpaper}. */
@@ -107,6 +111,7 @@ public final class SettingsProvider extends ContentProvider {
 
     /** Lo que cuenta SystemUI al leer los ajustes. */
     private static void listen(Bundle told) {
+        paused = told.getBoolean(PAUSED);
         List<String> recent = told.getStringArrayList(RECENT_APPS);
         if (recent != null) recentApps = List.copyOf(recent);
         List<Bundle> found = told.getParcelableArrayList(MODES, Bundle.class);

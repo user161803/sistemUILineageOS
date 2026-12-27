@@ -12,6 +12,7 @@ public final class Main implements IXposedHookLoadPackage {
     private static final String SETTINGS = "com.android.settings";
 
     private static RemoteSettings settings;
+    private static CoverColor cover;
 
     @Override
     public void handleLoadPackage(LoadPackageParam lpp) {
@@ -24,8 +25,16 @@ public final class Main implements IXposedHookLoadPackage {
         if (!hasClass(lpp.classLoader, "com.android.systemui.shade.NotificationShadeWindowView")) {
             return;
         }
-        settings = new RemoteSettings();
+        Breaker breaker = new Breaker(lpp.appInfo);
+        boolean paused = breaker.isOpen();
+        settings = new RemoteSettings(paused ? breaker : null);
         settings.start();
+        if (paused) {
+            log("SystemUI kept crashing, so the module is off until you turn it back on in the app");
+            return;
+        }
+        cover = new CoverColor();
+        cover.start();
         // Por separado: si una versión de SystemUI rompe uno, los demás siguen funcionando.
         install("lock screen exit", () -> new ExitHook().install(lpp.classLoader));
         install("fingerprint and face", () -> new RippleHook().install(lpp.classLoader));
@@ -62,6 +71,11 @@ public final class Main implements IXposedHookLoadPackage {
     /** Avisa en el hilo principal cada vez que llegan ajustes. */
     static void onSettingsChanged(Runnable listener) {
         settings.listeners.add(listener);
+    }
+
+    /** Avisa en el hilo principal cuando el color principal sale de otra carátula. */
+    static void onCoverChanged(Runnable listener) {
+        cover.listeners.add(listener);
     }
 
     static void log(String message) {

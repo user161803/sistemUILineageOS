@@ -5,6 +5,8 @@ import android.content.res.Resources;
 import android.graphics.Color;
 import android.os.Bundle;
 
+import org.json.JSONObject;
+
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
@@ -17,6 +19,7 @@ import dev.sysuitweaks.anim.Motion;
 import dev.sysuitweaks.anim.RippleEffect;
 import dev.sysuitweaks.pill.IslandView;
 import dev.sysuitweaks.pill.Linger;
+import dev.sysuitweaks.pill.MainColor;
 import dev.sysuitweaks.pill.Material;
 import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.VolumeView;
@@ -310,10 +313,20 @@ public final class Prefs {
     public static final BoolPref OUTLINE =
             new BoolPref("island_outline", R.string.outline, false);
 
-    /** Lo que cambia de una vez al elegir un estilo listo. */
+    /** Lo siguen las partes que lo tengan elegido: de serie, el efecto de la huella. */
+    public static final EnumPref<MainColor.From> MAIN_COLOR = new EnumPref<>(
+            "main_color", R.string.main_color, R.array.main_color_names, MainColor.From.WALLPAPER);
+    public static final IntPref MAIN_HUE = new IntPref("main_hue", R.string.hue, 210, 0, 360, 5);
+    public static final IntPref MAIN_SATURATION =
+            new IntPref("main_saturation", R.string.saturation, 70, 0, 100, 5);
+
+    /**
+     * Lo que cambia de una vez al elegir un estilo listo: también qué partes siguen el color principal,
+     * pero no cuál es, que lo elige el usuario.
+     */
     static final List<Setting> LOOK = List.of(MOTION, PILL_MATERIAL, PILL_BACKGROUND, PILL_OPACITY,
             PILL_CORNERS, PILL_BORDER, PILL_TEXT_COLOR, PILL_PROGRESS, PLAYER_TINT, PLAYER_BLUR,
-            PLAYER_DIM, ISLAND_TINT, OUTLINE);
+            PLAYER_DIM, ISLAND_TINT, OUTLINE, VOLUME_COLOR, RIPPLE_COLOR);
 
     /**
      * @param key con la que se guarda; no puede cambiar
@@ -347,16 +360,31 @@ public final class Prefs {
                     PLAYER_BLUR, 20, PLAYER_DIM, 35, MOTION, Motion.SPRINGY)),
             new Look("vivid", R.string.look_vivid, Map.of(PILL_BACKGROUND, PillView.Background.ART,
                     PILL_OPACITY, 60, PLAYER_BLUR, 45, PLAYER_DIM, 40, PILL_PROGRESS, true,
-                    MOTION, Motion.SPRINGY, OUTLINE, true)),
+                    MOTION, Motion.SPRINGY, OUTLINE, true, VOLUME_COLOR, VolumeView.Fill.ACCENT)),
             new Look("minimal", R.string.look_minimal, Map.of(PILL_MATERIAL, Material.PLAIN,
                     PILL_OPACITY, 60, PLAYER_TINT, false, PLAYER_DIM, 70, MOTION, Motion.CRISP,
-                    ISLAND_TINT, IslandView.Tint.BLACK)));
+                    ISLAND_TINT, IslandView.Tint.BLACK,
+                    RIPPLE_COLOR, RippleEffect.ColorMode.WHITE)),
+            // Todo del color principal.
+            new Look("one", R.string.look_one, Map.of(PILL_BACKGROUND, PillView.Background.ACCENT,
+                    PILL_OPACITY, 60, ISLAND_TINT, IslandView.Tint.ACCENT, OUTLINE, true,
+                    VOLUME_COLOR, VolumeView.Fill.ACCENT)));
 
     /** @return un Integer, un Boolean o la opción de su enum, siempre dentro de sus límites */
     static Object valueOf(Setting setting, Bundle b) {
         if (setting instanceof IntPref pref) return pref.get(b);
         if (setting instanceof BoolPref pref) return pref.get(b);
         return ((EnumPref<?>) setting).get(b);
+    }
+
+    /** Saca de un archivo los valores que se conozcan. Aún sin comprobar: de eso se encarga valueOf. */
+    static void read(JSONObject from, List<Setting> wanted, Bundle into) {
+        for (Setting setting : wanted) {
+            Object value = from.opt(setting.key());
+            if (value instanceof Boolean on) into.putInt(setting.key(), on ? 1 : 0);
+            if (value instanceof Number number) into.putInt(setting.key(), number.intValue());
+            if (value instanceof String option) into.putString(setting.key(), option);
+        }
     }
 
     static void put(Bundle b, Setting setting, Object value) {
@@ -379,6 +407,8 @@ public final class Prefs {
             b -> not(RIPPLE_STYLE.get(b), RippleEffect.STOCK, RippleEffect.NONE);
     private static final Predicate<Bundle> RIPPLE_CUSTOM_COLOR = RIPPLE_DRAWS.and(
             b -> RIPPLE_COLOR.get(b) == RippleEffect.ColorMode.CUSTOM);
+    private static final Predicate<Bundle> MAIN_CUSTOM =
+            b -> MAIN_COLOR.get(b) == MainColor.From.CUSTOM;
     private static final Predicate<Bundle> BOUNCER_MOVES =
             b -> not(BOUNCER_STYLE.get(b), BouncerEffect.STOCK, BouncerEffect.INSTANT);
     private static final Predicate<Bundle> BOUNCER_KEYS =
@@ -492,6 +522,9 @@ public final class Prefs {
                     new Row(VOLUME_LENGTH, true, VOLUME_ENABLED::get))),
             // Lo que comparten todas.
             new Section("style", R.string.style, null, List.of(
+                    new Row(MAIN_COLOR, false, b -> true),
+                    new Row(MAIN_HUE, false, MAIN_CUSTOM),
+                    new Row(MAIN_SATURATION, false, MAIN_CUSTOM),
                     new Row(MOTION, false, b -> true),
                     new Row(PILL_MATERIAL, false, b -> true),
                     new Row(PILL_BACKGROUND, false, b -> true),
@@ -510,10 +543,14 @@ public final class Prefs {
     static final List<Setting> APPEARANCE = Stream.concat(
             SECTIONS.stream().filter(s -> any(s.key(), "exit", "ripple", "bouncer")).flatMap(
                     s -> Stream.concat(Stream.of(s.style()), s.rows().stream().map(Row::setting))),
-            Stream.concat(LOOK.stream(), Stream.of(PILL_FONT, PILL_SHAPE, PILL_ICON, PILL_TEXT_SIZE,
-                    PILL_HEIGHT, PILL_WIDTH, PILL_CARD_DURATION, PLAYER_LYRICS_SIZE,
-                    PLAYER_LYRICS_BLUR, BUBBLE_HEIGHT, BUBBLE_DURATION, ISLAND_SIZE,
-                    ISLAND_BRACKETS))).toList();
+            Stream.concat(LOOK.stream(), Stream.of(MAIN_COLOR, MAIN_HUE, MAIN_SATURATION, PILL_FONT,
+                    PILL_SHAPE, PILL_ICON, PILL_TEXT_SIZE, PILL_HEIGHT, PILL_WIDTH, PILL_CARD_DURATION,
+                    PLAYER_LYRICS_SIZE, PLAYER_LYRICS_BLUR, BUBBLE_HEIGHT, BUBBLE_DURATION,
+                    ISLAND_SIZE, ISLAND_BRACKETS, VOLUME_LENGTH))).distinct().toList();
+
+    /** Todos los de las páginas. */
+    static final List<Setting> ALL = SECTIONS.stream().flatMap(s -> Stream.concat(
+            Stream.ofNullable(s.style()), s.rows().stream().map(Row::setting))).distinct().toList();
 
     private Prefs() {}
 
@@ -525,6 +562,11 @@ public final class Prefs {
     public static int customColor(Bundle b) {
         return Color.HSVToColor(new float[] {RIPPLE_HUE.get(b), RIPPLE_SATURATION.percent(b),
                 RIPPLE_BRIGHTNESS.percent(b)});
+    }
+
+    /** El principal que ha elegido el usuario; lo claro o lo oscuro lo pone cada parte. */
+    public static int mainColor(Bundle b) {
+        return Color.HSVToColor(new float[] {MAIN_HUE.get(b), MAIN_SATURATION.percent(b), 1f});
     }
 
     /** Copia de los ajustes que puede viajar a otro proceso. */

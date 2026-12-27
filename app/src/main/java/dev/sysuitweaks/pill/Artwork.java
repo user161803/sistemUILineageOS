@@ -65,10 +65,7 @@ final class Artwork {
 
     private void show(Bitmap art, boolean atOnce) {
         source = art;
-        // Las carátulas pueden venir en memoria gráfica, que no se puede leer.
-        Bitmap readable = art == null || art.isRecycled() ? null
-                : art.getConfig() == Bitmap.Config.HARDWARE
-                        ? art.copy(Bitmap.Config.ARGB_8888, false) : art;
+        Bitmap readable = Palette.readable(art);
         int[] next = readable == null ? null : Palette.pixels(readable);
         if (Arrays.equals(next, print)) {
             if (atOnce) relay.set(1f);

@@ -43,6 +43,7 @@ import dev.sysuitweaks.pill.BubbleView;
 import dev.sysuitweaks.pill.Happening;
 import dev.sysuitweaks.pill.IslandView;
 import dev.sysuitweaks.pill.Loudness;
+import dev.sysuitweaks.pill.MainColor;
 import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.PlayerCard;
 import dev.sysuitweaks.pill.PlayerSheet;
@@ -193,6 +194,7 @@ public final class PreviewView extends FrameLayout {
     /** @param slowdown 1 para la velocidad real */
     public void play(Prefs.Section section, Bundle settings, int slowdown) {
         stop();
+        MainColor.setCover(sampleArt());
         if (section.key().equals("style")) tour(settings, slowdown);
         else if (section.key().equals("island")) showIsland(settings, slowdown);
         else if (section.key().equals("volume")) showVolume(settings, slowdown);
@@ -299,10 +301,12 @@ public final class PreviewView extends FrameLayout {
     /**
      * Aparece, se abre, se cierra y avisa de la carga; y luego, en el bloqueo, busca la cara y enseña la
      * linterna. Con lo que esté activado.
+     *
+     * @return lo que tarda, en milisegundos
      */
-    private void showIsland(Bundle settings, int slowdown) {
+    private long showIsland(Bundle settings, int slowdown) {
         unlocked(settings, slowdown);
-        if (!Prefs.ISLAND_ENABLED.get(settings)) return;
+        if (!Prefs.ISLAND_ENABLED.get(settings)) return 0;
         track = sampleTrack();
         boolean music = Prefs.ISLAND_MUSIC.get(settings);
         if (music) {
@@ -313,11 +317,13 @@ public final class PreviewView extends FrameLayout {
         if (Prefs.ISLAND_CHARGING.get(settings)) {
             postDelayed(charge, music ? 3500 + 1500L * slowdown : 300);
         }
-        if (!Prefs.ISLAND_LOCKED.get(settings)) return;
         long unlocked = (music ? 3700 + 1500L * slowdown : 0)
                 + (Prefs.ISLAND_CHARGING.get(settings) ? 1800 : 0);
+        if (!Prefs.ISLAND_LOCKED.get(settings)) return unlocked;
         later(unlocked, () -> island.setItems(List.of()));
         later(unlocked + 500L * slowdown, () -> lockWithIsland(settings, slowdown));
+        return unlocked + 500L * slowdown
+                + (Prefs.ISLAND_FACE.get(settings) ? 2900 + 300L * slowdown : 300) + 1500;
     }
 
     private void lockWithIsland(Bundle settings, int slowdown) {
@@ -543,6 +549,7 @@ public final class PreviewView extends FrameLayout {
 
     private void playRipple(Bundle settings, int slowdown) {
         ripple.params = new RippleEffect.Params(settings);
+        ripple.accent = MainColor.light(settings, ACCENT);
         if (ripple.params.style == RippleEffect.STOCK) {
             Bundle similar = new Bundle();
             similar.putString(Prefs.RIPPLE_STYLE.key(), RippleEffect.GLOW.name());
@@ -583,12 +590,12 @@ public final class PreviewView extends FrameLayout {
 
     /**
      * El estilo lo comparten todas las partes: las enseña una detrás de otra, encendidas o no. El
-     * bloqueo, el reproductor, el desbloqueo y la isla.
+     * bloqueo, el reproductor, el desbloqueo, la isla y el volumen.
      */
     private void tour(Bundle chosen, int slowdown) {
         Bundle settings = new Bundle(chosen);
         for (Prefs.BoolPref on : List.of(Prefs.PILL_ENABLED, Prefs.PILL_SWIPE, Prefs.BUBBLE_ENABLED,
-                Prefs.ISLAND_ENABLED, Prefs.ISLAND_MUSIC)) {
+                Prefs.ISLAND_ENABLED, Prefs.ISLAND_MUSIC, Prefs.VOLUME_ENABLED)) {
             settings.putInt(on.key(), 1);
         }
         showPill(Prefs.section("pill"), settings, slowdown);
@@ -601,7 +608,10 @@ public final class PreviewView extends FrameLayout {
         });
         later(home, () -> {
             stop();
-            showIsland(settings, slowdown);
+            later(showIsland(settings, slowdown), () -> {
+                stop();
+                showVolume(settings, slowdown);
+            });
         });
     }
 
@@ -724,6 +734,7 @@ public final class PreviewView extends FrameLayout {
     private static final class RippleLayer extends View {
         RippleEffect.Params params;
         float progress = 1f;
+        int accent = ACCENT;
 
         RippleLayer(Context context) {
             super(context);
@@ -733,7 +744,7 @@ public final class PreviewView extends FrameLayout {
         protected void onDraw(Canvas canvas) {
             if (params == null) return;
             params.draw(canvas, progress, getWidth() / 2f, getHeight() * 0.82f,
-                    getWidth(), getHeight(), ACCENT);
+                    getWidth(), getHeight(), accent);
         }
     }
 }

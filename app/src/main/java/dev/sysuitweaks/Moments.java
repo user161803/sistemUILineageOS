@@ -7,7 +7,9 @@ import android.os.Bundle;
 
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * El estilo que toca en cada momento: de noche, o con un modo de Android puesto. La app guarda cuál es y
@@ -128,6 +130,28 @@ public final class Moments {
     static void put(SharedPreferences.Editor edit, String moment, Choice choice) {
         if (choice.key().isEmpty()) edit.remove(CHOSEN + moment);
         else edit.putString(CHOSEN + moment, choice.key());
+    }
+
+    /** @return el estilo de cada momento que lo tenga, con las claves de {@link Choice} */
+    static Map<String, String> chosen(Bundle settings) {
+        Map<String, String> all = new HashMap<>();
+        for (String key : settings.keySet()) {
+            if (key.startsWith(CHOSEN)) {
+                all.put(key.substring(CHOSEN.length()), settings.getString(key));
+            }
+        }
+        return all;
+    }
+
+    /** Deja solo estos; los de estilos que no existan se descartan. */
+    static void replace(Context context, SharedPreferences prefs, SharedPreferences.Editor edit,
+            Map<String, String> chosen) {
+        for (String key : prefs.getAll().keySet()) if (key.startsWith(CHOSEN)) edit.remove(key);
+        for (Choice choice : choices(context)) {
+            chosen.forEach((moment, key) -> {
+                if (choice.key().equals(key)) put(edit, moment, choice);
+            });
+        }
     }
 
     /** Al borrar un estilo propio. */

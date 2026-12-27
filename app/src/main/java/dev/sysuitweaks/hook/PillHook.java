@@ -131,6 +131,10 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
             }
         }));
         Main.onSettingsChanged(() -> guard(this::apply));
+        Main.onCoverChanged(() -> guard(() -> {
+            if (pill != null) pill.recolor();
+            if (bubble != null) bubble.invalidate();
+        }));
 
         // Lo que sigue es prescindible: sin ello la píldora funciona, pero con menos opciones.
         optional("hide the player", () -> {

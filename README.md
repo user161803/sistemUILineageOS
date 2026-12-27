@@ -15,10 +15,14 @@ The **Custom** exit style combines size, movement, rotation, 3D tilt and blur. E
 
 ## Style
 
-Everything shares one style: material, color, roundness and motion. Pick a ready-made one (Subtle, Glass, Vivid
-or Minimal) and fine-tune it, in **Style** or in each part. The preview walks through all of them: lock screen,
-player, unlock and island.
+Everything shares one style: material, color, roundness and motion. Pick a ready-made one (Subtle, Glass, Vivid,
+Minimal or One color) and fine-tune it, in **Style** or in each part. The preview walks through all of them: lock
+screen, player, unlock, island and volume.
 
+- **Main color**: from the wallpaper, from the cover of what's playing, or your own. The pill, the island, the
+  volume and the fingerprint effect follow it when their color is set to *Main color*, and each can have a
+  different one instead. With nothing playing, the cover gives way to the wallpaper. Picking a ready-made style
+  changes which parts follow it, never the color itself.
 - **Material**, for the pill, the bubble and the player: frosted (shows the wallpaper blurred, with a lit edge
   and some shadow), plain, or glass, which also bends the background at the edges and is experimental.
 - **Colored outline**: a line in the color of what they show, around the island, the pill and the bubble: the
@@ -30,6 +34,7 @@ player, unlock and island.
 You can save your own styles and share them as a file. A style keeps how everything looks and moves, including
 the unlock effects and the sizes, but not what each part shows, its gestures or whether it's on. Values in an
 imported file go through the same limits as the controls, and anything that isn't part of a style is ignored.
+Settings that a style doesn't know, because it was saved with an older version, stay as they are.
 
 **Automatic style**, in the same page, puts another style on at night (between two hours, or while the dark theme
 is on) or with one of Android's modes, such as Sleeping or Do Not Disturb, and brings yours back afterwards. A
@@ -52,7 +57,8 @@ Each app can also have its own color, for its card in the island and for the bub
 wins over the color of the style.
 
 Apps with a rule come first in the list, then the ones that notified you last. The module tells the app which
-ones they are; it's kept in memory only and never leaves the phone. Rules aren't part of the styles you export.
+ones they are; it's kept in memory only and never leaves the phone. Rules aren't part of the styles you export,
+but they are in the backup, which names the apps that have one.
 
 The lock screen part goes through the same check SystemUI already uses to hide notifications there
 (`KeyguardNotificationVisibilityProvider`). If a future version changes it, everything shows as usual.
@@ -118,7 +124,7 @@ island still opens the panel. It doesn't show in landscape, in full screen, or f
 in front of you.
 
 What tapping, holding and swiping do can be changed: for example, tap to pause, or swipe to change songs. So can
-its height around the camera, the color of the card (from what it shows, the system accent, or black),
+its height around the camera, the color of the card (from what it shows, the main color, or black),
 and what goes first when there are several things: the usual order, music, or the latest. Calls always
 go first. The island itself is always black and round, so it blends into the camera.
 
@@ -186,6 +192,9 @@ Settings search finds them too. The app icon opens the same page, and it works w
 Each part has its own page, with a preview that runs the same code as SystemUI; tap it to play it again. What
 they share is in **Style**, the first one.
 
+**Backup**, at the bottom, saves everything to a file: what each part shows, its gestures, your styles and when
+they change, and the rules for each app. Restoring it replaces what you have, after asking.
+
 Android Settings can already show entries that other apps declare in their manifest, but only if they come
 with the system. The module makes an exception for this one (`SettingsHook`); it changes nothing else there.
 
@@ -234,8 +243,10 @@ key, so Android asks you to uninstall it first. The SHA-256 of the certificate, 
 After updating the module there's no need to restart the phone: open the app and tap **Restart SystemUI**.
 The module does it itself; if it isn't loaded or is older than 0.3.0, the app asks for root.
 
-If SystemUI ever gets stuck in a restart loop, disable the module in Vector or boot into Magisk/KernelSU safe
-mode.
+If SystemUI crashes three times in a row within five minutes, the module turns itself off, whether or not it was
+to blame, and the app says so and lets you turn it back on (`Breaker`). Installing another version turns it back
+on too. Restarting SystemUI on purpose doesn't count. If that isn't enough, disable the module in Vector or boot
+into Magisk/KernelSU safe mode.
 
 ## When the original animation is kept
 
@@ -266,7 +277,7 @@ through R8: after changing something in the settings app, open it on a phone or 
 
 Declare it once in `Prefs.java` (key, limits and when it's shown); the app creates the control and SystemUI
 receives it with no other changes. If it's about how something looks, add it to `APPEARANCE` too, so that saved
-styles keep it.
+styles keep it. The backup includes every setting that's in a page.
 
 ## Automatic styles
 

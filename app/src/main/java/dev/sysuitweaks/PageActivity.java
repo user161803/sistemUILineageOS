@@ -180,7 +180,9 @@ abstract class PageActivity extends AppCompatActivity {
         SettingsProvider.onSystemUiRead = version -> {
             toolbar.removeCallbacks(noAnswer);
             loadedVersion = version;
-            if (version == BuildConfig.VERSION_CODE) {
+            if (SettingsProvider.paused) {
+                showWarning(R.string.paused);
+            } else if (version == BuildConfig.VERSION_CODE) {
                 hideWarning();
                 onModuleActive();
             } else {
@@ -258,7 +260,7 @@ abstract class PageActivity extends AppCompatActivity {
                 busy ? Controls.ON_HIGHLIGHT : Controls.ON_WARNING));
         if (!busy) {
             MaterialButton restart = new MaterialButton(this);
-            restart.setText(R.string.restart);
+            restart.setText(message == R.string.paused ? R.string.resume : R.string.restart);
             restart.setOnClickListener(v -> restartSystemUi());
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);

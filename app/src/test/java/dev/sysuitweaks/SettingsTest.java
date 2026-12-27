@@ -171,6 +171,57 @@ public class SettingsTest {
         assertEquals("borrarlo no cambia nada", 75, Prefs.PILL_OPACITY.get(Prefs.toBundle(prefs)));
     }
 
+    /** Un estilo listo dice qué partes siguen el color principal, no cuál es. */
+    @Test
+    public void aLook_keepsTheMainColor() {
+        SectionActivity page = section("style", false);
+        var prefs = SettingsProvider.prefs(page);
+        var edit = prefs.edit().putString(Prefs.MAIN_COLOR.key(), "CUSTOM")
+                .putInt(Prefs.MAIN_HUE.key(), 30);
+        Prefs.Look one = Prefs.LOOKS.get(4);
+        one.put(edit);
+        edit.commit();
+        Bundle now = Prefs.toBundle(prefs);
+        assertTrue(one.isOn(now));
+        assertEquals("CUSTOM", now.getString(Prefs.MAIN_COLOR.key()));
+        assertEquals("ACCENT", now.getString(Prefs.VOLUME_COLOR.key()));
+        assertTrue(new Styles.Style("Mío", now).all().containsKey(Prefs.MAIN_COLOR.key()));
+    }
+
+    /** Si SystemUI se cerraba sin parar, la app lo cuenta y deja volver a encender el módulo. */
+    @Test
+    public void saysWhenTheModuleTurnedItselfOff() {
+        SectionActivity page = section("style", false);
+        SettingsProvider.paused = true;
+        try {
+            SettingsProvider.onSystemUiRead.accept(BuildConfig.VERSION_CODE);
+            assertTrue(texts(page).contains(page.getString(R.string.paused)));
+            assertTrue(texts(page).contains(page.getString(R.string.resume)));
+        } finally {
+            SettingsProvider.paused = false;
+        }
+        SettingsProvider.onSystemUiRead.accept(BuildConfig.VERSION_CODE);
+        assertFalse(texts(page).contains(page.getString(R.string.paused)));
+    }
+
+    /** Uno guardado antes de que hubiera color principal no lo toca, y se sigue reconociendo. */
+    @Test
+    public void anOldStyle_leavesNewSettingsAlone() throws Exception {
+        SectionActivity page = section("style", false);
+        var prefs = SettingsProvider.prefs(page);
+        Styles.Style old = Styles.read("{\"format\":\"sysuitweaks-style\",\"name\":\"Viejo\","
+                + "\"values\":{\"pill_opacity\":60}}");
+        prefs.edit().putString(Prefs.VOLUME_COLOR.key(), "ACCENT").commit();
+        var edit = prefs.edit();
+        old.put(edit);
+        edit.commit();
+        Bundle now = Prefs.toBundle(prefs);
+        assertEquals(60, Prefs.PILL_OPACITY.get(now));
+        assertEquals("ACCENT", now.getString(Prefs.VOLUME_COLOR.key()));
+        assertTrue(old.isOn(now));
+        assertEquals(List.of(Prefs.PILL_OPACITY.key()), List.copyOf(old.all().keySet()));
+    }
+
     /** Se exporta a un archivo, y en otro móvil se importa igual. */
     @Test
     public void stylesTravelInAFile() throws Exception {
@@ -278,6 +329,7 @@ public class SettingsTest {
         SettingsProvider.prefs(context).edit().putInt(Prefs.PILL_ENABLED.key(), 1)
                 .putInt(Prefs.BUBBLE_ENABLED.key(), 1).putInt(Prefs.ISLAND_ENABLED.key(), 1)
                 .putString(Prefs.EXIT_STYLE.key(), "CUSTOM")
+                .putString(Prefs.MAIN_COLOR.key(), "CUSTOM")
                 .putString(Prefs.RIPPLE_COLOR.key(), "CUSTOM").commit();
         for (Prefs.Section one : Prefs.SECTIONS) {
             SectionActivity page = section(one.key(), true);

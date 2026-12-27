@@ -75,6 +75,7 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage;
 import dev.sysuitweaks.hook.Main;
 import dev.sysuitweaks.pill.Glide;
 import dev.sysuitweaks.pill.Linger;
+import dev.sysuitweaks.pill.MainColor;
 import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.PlayerCard;
 
@@ -952,6 +953,53 @@ public class PillTest {
             if (root.getChildAt(i) instanceof PillView pill) return pill;
         }
         return null;
+    }
+
+    /** Con la carátula como color principal, otra canción solo repinta: no se aplica todo de nuevo. */
+    @Test
+    public void theMainColorFollowsTheCover() {
+        set(e -> e.putInt(Prefs.PILL_ENABLED.key(), 1)
+                .putString(Prefs.MAIN_COLOR.key(), "COVER")
+                .putString(Prefs.PILL_BACKGROUND.key(), "ACCENT"));
+        Bundle settings = Prefs.toBundle(SettingsProvider.prefs(activity));
+        int wallpaper = 0xFF9CE5E8;
+        play("Roja", "Artista", PlaybackState.STATE_PLAYING);
+        idle(400);
+        assertEquals("sin carátula, el del fondo", wallpaper, MainColor.light(settings, wallpaper));
+
+        XposedBridge.LOG.clear();
+        change(song("Roja", "Artista"), 0xFFE02010);
+        int red = MainColor.light(settings, wallpaper);
+        assertTrue(Color.red(red) > Color.blue(red) + 60);
+        // Entre dos canciones no hay carátula un momento.
+        change(song("Azul", "Artista"), 0);
+        assertEquals(red, MainColor.light(settings, wallpaper));
+        change(song("Azul", "Artista"), 0xFF1020E0);
+        int blue = MainColor.light(settings, wallpaper);
+        assertTrue(Color.blue(blue) > Color.red(blue) + 60);
+        change(song("Sin carátula", "Artista"), 0);
+        idle(700);
+        assertEquals(wallpaper, MainColor.light(settings, wallpaper));
+        assertTrue(XposedBridge.LOG.toString(), XposedBridge.LOG.isEmpty());
+
+        change(song("Azul", "Artista"), 0xFF1020E0);
+        set(e -> e.putString(Prefs.MAIN_COLOR.key(), "WALLPAPER"));
+        assertFalse("ya no hace falta", MainColor.setCover(null));
+        assertNoErrors();
+    }
+
+    private void change(MediaMetadata song, int cover) {
+        MediaMetadata.Builder next = new MediaMetadata.Builder(song);
+        if (cover != 0) {
+            Bitmap art = Bitmap.createBitmap(48, 48, Bitmap.Config.ARGB_8888);
+            art.eraseColor(cover);
+            next.putBitmap(MediaMetadata.METADATA_KEY_ART, art);
+        }
+        Shadows.shadowOf(player).setMetadata(next.build());
+        for (var callback : Shadows.shadowOf(player).getCallbacks()) {
+            callback.onMetadataChanged(player.getMetadata());
+        }
+        idle(100);
     }
 
     private void play(String title, String artist, int state) {

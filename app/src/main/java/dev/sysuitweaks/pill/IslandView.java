@@ -108,6 +108,7 @@ public final class IslandView extends FrameLayout {
     public enum First { AUTO, MUSIC, NEWEST }
 
     /** De dónde sale el color de la tarjeta y del borde. */
+    /** {@code ACCENT} es el color principal; se guarda con ese nombre desde que solo era el del sistema. */
     public enum Tint { CONTENT, ACCENT, BLACK }
 
     /** Alto de la ventana que necesita, con su sombra. */
@@ -1198,7 +1199,7 @@ public final class IslandView extends FrameLayout {
         if (chosen(item) != 0) return chosen(item);
         return switch (tinted) {
             case CONTENT -> color(item);
-            case ACCENT -> Outline.accent(getContext());
+            case ACCENT -> Outline.main(getContext(), settings);
             case BLACK -> Color.BLACK;
         };
     }
@@ -1213,14 +1214,14 @@ public final class IslandView extends FrameLayout {
         return outline.color(color, chosen(item) != 0, Color.WHITE);
     }
 
-    /** Arriba es negra, como la isla de la que sale. */
-    private void recolor() {
+    /** Arriba es negra, como la isla de la que sale. Hay que llamarlo si cambia el color principal. */
+    public void recolor() {
+        invalidate();
         if (card == null) return;
         int end = Tone.darken(tintOf(card), TINT_LUMINANCE);
         tint.setShader(new LinearGradient(0f, 0f, 0f, 1f,
                 new int[] {Color.BLACK, Color.BLACK, end}, new float[] {0f, 0.3f, 1f},
                 Shader.TileMode.CLAMP));
-        invalidate();
     }
 
     private void changed() {

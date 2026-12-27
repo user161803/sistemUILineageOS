@@ -125,7 +125,7 @@ public class MomentsTest {
     /** Las claves de los estilos listos se guardan: ni cambian ni se repiten. */
     @Test
     public void looksKeepTheirKeys() {
-        assertEquals(List.of("subtle", "glass", "vivid", "minimal"),
+        assertEquals(List.of("subtle", "glass", "vivid", "minimal", "one"),
                 Prefs.LOOKS.stream().map(Prefs.Look::key).toList());
     }
 
