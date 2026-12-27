@@ -93,6 +93,7 @@ public final class PreviewView extends FrameLayout {
     private final IslandView island;
     private final VolumeView volume;
     private final PanelPreview panel;
+    private final StatusPreview status;
     private final Runnable openIsland;
     private final Runnable closeIsland;
     private final Runnable charge;
@@ -137,6 +138,8 @@ public final class PreviewView extends FrameLayout {
             @Override
             public void onRelease(float velocity) {}
         });
+        status = new StatusPreview(context, dp(CAMERA_TOP_DP) + dp(CAMERA_DP) / 2,
+                dp(CAMERA_DP));
         island = new IslandView(context, new IslandView.Listener() {
             @Override
             public void onOpen(Happening what) {}
@@ -155,6 +158,11 @@ public final class PreviewView extends FrameLayout {
 
             @Override
             public void onSpace(Region touchable, int width) {}
+
+            @Override
+            public void onGrow(int beyond) {
+                status.makeRoom(beyond);
+            }
 
             @Override
             public void onScreenChange() {}
@@ -199,6 +207,7 @@ public final class PreviewView extends FrameLayout {
         MainColor.setCover(sampleArt());
         if (section.key().equals("style")) tour(settings, slowdown);
         else if (section.key().equals("island")) showIsland(settings, slowdown);
+        else if (section.key().equals("status")) showStatus(settings, slowdown);
         else if (section.key().equals("panel")) showPanel(settings, slowdown);
         else if (section.key().equals("volume")) showVolume(settings, slowdown);
         else if (section.style() == null) showPill(section, settings, slowdown);
@@ -294,6 +303,7 @@ public final class PreviewView extends FrameLayout {
         for (View side : sides) side.setVisibility(INVISIBLE);
         home.setAlpha(1f);
         camera.setVisibility(VISIBLE);
+        if (Prefs.STATUS_ENABLED.get(settings)) status.setSettings(settings, ACCENT, slowdown);
         float middle = dp(SHORTCUTS_WIDTH_DP) / 2f;
         island.setHole(new RectF(middle - dp(CAMERA_DP) / 2f, dp(CAMERA_TOP_DP),
                 middle + dp(CAMERA_DP) / 2f, dp(CAMERA_TOP_DP + CAMERA_DP)));
@@ -342,6 +352,17 @@ public final class PreviewView extends FrameLayout {
         later(300, () -> island.setItems(List.of(Happening.face(Happening.Look.LOOKING))));
         later(1700, () -> island.setItems(List.of(Happening.face(Happening.Look.KNOWN))));
         later(2900 + 300L * slowdown, () -> island.setItems(lasts));
+    }
+
+    /** La barra sola y, si hay isla, cómo le deja sitio. */
+    private void showStatus(Bundle settings, int slowdown) {
+        unlocked(settings, slowdown);
+        status.setSettings(settings, ACCENT, slowdown);
+        long told = status.play(settings, this::later);
+        if (!Prefs.ISLAND_ENABLED.get(settings)) return;
+        track = sampleTrack();
+        later(told, () -> island.setItems(List.of(music())));
+        later(told + 1600 + 500L * slowdown, () -> island.setItems(List.of()));
     }
 
     /** @return lo que tarda, en milisegundos */
@@ -427,6 +448,7 @@ public final class PreviewView extends FrameLayout {
         row.addView(bubble);
         row.setClipChildren(false); // Sus sombras se salen un poco.
         screen.addView(row, matchParent());
+        screen.addView(status, matchParent());
         screen.addView(panel, matchParent());
         LayoutParams hole = new LayoutParams(dp(CAMERA_DP), dp(CAMERA_DP),
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL);
@@ -530,6 +552,7 @@ public final class PreviewView extends FrameLayout {
         island.setItems(List.of());
         volume.vanish();
         panel.stop();
+        status.setVisibility(INVISIBLE);
         camera.setVisibility(INVISIBLE);
         for (View side : sides) side.setVisibility(VISIBLE);
     }
@@ -602,13 +625,13 @@ public final class PreviewView extends FrameLayout {
 
     /**
      * El estilo lo comparten todas las partes: las enseña una detrás de otra, encendidas o no. El
-     * bloqueo, el reproductor, el desbloqueo, la isla, el panel y el volumen.
+     * bloqueo, el reproductor, el desbloqueo, la isla con la barra de estado, el panel y el volumen.
      */
     private void tour(Bundle chosen, int slowdown) {
         Bundle settings = new Bundle(chosen);
         for (Prefs.BoolPref on : List.of(Prefs.PILL_ENABLED, Prefs.PILL_SWIPE, Prefs.BUBBLE_ENABLED,
-                Prefs.ISLAND_ENABLED, Prefs.ISLAND_MUSIC, Prefs.PANEL_ENABLED,
-                Prefs.VOLUME_ENABLED)) {
+                Prefs.ISLAND_ENABLED, Prefs.ISLAND_MUSIC, Prefs.STATUS_ENABLED,
+                Prefs.PANEL_ENABLED, Prefs.VOLUME_ENABLED)) {
             settings.putInt(on.key(), 1);
         }
         showPill(Prefs.section("pill"), settings, slowdown);

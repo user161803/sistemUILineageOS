@@ -2,7 +2,7 @@
 
 Xposed module that customizes SystemUI on **LineageOS 24 (Android 17)**. It changes the unlock
 animations, adds a pill with what's playing and a bubble with your notifications to the lock screen, puts an
-island around the camera, and gives the notification panel the same look:
+island around the camera, and gives the status bar and the notification panel the same look:
 
 | Part | Styles | Settings |
 |---|---|---|
@@ -17,11 +17,11 @@ The **Custom** exit style combines size, movement, rotation, 3D tilt and blur. E
 
 Everything shares one style: material, color, roundness and motion. Pick a ready-made one (Subtle, Glass, Vivid,
 Minimal or One color) and fine-tune it, in **Style** or in each part. The preview walks through all of them: lock
-screen, player, unlock, island, panel and volume.
+screen, player, unlock, island with the status bar, panel and volume.
 
 - **Main color**: from the wallpaper, from the cover of what's playing, or your own. The pill, the island, the
-  volume and the fingerprint effect follow it when their color is set to *Main color*, and each can have a
-  different one instead. With nothing playing, the cover gives way to the wallpaper. Picking a ready-made style
+  volume, the status bar and the fingerprint effect follow it when their color is set to *Main color*, and each
+  can have a different one instead. With nothing playing, the cover gives way to the wallpaper. Picking a ready-made style
   changes which parts follow it, never the color itself.
 - **Material**, for the pill, the bubble, the player and the notifications: frosted (shows the wallpaper
   blurred, with a lit edge and some shadow), plain, or glass, which also bends the background at the edges and
@@ -30,8 +30,8 @@ screen, player, unlock, island, panel and volume.
   notifications: the cover, the app that sent the notification, the timer… It follows the color chosen for the
   island, and an app's own color wins. It dims while the music is paused and goes away on the always-on display.
 - **Motion**: natural, calm (slower, no bounces), springy or crisp. It sets how the island, the pill, the
-  bubble, the player, the notifications and the lock screen move. Durations and curves you've chosen yourself
-  stay as they are.
+  bubble, the player, the status bar, the notifications and the lock screen move. Durations and curves you've
+  chosen yourself stay as they are.
 
 You can save your own styles and share them as a file. A style keeps how everything looks and moves, including
 the unlock effects and the sizes, but not what each part shows, its gestures or whether it's on. Values in an
@@ -161,6 +161,30 @@ always-on display and while the panel or Quick Settings come down. When you unlo
 usual island is already underneath, so nothing moves. Both the lock screen and Face Unlock can be turned off on
 their own.
 
+## Status bar
+
+Off by default. The clock, the battery and the icons match the island:
+
+- **Color**: black or white depending on what's behind, as in Android, or the main color, light over something dark
+  and dark over something light so it can always be read. It fades from one to another when the cover changes.
+- **Clock**: its weight, in the same typeface as the island. When the minute changes, only the digits that are
+  different roll: the old one leaves upwards and the new one comes from below. With seconds on they don't roll,
+  since they'd never stop. This is the small clock in the bar; the one on the lock screen isn't touched.
+- **Battery**: a capsule filled with liquid up to the charge left, with or without the percentage. Plugging the phone
+  in makes it splash and turn green; it's red at 20% or less, and yellow with Battery Saver. Android's battery can
+  stay instead, and it takes the main color too.
+- **Icons**: notifications, Wi-Fi, mobile signal, Bluetooth, silent, alarm, VPN, hotspot and NFC can be hidden one by
+  one. The rest, like airplane mode or location, always show, because they warn you about something. LineageOS has
+  its own list of icons and its own settings for the clock and the battery: they aren't changed, and still apply.
+
+As the island grows, both sides of the bar move slightly outwards with the same spring. The bar on the lock screen
+and the one above the panel follow along, except that the one above the panel keeps Android's color.
+
+Where everything goes and when it shows is still up to Android. The color is changed in the one place where it tints
+the whole bar (`DarkIconDispatcherImpl`), and the battery is drawn over Android's own, which stays there unseen. So
+above the panel you won't see the time left that Android shows next to the battery. If anything fails, the bar goes
+back to Android's.
+
 ## Notification panel
 
 Off by default. The notifications in the panel become the same card that drops from the island: black at the
@@ -204,6 +228,7 @@ Everything is under **Interface** in Android Settings, between Display and Wallp
 you'd look for them, with their own switch and showing whether they're on:
 
 - **Notifications**: the island and the notification panel.
+- **Display**: the status bar.
 - **Sound**: the volume.
 - **Lock screen**: the music pill, the notification bubble and the unlock animation.
 

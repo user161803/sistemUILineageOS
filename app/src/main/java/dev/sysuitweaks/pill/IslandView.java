@@ -89,6 +89,9 @@ public final class IslandView extends FrameLayout {
          */
         void onSpace(Region touchable, int width);
 
+        /** @param beyond lo que sobresale de la cámara, entre los dos lados y tal como va este fotograma, en px */
+        default void onGrow(int beyond) {}
+
         /** Ha entrado en su ventana, o la pantalla ha girado. */
         void onScreenChange();
     }
@@ -298,6 +301,7 @@ public final class IslandView extends FrameLayout {
     private boolean both;
     /** Lo que ocupaba la isla en la barra de estado antes de la notificación. */
     private int claimed;
+    private int beyond;
     private boolean brackets;
     /** Lo que sobresale de la cámara, en px. */
     private int rim;
@@ -769,7 +773,22 @@ public final class IslandView extends FrameLayout {
         claimed = width;
         handle.place();
         listener.onSpace(region, width);
+        spread();
         rest();
+    }
+
+    /** Dice cuánto ocupa ahora mismo, para que lo de los lados se mueva con ella. */
+    private void spread() {
+        int now = 0;
+        if (main != null && !hole.isEmpty() && !isIdle()) {
+            float half = side.get();
+            if (second != null) half += (dp(GAP_DP) + thickness()) * clamp(apart.get());
+            if (brackets) half += dp(BRACKET_GAP_DP) + BRACKET_DP * density();
+            now = Math.round(2f * half * Math.max(0f, grown.get()));
+        }
+        if (now == beyond) return;
+        beyond = now;
+        listener.onGrow(now);
     }
 
     private float thickness() {
@@ -1239,6 +1258,7 @@ public final class IslandView extends FrameLayout {
         for (Glide glide : all) moving |= glide.isMoving();
         hurry(moving || scan.isMoving());
         invalidate();
+        spread();
         rest();
     }
 

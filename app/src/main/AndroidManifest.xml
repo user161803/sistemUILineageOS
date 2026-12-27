@@ -147,6 +147,38 @@
                 android:value="primary_profile_only" />
         </activity-alias>
 
+        <!-- En Pantalla, con el tema oscuro y el tamaño de la letra. -->
+        <activity-alias
+            android:name=".StatusEntry"
+            android:exported="true"
+            android:icon="@drawable/ic_status"
+            android:label="@string/status_title"
+            android:targetActivity=".SectionActivity">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+            </intent-filter>
+            <meta-data
+                android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.display" />
+            <meta-data
+                android:name="com.android.settings.group_key"
+                android:value="category_key_appearance" />
+            <meta-data android:name="com.android.settings.order" android:value="100" />
+            <meta-data android:name="com.android.settings.keyhint" android:value="status" />
+            <meta-data
+                android:name="com.android.settings.summary_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.switch_uri"
+                android:value="content://${applicationId}.settings" />
+            <meta-data
+                android:name="com.android.settings.keywords"
+                android:resource="@string/status_keywords" />
+            <meta-data
+                android:name="com.android.settings.profile"
+                android:value="primary_profile_only" />
+        </activity-alias>
+
         <!-- En Sonido, debajo de las barras de volumen. -->
         <activity-alias
             android:name=".VolumeEntry"

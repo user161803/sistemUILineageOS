@@ -17,11 +17,13 @@ import dev.sysuitweaks.anim.Curve;
 import dev.sysuitweaks.anim.ExitEffect;
 import dev.sysuitweaks.anim.Motion;
 import dev.sysuitweaks.anim.RippleEffect;
+import dev.sysuitweaks.pill.Cell;
 import dev.sysuitweaks.pill.IslandView;
 import dev.sysuitweaks.pill.Linger;
 import dev.sysuitweaks.pill.MainColor;
 import dev.sysuitweaks.pill.Material;
 import dev.sysuitweaks.pill.PillView;
+import dev.sysuitweaks.pill.Type;
 import dev.sysuitweaks.pill.VolumeView;
 
 /**
@@ -300,6 +302,39 @@ public final class Prefs {
     public static final IntPref PANEL_OPACITY =
             new IntPref("panel_opacity", R.string.pill_opacity, 65, 40, 100, 5);
 
+    public static final BoolPref STATUS_ENABLED =
+            new BoolPref("status_enabled", R.string.status_enabled, false);
+    public static final EnumPref<MainColor.Use> STATUS_COLOR = new EnumPref<>(
+            "status_color", R.string.status_color, R.array.status_color_names,
+            MainColor.Use.ANDROID);
+    public static final EnumPref<Type.Weight> STATUS_CLOCK = new EnumPref<>(
+            "status_clock", R.string.status_clock, R.array.status_clock_names,
+            Type.Weight.SEMIBOLD);
+    public static final BoolPref STATUS_ROLL =
+            new BoolPref("status_roll", R.string.status_roll, true);
+    public static final EnumPref<Cell.Look> STATUS_BATTERY = new EnumPref<>(
+            "status_battery", R.string.status_battery, R.array.status_battery_names,
+            Cell.Look.NUMBER);
+    /** Qué iconos se ven. LineageOS tiene su propia lista, que sigue valiendo aparte. */
+    public static final BoolPref STATUS_NOTES =
+            new BoolPref("status_notes", R.string.status_notes, true);
+    public static final BoolPref STATUS_ALARM =
+            new BoolPref("status_alarm", R.string.status_alarm, true);
+    public static final BoolPref STATUS_SILENT =
+            new BoolPref("status_silent", R.string.status_silent, true);
+    public static final BoolPref STATUS_BLUETOOTH =
+            new BoolPref("status_bluetooth", R.string.status_bluetooth, true);
+    public static final BoolPref STATUS_VPN =
+            new BoolPref("status_vpn", R.string.status_vpn, true);
+    public static final BoolPref STATUS_HOTSPOT =
+            new BoolPref("status_hotspot", R.string.status_hotspot, true);
+    public static final BoolPref STATUS_NFC =
+            new BoolPref("status_nfc", R.string.status_nfc, true);
+    public static final BoolPref STATUS_WIFI =
+            new BoolPref("status_wifi", R.string.status_wifi, true);
+    public static final BoolPref STATUS_MOBILE =
+            new BoolPref("status_mobile", R.string.status_mobile, true);
+
     public static final BoolPref VOLUME_ENABLED =
             new BoolPref("volume_enabled", R.string.volume_enabled, false);
     public static final BoolPref VOLUME_LOCKED =
@@ -335,7 +370,7 @@ public final class Prefs {
      */
     static final List<Setting> LOOK = List.of(MOTION, PILL_MATERIAL, PILL_BACKGROUND, PILL_OPACITY,
             PILL_CORNERS, PILL_BORDER, PILL_TEXT_COLOR, PILL_PROGRESS, PLAYER_TINT, PLAYER_BLUR,
-            PLAYER_DIM, ISLAND_TINT, OUTLINE, VOLUME_COLOR, RIPPLE_COLOR);
+            PLAYER_DIM, ISLAND_TINT, OUTLINE, VOLUME_COLOR, RIPPLE_COLOR, STATUS_COLOR);
 
     /**
      * @param key con la que se guarda; no puede cambiar
@@ -377,7 +412,7 @@ public final class Prefs {
             // Todo del color principal.
             new Look("one", R.string.look_one, Map.of(PILL_BACKGROUND, PillView.Background.ACCENT,
                     PILL_OPACITY, 60, ISLAND_TINT, IslandView.Tint.ACCENT, OUTLINE, true,
-                    VOLUME_COLOR, VolumeView.Fill.ACCENT)));
+                    VOLUME_COLOR, VolumeView.Fill.ACCENT, STATUS_COLOR, MainColor.Use.MAIN)));
 
     /** @return un Integer, un Boolean o la opción de su enum, siempre dentro de sus límites */
     static Object valueOf(Setting setting, Bundle b) {
@@ -522,6 +557,21 @@ public final class Prefs {
                     new Row(ISLAND_CHIPS, true,
                             b -> ISLAND_ENABLED.get(b) && ISLAND_NOTES.get(b)),
                     new Row(ISLAND_BRACKETS, true, ISLAND_ENABLED::get))),
+            new Section("status", R.string.status_title, null, List.of(
+                    new Row(STATUS_ENABLED, false, b -> true),
+                    new Row(STATUS_COLOR, false, STATUS_ENABLED::get),
+                    new Row(STATUS_CLOCK, false, STATUS_ENABLED::get),
+                    new Row(STATUS_ROLL, false, STATUS_ENABLED::get),
+                    new Row(STATUS_BATTERY, false, STATUS_ENABLED::get),
+                    new Row(STATUS_NOTES, false, STATUS_ENABLED::get),
+                    new Row(STATUS_WIFI, true, STATUS_ENABLED::get),
+                    new Row(STATUS_MOBILE, true, STATUS_ENABLED::get),
+                    new Row(STATUS_BLUETOOTH, true, STATUS_ENABLED::get),
+                    new Row(STATUS_SILENT, true, STATUS_ENABLED::get),
+                    new Row(STATUS_ALARM, true, STATUS_ENABLED::get),
+                    new Row(STATUS_VPN, true, STATUS_ENABLED::get),
+                    new Row(STATUS_HOTSPOT, true, STATUS_ENABLED::get),
+                    new Row(STATUS_NFC, true, STATUS_ENABLED::get))),
             new Section("panel", R.string.panel_title, null, List.of(
                     new Row(PANEL_ENABLED, false, b -> true),
                     new Row(PANEL_LOCKED, false, PANEL_ENABLED::get),
@@ -562,7 +612,8 @@ public final class Prefs {
             Stream.concat(LOOK.stream(), Stream.of(MAIN_COLOR, MAIN_HUE, MAIN_SATURATION, PILL_FONT,
                     PILL_SHAPE, PILL_ICON, PILL_TEXT_SIZE, PILL_HEIGHT, PILL_WIDTH, PILL_CARD_DURATION,
                     PLAYER_LYRICS_SIZE, PLAYER_LYRICS_BLUR, BUBBLE_HEIGHT, BUBBLE_DURATION,
-                    ISLAND_SIZE, ISLAND_BRACKETS, VOLUME_LENGTH, PANEL_SPLIT, PANEL_OPACITY)))
+                    ISLAND_SIZE, ISLAND_BRACKETS, VOLUME_LENGTH, PANEL_SPLIT, PANEL_OPACITY,
+                    STATUS_CLOCK, STATUS_ROLL, STATUS_BATTERY)))
             .distinct().toList();
 
     /** Todos los de las páginas. */

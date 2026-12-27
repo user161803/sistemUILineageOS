@@ -63,6 +63,7 @@ import dev.sysuitweaks.anim.ExitEffect;
 import dev.sysuitweaks.anim.Motion;
 import dev.sysuitweaks.anim.Pose;
 import dev.sysuitweaks.anim.RippleEffect;
+import dev.sysuitweaks.pill.MainColor;
 import dev.sysuitweaks.pill.IslandView;
 
 @RunWith(RobolectricTestRunner.class)
@@ -586,6 +587,23 @@ public class SettingsTest {
                 save(preview, "island_preview_charging");
                 continue;
             }
+            if (section.key().equals("status")) {
+                Bundle b = new Bundle();
+                preview.play(section, b, 1);
+                idle(400);
+                save(preview, "status_preview_off");
+                b.putInt(Prefs.STATUS_ENABLED.key(), 1);
+                b.putInt(Prefs.ISLAND_ENABLED.key(), 1);
+                b.putString(Prefs.STATUS_COLOR.key(), MainColor.Use.MAIN.name());
+                preview.play(section, b, 1);
+                idle(1040);
+                save(preview, "status_preview_minute");
+                idle(1300);
+                save(preview, "status_preview_plugged");
+                idle(4200);
+                save(preview, "status_preview_island");
+                continue;
+            }
             if (section.key().equals("panel")) {
                 Bundle b = new Bundle();
                 View cards = views(activity, PanelPreview.class).get(0);
@@ -714,7 +732,7 @@ public class SettingsTest {
                     .create().get();
             assertEquals(context.getString(section.title()), opened.getTitle().toString());
         }
-        assertEquals(7, entries);
+        assertEquals(8, entries);
     }
 
     /** Los Ajustes de Android ven cómo está cada parte y pueden encenderla; las demás apps no. */

@@ -2,6 +2,10 @@ package dev.sysuitweaks.hook;
 
 import android.os.Bundle;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.IntConsumer;
+
 import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
@@ -13,6 +17,7 @@ public final class Main implements IXposedHookLoadPackage {
 
     private static RemoteSettings settings;
     private static CoverColor cover;
+    private static final List<IntConsumer> ISLAND = new ArrayList<>();
 
     @Override
     public void handleLoadPackage(LoadPackageParam lpp) {
@@ -33,6 +38,7 @@ public final class Main implements IXposedHookLoadPackage {
             log("SystemUI kept crashing, so the module is off until you turn it back on in the app");
             return;
         }
+        ISLAND.clear();
         cover = new CoverColor();
         cover.start();
         // Por separado: si una versión de SystemUI rompe uno, los demás siguen funcionando.
@@ -43,6 +49,7 @@ public final class Main implements IXposedHookLoadPackage {
         install("island", () -> new IslandHook().install(lpp.classLoader));
         install("volume", () -> new VolumeHook().install(lpp.classLoader));
         install("notification panel", () -> new PanelHook().install(lpp.classLoader));
+        install("status bar", () -> new StatusBarHook().install(lpp.classLoader));
         install("rules for each app", () -> new AppsHook().install(lpp.classLoader));
     }
 
@@ -77,6 +84,16 @@ public final class Main implements IXposedHookLoadPackage {
     /** Avisa en el hilo principal cuando el color principal sale de otra carátula. */
     static void onCoverChanged(Runnable listener) {
         cover.listeners.add(listener);
+    }
+
+    /** Avisa en el hilo principal de lo que sobresale la isla de la cámara, en cada fotograma en que cambia. */
+    static void onIslandMoves(IntConsumer listener) {
+        ISLAND.add(listener);
+    }
+
+    /** @param beyond entre los dos lados, en px; 0 si no está */
+    static void islandMoved(int beyond) {
+        for (IntConsumer listener : ISLAND) listener.accept(beyond);
     }
 
     static void log(String message) {
