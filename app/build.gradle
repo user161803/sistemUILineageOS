@@ -8,8 +8,8 @@ android {
         applicationId = 'dev.sysuitweaks'
         minSdk = 34
         targetSdk = 36
-        versionCode = 32
-        versionName = '1.8.0'
+        versionCode = 33
+        versionName = '1.8.1'
     }
     buildTypes {
         // SystemUI carga en memoria todo el código del APK, y Material es grande: se quita de las
@@ -18,6 +18,13 @@ android {
             minifyEnabled = true
             shrinkResources = true
             proguardFiles 'proguard-rules.pro'
+        }
+        // La que se publica. Sale sin firmar: la clave no está en el repositorio. Sin optimizar, como
+        // debug, para publicar el mismo código que se prueba.
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
     compileOptions {

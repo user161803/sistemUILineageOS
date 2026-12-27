@@ -222,6 +222,15 @@ respects Android's touch feedback setting.
 In the Vector log, each part writes `SysuiTweaks: active: …` or `NOT available on this version: …`, and each
 settings change, `settings read: …`. The app says at the top whether SystemUI is responding.
 
+The APKs in [Releases](https://github.com/user161803/sistemUILineageOS/releases) are signed with the project's own
+key since 1.8.1, and install over the published 1.8.0 keeping its settings. An APK you built yourself has another
+key, so Android asks you to uninstall it first. The SHA-256 of the certificate, to check with
+`apksigner verify --print-certs`:
+
+```
+730ec25506d93c6d6dc4cce90db06f373677fc13d9ae830c2c13e34bbef348c5
+```
+
 After updating the module there's no need to restart the phone: open the app and tap **Restart SystemUI**.
 The module does it itself; if it isn't loaded or is older than 0.3.0, the app asks for root.
 
@@ -242,8 +251,12 @@ Requires JDK 17+ and Android SDK 36.
 
 ```sh
 ./gradlew assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+./gradlew assembleRelease      # app/build/outputs/apk/release/app-release-unsigned.apk
 ./gradlew testDebugUnitTest    # leaves screenshots of the effects in app/build/previews
 ```
+
+The release APK comes out unsigned, because the key isn't in the repository: sign it with yours to install it.
+For your own use, the debug one is ready as it is.
 
 The APK goes through R8 to drop the parts of Material that aren't used, because SystemUI loads all of its code
 into memory. Everything in `dev.sysuitweaks` is left as is (`app/proguard-rules.pro`). The tests don't go
