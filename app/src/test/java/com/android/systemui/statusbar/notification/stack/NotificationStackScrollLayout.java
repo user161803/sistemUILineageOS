@@ -4,6 +4,7 @@ import android.content.Context;
 import android.view.MotionEvent;
 import android.widget.FrameLayout;
 
+import com.android.systemui.statusbar.NotificationShelf;
 import com.android.systemui.statusbar.notification.row.ExpandableNotificationRow;
 
 import de.robv.android.xposed.XposedBridge;
@@ -31,11 +32,23 @@ public class NotificationStackScrollLayout extends FrameLayout {
     public float mIntrinsicContentHeight;
     public final NotificationStackSizeCalculator mNotificationStackSizeCalculator =
             new NotificationStackSizeCalculator();
+    public int mPaddingBetweenElements;
+    public final StackScrollAlgorithm mStackScrollAlgorithm = new StackScrollAlgorithm();
+    public NotificationShelf mShelf;
     public int touches;
     public int lastTouch;
 
     public NotificationStackScrollLayout(Context context) {
         super(context);
+        initView();
+    }
+
+    private void initView() {
+        XposedBridge.call(NotificationStackScrollLayout.class, "initView", this, () -> {
+            mPaddingBetweenElements = 5;
+            mStackScrollAlgorithm.mPaddingBetweenElements = 5;
+            return null;
+        });
     }
 
     /** Lo que hace SystemUI cuando recoloca el bloqueo, p. ej. mientras cambia el reloj. */

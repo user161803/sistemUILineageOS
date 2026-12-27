@@ -3,9 +3,10 @@
     <string name="app_name">SysUI Tweaks</string>
     <!-- Lo que sale en los Ajustes de Android; las palabras clave son para su buscador. -->
     <string name="interface_title">Interface</string>
-    <string name="interface_summary">Island, volume, music pill, unlock animations</string>
-    <string name="interface_keywords">sysui tweaks, systemui, island, volume, pill, bubble, lock screen, animation, fingerprint effect, pin, pattern</string>
+    <string name="interface_summary">Island, notification panel, volume, music pill, unlock animations</string>
+    <string name="interface_keywords">sysui tweaks, systemui, island, notification panel, volume, pill, bubble, lock screen, animation, fingerprint effect, pin, pattern</string>
     <string name="island_keywords">dynamic island, camera, punch hole, heads up, banner, now playing, flashlight, charging</string>
+    <string name="panel_keywords">notifications, shade, cards, background, blur, corners, transparency</string>
     <string name="volume_keywords">volume panel, slider, media, ring, alarm, silent, vibrate</string>
     <string name="pill_keywords">music, player, now playing, lyrics, media, lock screen</string>
     <string name="bubble_keywords">notifications, lock screen, icons, collapse</string>
@@ -18,7 +19,7 @@
     <string name="original">Original</string>
     <string name="back">Back</string>
     <string name="active">SysUI Tweaks %1$s is active</string>
-    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble, camera island and volume</string>
+    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble, camera island, notification panel and volume</string>
     <string name="inactive">SystemUI isn\'t responding: the module isn\'t active. Enable it in Vector/LSPosed for “System UI”, then restart SystemUI or the phone. Until then, changes you make here won\'t show when unlocking.</string>
     <string name="outdated">You\'ve updated the app, but SystemUI is still running the previous version of the module. Restart it to load the new one.</string>
     <string name="paused">SystemUI crashed several times in a row, so the module turned itself off, just in case. It may not be its fault. If it happens again after turning it back on, undo the last thing you changed.</string>
@@ -202,6 +203,10 @@
     <string name="pill_yield">Make way for important messages (fingerprint, security…)</string>
 
     <string name="haptics">Vibrate on gestures (pill, bubble and island)</string>
+    <string name="panel_title">Notification panel</string>
+    <string name="panel_enabled">Notifications that match the island, instead of Android\'s cards</string>
+    <string name="panel_locked">Also on the lock screen</string>
+    <string name="panel_split">Separate cards, with some space between them</string>
     <string name="volume_title">Volume panel</string>
     <string name="volume_enabled">Volume that flows out of the edge, instead of Android\'s panel</string>
     <string name="volume_locked">Also on the lock screen</string>

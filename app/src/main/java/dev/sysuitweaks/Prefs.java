@@ -291,6 +291,15 @@ public final class Prefs {
     /** Lo que sobresale de la cámara por arriba y por abajo. */
     public static final IntPref ISLAND_SIZE =
             new IntPref("island_size", R.string.island_size, 3, 0, 8, 1);
+    public static final BoolPref PANEL_ENABLED =
+            new BoolPref("panel_enabled", R.string.panel_enabled, false);
+    public static final BoolPref PANEL_LOCKED =
+            new BoolPref("panel_locked", R.string.panel_locked, true);
+    public static final BoolPref PANEL_SPLIT =
+            new BoolPref("panel_split", R.string.panel_split, true);
+    public static final IntPref PANEL_OPACITY =
+            new IntPref("panel_opacity", R.string.pill_opacity, 65, 40, 100, 5);
+
     public static final BoolPref VOLUME_ENABLED =
             new BoolPref("volume_enabled", R.string.volume_enabled, false);
     public static final BoolPref VOLUME_LOCKED =
@@ -513,6 +522,13 @@ public final class Prefs {
                     new Row(ISLAND_CHIPS, true,
                             b -> ISLAND_ENABLED.get(b) && ISLAND_NOTES.get(b)),
                     new Row(ISLAND_BRACKETS, true, ISLAND_ENABLED::get))),
+            new Section("panel", R.string.panel_title, null, List.of(
+                    new Row(PANEL_ENABLED, false, b -> true),
+                    new Row(PANEL_LOCKED, false, PANEL_ENABLED::get),
+                    new Row(PANEL_SPLIT, false, PANEL_ENABLED::get),
+                    new Row(ISLAND_TINT, false, PANEL_ENABLED::get),
+                    new Row(PANEL_OPACITY, false,
+                            b -> PANEL_ENABLED.get(b) && PILL_MATERIAL.get(b) != Material.PLAIN))),
             new Section("volume", R.string.volume_title, null, List.of(
                     new Row(VOLUME_ENABLED, false, b -> true),
                     new Row(VOLUME_LOCKED, false, VOLUME_ENABLED::get),
@@ -546,7 +562,8 @@ public final class Prefs {
             Stream.concat(LOOK.stream(), Stream.of(MAIN_COLOR, MAIN_HUE, MAIN_SATURATION, PILL_FONT,
                     PILL_SHAPE, PILL_ICON, PILL_TEXT_SIZE, PILL_HEIGHT, PILL_WIDTH, PILL_CARD_DURATION,
                     PLAYER_LYRICS_SIZE, PLAYER_LYRICS_BLUR, BUBBLE_HEIGHT, BUBBLE_DURATION,
-                    ISLAND_SIZE, ISLAND_BRACKETS, VOLUME_LENGTH))).distinct().toList();
+                    ISLAND_SIZE, ISLAND_BRACKETS, VOLUME_LENGTH, PANEL_SPLIT, PANEL_OPACITY)))
+            .distinct().toList();
 
     /** Todos los de las páginas. */
     static final List<Setting> ALL = SECTIONS.stream().flatMap(s -> Stream.concat(

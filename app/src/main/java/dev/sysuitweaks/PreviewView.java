@@ -92,6 +92,7 @@ public final class PreviewView extends FrameLayout {
     private final View camera = shape(0xFF000000, dp(CAMERA_DP / 2));
     private final IslandView island;
     private final VolumeView volume;
+    private final PanelPreview panel;
     private final Runnable openIsland;
     private final Runnable closeIsland;
     private final Runnable charge;
@@ -168,6 +169,7 @@ public final class PreviewView extends FrameLayout {
             @Override
             public void onSpace(Region touchable) {}
         });
+        panel = new PanelPreview(context);
         openIsland = () -> island.setOpen(true);
         closeIsland = () -> island.setOpen(false);
         charge = () -> island.setItems(List.of(Happening.charging(0.83f, ""), music()));
@@ -197,6 +199,7 @@ public final class PreviewView extends FrameLayout {
         MainColor.setCover(sampleArt());
         if (section.key().equals("style")) tour(settings, slowdown);
         else if (section.key().equals("island")) showIsland(settings, slowdown);
+        else if (section.key().equals("panel")) showPanel(settings, slowdown);
         else if (section.key().equals("volume")) showVolume(settings, slowdown);
         else if (section.style() == null) showPill(section, settings, slowdown);
         else if (section.style() == Prefs.EXIT_STYLE) playExit(settings, slowdown);
@@ -341,6 +344,12 @@ public final class PreviewView extends FrameLayout {
         later(2900 + 300L * slowdown, () -> island.setItems(lasts));
     }
 
+    /** @return lo que tarda, en milisegundos */
+    private long showPanel(Bundle settings, int slowdown) {
+        unlocked(settings, slowdown);
+        return Prefs.PANEL_ENABLED.get(settings) ? panel.play(settings, slowdown, this::later) : 0;
+    }
+
     /** Como si se pulsara tres veces el botón de subir; después se tira de él. */
     private void showVolume(Bundle settings, int slowdown) {
         unlocked(settings, slowdown);
@@ -391,7 +400,7 @@ public final class PreviewView extends FrameLayout {
                 ? pill.heightPx() / 2f + dp(8) + bubble.heightPx() / 2f : sunk));
     }
 
-    private static Drawable dot(int color) {
+    static Drawable dot(int color) {
         GradientDrawable dot = new GradientDrawable();
         dot.setShape(GradientDrawable.OVAL);
         dot.setColor(color);
@@ -418,6 +427,7 @@ public final class PreviewView extends FrameLayout {
         row.addView(bubble);
         row.setClipChildren(false); // Sus sombras se salen un poco.
         screen.addView(row, matchParent());
+        screen.addView(panel, matchParent());
         LayoutParams hole = new LayoutParams(dp(CAMERA_DP), dp(CAMERA_DP),
                 Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         hole.topMargin = dp(CAMERA_TOP_DP);
@@ -474,6 +484,7 @@ public final class PreviewView extends FrameLayout {
         pill.setScenery(scenery);
         bubble.setScenery(scenery);
         sheet.setScenery(scenery);
+        panel.setScenery(scenery);
     }
 
     private boolean followSheet() {
@@ -518,6 +529,7 @@ public final class PreviewView extends FrameLayout {
         removeCallbacks(charge);
         island.setItems(List.of());
         volume.vanish();
+        panel.stop();
         camera.setVisibility(INVISIBLE);
         for (View side : sides) side.setVisibility(VISIBLE);
     }
@@ -590,12 +602,13 @@ public final class PreviewView extends FrameLayout {
 
     /**
      * El estilo lo comparten todas las partes: las enseña una detrás de otra, encendidas o no. El
-     * bloqueo, el reproductor, el desbloqueo, la isla y el volumen.
+     * bloqueo, el reproductor, el desbloqueo, la isla, el panel y el volumen.
      */
     private void tour(Bundle chosen, int slowdown) {
         Bundle settings = new Bundle(chosen);
         for (Prefs.BoolPref on : List.of(Prefs.PILL_ENABLED, Prefs.PILL_SWIPE, Prefs.BUBBLE_ENABLED,
-                Prefs.ISLAND_ENABLED, Prefs.ISLAND_MUSIC, Prefs.VOLUME_ENABLED)) {
+                Prefs.ISLAND_ENABLED, Prefs.ISLAND_MUSIC, Prefs.PANEL_ENABLED,
+                Prefs.VOLUME_ENABLED)) {
             settings.putInt(on.key(), 1);
         }
         showPill(Prefs.section("pill"), settings, slowdown);
@@ -610,7 +623,10 @@ public final class PreviewView extends FrameLayout {
             stop();
             later(showIsland(settings, slowdown), () -> {
                 stop();
-                showVolume(settings, slowdown);
+                later(showPanel(settings, slowdown), () -> {
+                    stop();
+                    showVolume(settings, slowdown);
+                });
             });
         });
     }

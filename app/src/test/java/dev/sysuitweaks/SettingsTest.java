@@ -546,6 +546,7 @@ public class SettingsTest {
                 .putString(Prefs.RIPPLE_COLOR.key(), "CUSTOM")
                 .putInt(Prefs.ISLAND_ENABLED.key(), 1)
                 .putInt(Prefs.VOLUME_ENABLED.key(), 1)
+                .putInt(Prefs.PANEL_ENABLED.key(), 1)
                 .putInt(Prefs.PILL_ENABLED.key(), 1).apply();
         for (Prefs.Section one : Prefs.SECTIONS) {
             SectionActivity shown = section(one.key(), true);
@@ -583,6 +584,29 @@ public class SettingsTest {
                 save(preview, "island_preview_open");
                 idle(3300);
                 save(preview, "island_preview_charging");
+                continue;
+            }
+            if (section.key().equals("panel")) {
+                Bundle b = new Bundle();
+                View cards = views(activity, PanelPreview.class).get(0);
+                assertEquals("cerrado no se ve", View.INVISIBLE, cards.getVisibility());
+                preview.play(section, b, 1);
+                idle(1500);
+                assertEquals("y apagado tampoco", View.INVISIBLE, cards.getVisibility());
+                b.putInt(Prefs.PANEL_ENABLED.key(), 1);
+                preview.play(section, b, 1);
+                idle(480);
+                save(preview, "panel_preview_opening");
+                idle(900);
+                save(preview, "panel_preview");
+                idle(700);
+                save(preview, "panel_preview_new");
+                b = new Bundle(b);
+                b.putInt(Prefs.PANEL_SPLIT.key(), 0);
+                b.putInt(Prefs.OUTLINE.key(), 1);
+                preview.play(section, b, 1);
+                idle(2600);
+                save(preview, "panel_preview_joined");
                 continue;
             }
             if (section.key().equals("volume")) {
@@ -690,7 +714,7 @@ public class SettingsTest {
                     .create().get();
             assertEquals(context.getString(section.title()), opened.getTitle().toString());
         }
-        assertEquals(6, entries);
+        assertEquals(7, entries);
     }
 
     /** Los Ajustes de Android ven cómo está cada parte y pueden encenderla; las demás apps no. */

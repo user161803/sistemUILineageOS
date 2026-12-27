@@ -1,8 +1,8 @@
 # SysUI Tweaks
 
 Xposed module that customizes SystemUI on **LineageOS 24 (Android 17)**. It changes the unlock
-animations, adds a pill with what's playing and a bubble with your notifications to the lock screen, and
-puts an island around the camera:
+animations, adds a pill with what's playing and a bubble with your notifications to the lock screen, puts an
+island around the camera, and gives the notification panel the same look:
 
 | Part | Styles | Settings |
 |---|---|---|
@@ -17,19 +17,21 @@ The **Custom** exit style combines size, movement, rotation, 3D tilt and blur. E
 
 Everything shares one style: material, color, roundness and motion. Pick a ready-made one (Subtle, Glass, Vivid,
 Minimal or One color) and fine-tune it, in **Style** or in each part. The preview walks through all of them: lock
-screen, player, unlock, island and volume.
+screen, player, unlock, island, panel and volume.
 
 - **Main color**: from the wallpaper, from the cover of what's playing, or your own. The pill, the island, the
   volume and the fingerprint effect follow it when their color is set to *Main color*, and each can have a
   different one instead. With nothing playing, the cover gives way to the wallpaper. Picking a ready-made style
   changes which parts follow it, never the color itself.
-- **Material**, for the pill, the bubble and the player: frosted (shows the wallpaper blurred, with a lit edge
-  and some shadow), plain, or glass, which also bends the background at the edges and is experimental.
-- **Colored outline**: a line in the color of what they show, around the island, the pill and the bubble: the
-  cover, the app that sent the notification, the timer… It follows the color chosen for the island, and an app's
-  own color wins. It dims while the music is paused and goes away on the always-on display.
+- **Material**, for the pill, the bubble, the player and the notifications: frosted (shows the wallpaper
+  blurred, with a lit edge and some shadow), plain, or glass, which also bends the background at the edges and
+  is experimental. Notifications don't bend it: with glass they look frosted.
+- **Colored outline**: a line in the color of what they show, around the island, the pill, the bubble and the
+  notifications: the cover, the app that sent the notification, the timer… It follows the color chosen for the
+  island, and an app's own color wins. It dims while the music is paused and goes away on the always-on display.
 - **Motion**: natural, calm (slower, no bounces), springy or crisp. It sets how the island, the pill, the
-  bubble, the player and the lock screen move. Durations and curves you've chosen yourself stay as they are.
+  bubble, the player, the notifications and the lock screen move. Durations and curves you've chosen yourself
+  stay as they are.
 
 You can save your own styles and share them as a file. A style keeps how everything looks and moves, including
 the unlock effects and the sizes, but not what each part shows, its gestures or whether it's on. Values in an
@@ -53,8 +55,8 @@ island and in the pill. Nothing is ever taken out of the panel, and sounds stay 
 Calls and alarms always come through, whatever the rule. If you tap a notification's chip in the status bar, it
 opens too.
 
-Each app can also have its own color, for its card in the island and for the bubble while it announces it. It
-wins over the color of the style.
+Each app can also have its own color, for its cards in the island and in the panel, and for the bubble while it
+announces it. It wins over the color of the style.
 
 Apps with a rule come first in the list, then the ones that notified you last. The module tells the app which
 ones they are; it's kept in memory only and never leaves the phone. Rules aren't part of the styles you export,
@@ -159,6 +161,24 @@ always-on display and while the panel or Quick Settings come down. When you unlo
 usual island is already underneath, so nothing moves. Both the lock screen and Face Unlock can be turned off on
 their own.
 
+## Notification panel
+
+Off by default. The notifications in the panel become the same card that drops from the island: black at the
+top, with the color of the app coming up from the bottom, the corners and the outline of the style, and some
+space between them. They arrive one after another as the panel comes down, sink a little under your finger, and
+make room for each other with the style's motion.
+
+Only the card changes. What's inside, groups, conversations, replies, buttons and swipes are Android's, and a
+notification that brings its own background keeps it. So is the blur: Android already blurs the whole panel once,
+and the cards just let it through, so there is nothing extra to blur. When Android turns it off, for example to
+save battery, the cards turn solid.
+
+On the lock screen they show the wallpaper blurred behind them, like the pill, and go black on the always-on
+display. That can be turned off on its own.
+
+It replaces one layer of `NotificationBackgroundView` and asks for the corners the way SystemUI's own parts do
+(`Roundable`). If anything fails, every card goes back to Android's.
+
 ## Volume
 
 The volume buttons make the edge of the screen flow inwards, right next to them, like a thick black liquid with
@@ -183,7 +203,7 @@ fails, the panel comes back on that same press.
 Everything is under **Interface** in Android Settings, between Display and Wallpaper. The parts are also where
 you'd look for them, with their own switch and showing whether they're on:
 
-- **Notifications**: the island.
+- **Notifications**: the island and the notification panel.
 - **Sound**: the volume.
 - **Lock screen**: the music pill, the notification bubble and the unlock animation.
 

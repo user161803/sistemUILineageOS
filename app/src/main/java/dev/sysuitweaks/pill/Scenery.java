@@ -3,6 +3,7 @@ package dev.sysuitweaks.pill;
 import android.graphics.Bitmap;
 import android.graphics.BitmapShader;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.RectF;
 import android.graphics.Shader;
 
@@ -106,6 +107,17 @@ public final class Scenery {
                 small, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
         shader.setFilterMode(BitmapShader.FILTER_MODE_LINEAR);
         return shader;
+    }
+
+    /** Coloca su {@link #shader} para una vista que empieza ahí de la pantalla. */
+    void place(Matrix out, int x, int y) {
+        out.setTranslate(-left - x * scale, -top - y * scale);
+        out.postScale(1f / scale, 1f / scale);
+    }
+
+    /** Todo el fondo, borroso. */
+    public Bitmap blurred() {
+        return small;
     }
 
     float scale() {

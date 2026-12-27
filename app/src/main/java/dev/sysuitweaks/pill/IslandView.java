@@ -189,7 +189,7 @@ public final class IslandView extends FrameLayout {
     private static final float SHAKE_PER_SECOND = 420f;
     private static final int SHAKE_MS = 260;
     private static final float SHAKE_BOUNCE = 0.16f;
-    private static final float TINT_LUMINANCE = 0.035f;
+    static final float TINT_LUMINANCE = 0.035f;
     /** Lo más que crece la letra junto a la cámara: ahí el sitio es el que es. */
     private static final float LARGEST = 1.3f;
     /** Lo que se deja siempre a cada lado para el reloj y los iconos del sistema. */

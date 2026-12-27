@@ -51,9 +51,13 @@ final class Outline {
      * @param text el del texto, que dice si el fondo es claro u oscuro
      */
     int color(int content, boolean chosen, int text) {
+        return color(view.getContext(), settings, content, chosen, text);
+    }
+
+    static int color(Context context, Bundle settings, int content, boolean chosen, int text) {
         int color = chosen ? content : switch (Prefs.ISLAND_TINT.get(settings)) {
             case CONTENT -> content;
-            case ACCENT -> main(view.getContext(), settings);
+            case ACCENT -> main(context, settings);
             case BLACK -> Color.GRAY;
         };
         return text == Color.BLACK ? Tone.darken(color, ON_LIGHT)

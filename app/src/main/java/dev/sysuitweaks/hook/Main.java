@@ -42,6 +42,7 @@ public final class Main implements IXposedHookLoadPackage {
         install("pill", () -> new PillHook().install(lpp.classLoader));
         install("island", () -> new IslandHook().install(lpp.classLoader));
         install("volume", () -> new VolumeHook().install(lpp.classLoader));
+        install("notification panel", () -> new PanelHook().install(lpp.classLoader));
         install("rules for each app", () -> new AppsHook().install(lpp.classLoader));
     }
 

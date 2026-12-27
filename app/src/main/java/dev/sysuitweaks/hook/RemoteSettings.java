@@ -117,7 +117,8 @@ final class RemoteSettings {
                 + Prefs.BOUNCER_STYLE.get(loaded)
                 + (Prefs.PILL_ENABLED.get(loaded) ? ", pill" : "")
                 + (Prefs.BUBBLE_ENABLED.get(loaded) ? ", bubble" : "")
-                + (Prefs.ISLAND_ENABLED.get(loaded) ? ", island" : "");
+                + (Prefs.ISLAND_ENABLED.get(loaded) ? ", island" : "")
+                + (Prefs.PANEL_ENABLED.get(loaded) ? ", panel" : "");
         usual = loaded;
         moments.setSettings(loaded);
         use(moments.ruling());
