@@ -101,6 +101,7 @@ public final class PreviewView extends FrameLayout {
     private final PowerPreview power;
     private final FoldersPreview folders;
     private final MenuPreview menu;
+    private final DrawerPreview drawer;
     private final StatusPreview status;
     private final Runnable openIsland;
     private final Runnable closeIsland;
@@ -191,6 +192,7 @@ public final class PreviewView extends FrameLayout {
         power = new PowerPreview(context);
         folders = new FoldersPreview(context);
         menu = new MenuPreview(context);
+        drawer = new DrawerPreview(context);
         openIsland = () -> island.setOpen(true);
         closeIsland = () -> island.setOpen(false);
         charge = () -> island.setItems(List.of(Happening.charging(0.83f, ""), music()));
@@ -234,6 +236,7 @@ public final class PreviewView extends FrameLayout {
         else if (section.key().equals("power")) showPower(settings, slowdown);
         else if (section.key().equals("folders")) showFolders(settings, slowdown);
         else if (section.key().equals("menu")) showMenu(settings, slowdown);
+        else if (section.key().equals("drawer")) showDrawer(settings, slowdown);
         else if (section.key().equals("shortcuts")) showShortcuts(section, settings, slowdown);
         else if (section.style() == null) showPill(section, settings, slowdown);
         else if (section.style() == Prefs.EXIT_STYLE) playExit(settings, slowdown);
@@ -486,11 +489,19 @@ public final class PreviewView extends FrameLayout {
         return folders.play(settings, slowdown, this::later);
     }
 
-    private void showMenu(Bundle settings, int slowdown) {
+    /** @return lo que tarda, en milisegundos */
+    private long showMenu(Bundle settings, int slowdown) {
         unlocked(settings, slowdown);
-        if (!Prefs.MENU_ENABLED.get(settings)) return;
+        if (!Prefs.MENU_ENABLED.get(settings)) return 0;
         home.setAlpha(0f);
-        menu.play(settings, slowdown, this::later);
+        return menu.play(settings, slowdown, this::later);
+    }
+
+    private void showDrawer(Bundle settings, int slowdown) {
+        unlocked(settings, slowdown);
+        if (!Prefs.DRAWER_ENABLED.get(settings)) return;
+        home.setAlpha(0f);
+        drawer.play(settings, slowdown, this::later);
     }
 
     /** Uno de Android; en SystemUI son los suyos. Null si no está. */
@@ -552,6 +563,7 @@ public final class PreviewView extends FrameLayout {
         row.setClipChildren(false); // Sus sombras se salen un poco.
         screen.addView(row, matchParent());
         screen.addView(menu, matchParent());
+        screen.addView(drawer, matchParent());
         screen.addView(folders, matchParent()); // La barra de estado no es del launcher: sigue encima.
         screen.addView(status, matchParent());
         screen.addView(panel, matchParent());
@@ -619,6 +631,7 @@ public final class PreviewView extends FrameLayout {
         power.setScenery(scenery);
         folders.setScenery(scenery);
         menu.setScenery(scenery);
+        drawer.setScenery(scenery);
         for (Shortcut side : sides) side.setScenery(scenery);
     }
 
@@ -673,6 +686,7 @@ public final class PreviewView extends FrameLayout {
         power.stop();
         folders.stop();
         menu.stop();
+        drawer.stop();
         status.setVisibility(INVISIBLE);
         camera.setVisibility(INVISIBLE);
         showSides(true);
@@ -751,7 +765,8 @@ public final class PreviewView extends FrameLayout {
     /**
      * El estilo lo comparten todas las partes: las enseña una detrás de otra, encendidas o no. El
      * bloqueo, el reproductor, el desbloqueo, la isla con la barra de estado, los ajustes rápidos, el
-     * panel, el volumen, el gesto de volver, el menú de apagado, las carpetas y el de mantener pulsado.
+     * panel, el volumen, el gesto de volver, el menú de apagado, las carpetas, el de mantener pulsado y el
+     * cajón de apps.
      */
     private void tour(Bundle chosen, int slowdown) {
         Bundle settings = new Bundle(chosen);
@@ -760,7 +775,7 @@ public final class PreviewView extends FrameLayout {
                 Prefs.ISLAND_ENABLED, Prefs.ISLAND_MUSIC, Prefs.STATUS_ENABLED,
                 Prefs.CONTROLS_ENABLED, Prefs.PANEL_ENABLED, Prefs.VOLUME_ENABLED,
                 Prefs.BACK_ENABLED, Prefs.POWER_ENABLED, Prefs.FOLDERS_ENABLED,
-                Prefs.MENU_ENABLED)) {
+                Prefs.MENU_ENABLED, Prefs.DRAWER_ENABLED)) {
             settings.putInt(on.key(), 1);
         }
         showPill(Prefs.section("pill"), settings, slowdown);
@@ -787,7 +802,10 @@ public final class PreviewView extends FrameLayout {
                                     stop();
                                     later(showFolders(settings, slowdown), () -> {
                                         stop();
-                                        showMenu(settings, slowdown);
+                                        later(showMenu(settings, slowdown), () -> {
+                                            stop();
+                                            showDrawer(settings, slowdown);
+                                        });
                                     });
                                 });
                             });

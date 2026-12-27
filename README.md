@@ -20,13 +20,13 @@ The **Custom** exit style combines size, movement, rotation, 3D tilt and blur. E
 Everything shares one style: material, color, roundness and motion. Pick a ready-made one (Subtle, Glass, Vivid,
 Minimal or One color) and fine-tune it, in **Style** or in each part. The preview walks through all of them: lock
 screen, player, unlock, island with the status bar, quick settings, panel, volume, back gesture, power menu,
-folders and long-press menu.
+folders, long-press menu and app drawer.
 
 - **Main color**: from the wallpaper, from the cover of what's playing, or your own. The pill, the island, the
   volume, the status bar, the quick settings and the fingerprint effect follow it when their color is set to *Main color*, and each
   can have a different one instead. With nothing playing, the cover gives way to the wallpaper. Picking a ready-made style
   changes which parts follow it, never the color itself.
-- **Material**, for the pill, the bubble, the shortcuts, the player, the notifications, the power menu, the folders and the long-press menu: frosted (shows the wallpaper
+- **Material**, for the pill, the bubble, the shortcuts, the player, the notifications, the power menu, the folders, the long-press menu and the app drawer: frosted (shows the wallpaper
   blurred, with a lit edge and some shadow), plain, or glass, which also bends the background at the edges and
   is experimental. Notifications don't bend it: with glass they look frosted.
 - **Colored outline**: a line in the color of what they show, around the island, the pill, the bubble, the
@@ -321,6 +321,19 @@ folder, a widget or an empty spot, on the home screen and in the app drawer.
 Which options there are, where the menu goes and what each one does are Android's, and shortcuts keep the colors of
 their app. It adds no blur behind it, so the icon you're holding stays sharp. If anything fails, Android's menu shows
 in its place.
+
+## App drawer
+
+Off by default, under **Home screen**, and also part of the launcher.
+
+- **The sheet** that comes up has the color, the opacity, the lit edge, the outline and the roundness of the style.
+  Its opacity is the one of the notifications and the quick settings. The blur behind it is the launcher's own, not
+  another one on top; when Android turns it off, for example to save battery, the sheet covers more, so the icons
+  behind it can't be read through it.
+- **The search field** matches it, and the outline around it lights up while you type.
+
+The apps, their order, the search results and how the drawer opens and closes are Android's. Colors follow the light
+or dark theme, like the names of the apps. If anything fails, Android's drawer comes back.
 
 ## Settings
 

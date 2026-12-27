@@ -386,6 +386,9 @@ public final class Prefs {
     public static final BoolPref MENU_ENABLED =
             new BoolPref("menu_enabled", R.string.menu_enabled, false);
 
+    public static final BoolPref DRAWER_ENABLED =
+            new BoolPref("drawer_enabled", R.string.drawer_enabled, false);
+
     public static final EnumPref<IslandView.Tint> ISLAND_TINT = new EnumPref<>(
             "island_tint", R.string.island_tint, R.array.island_tint_names,
             IslandView.Tint.CONTENT);
@@ -658,6 +661,11 @@ public final class Prefs {
                     new Row(FOLDERS_BLUR, false, FOLDERS_ENABLED::get))),
             new Section("menu", R.string.menu_title, null, List.of(
                     new Row(MENU_ENABLED, false, b -> true))),
+            new Section("drawer", R.string.drawer_title, null, List.of(
+                    new Row(DRAWER_ENABLED, false, b -> true),
+                    // El de las notificaciones y los ajustes rápidos.
+                    new Row(PANEL_OPACITY, false, b -> DRAWER_ENABLED.get(b)
+                            && PILL_MATERIAL.get(b) != Material.PLAIN))),
             // Lo que comparten todas.
             new Section("style", R.string.style, null, List.of(
                     new Row(MAIN_COLOR, false, b -> true),
@@ -689,7 +697,7 @@ public final class Prefs {
             .distinct().toList();
 
     /** Las partes que no pinta SystemUI, sino el launcher. */
-    private static final List<String> HOME = List.of("folders", "menu");
+    private static final List<String> HOME = List.of("folders", "menu", "drawer");
 
     /** Todos los de las páginas. */
     static final List<Setting> ALL = SECTIONS.stream().flatMap(s -> Stream.concat(
