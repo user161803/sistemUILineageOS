@@ -103,6 +103,7 @@ public final class PreviewView extends FrameLayout {
     private final MenuPreview menu;
     private final DrawerPreview drawer;
     private final DeskPreview icons;
+    private final PinPreview pin;
     private final StatusPreview status;
     private final Runnable openIsland;
     private final Runnable closeIsland;
@@ -195,6 +196,7 @@ public final class PreviewView extends FrameLayout {
         menu = new MenuPreview(context);
         drawer = new DrawerPreview(context);
         icons = new DeskPreview(context);
+        pin = new PinPreview(context);
         openIsland = () -> island.setOpen(true);
         closeIsland = () -> island.setOpen(false);
         charge = () -> island.setItems(List.of(Happening.charging(0.83f, ""), music()));
@@ -240,6 +242,7 @@ public final class PreviewView extends FrameLayout {
         else if (section.key().equals("menu")) showMenu(settings, slowdown);
         else if (section.key().equals("drawer")) showDrawer(settings, slowdown);
         else if (section.key().equals("desk")) showDesk(settings, slowdown);
+        else if (section.key().equals("pin")) showPin(settings, slowdown);
         else if (section.key().equals("shortcuts")) showShortcuts(section, settings, slowdown);
         else if (section.style() == null) showPill(section, settings, slowdown);
         else if (section.style() == Prefs.EXIT_STYLE) playExit(settings, slowdown);
@@ -508,6 +511,20 @@ public final class PreviewView extends FrameLayout {
         return drawer.play(settings, slowdown, this::later);
     }
 
+    private void showPin(Bundle settings, int slowdown) {
+        if (!Prefs.PIN_ENABLED.get(settings)) {
+            playBouncer(settings, slowdown);
+            return;
+        }
+        clock.setVisibility(INVISIBLE);
+        notifications.setVisibility(INVISIBLE);
+        shortcuts.setVisibility(VISIBLE);
+        showSides(false);
+        pill.setVisibility(INVISIBLE);
+        bubble.setVisibility(INVISIBLE);
+        pin.play(settings, slowdown, this::later);
+    }
+
     private void showDesk(Bundle settings, int slowdown) {
         unlocked(settings, slowdown);
         if (!Prefs.DESK_ENABLED.get(settings)) return;
@@ -576,6 +593,7 @@ public final class PreviewView extends FrameLayout {
         screen.addView(menu, matchParent());
         screen.addView(drawer, matchParent());
         screen.addView(icons, matchParent());
+        screen.addView(pin, matchParent());
         screen.addView(folders, matchParent()); // La barra de estado no es del launcher: sigue encima.
         screen.addView(status, matchParent());
         screen.addView(panel, matchParent());
@@ -644,6 +662,7 @@ public final class PreviewView extends FrameLayout {
         folders.setScenery(scenery);
         menu.setScenery(scenery);
         drawer.setScenery(scenery);
+        pin.setScenery(scenery);
         for (Shortcut side : sides) side.setScenery(scenery);
     }
 
@@ -700,6 +719,7 @@ public final class PreviewView extends FrameLayout {
         menu.stop();
         drawer.stop();
         icons.stop();
+        pin.stop();
         status.setVisibility(INVISIBLE);
         camera.setVisibility(INVISIBLE);
         showSides(true);
@@ -788,15 +808,21 @@ public final class PreviewView extends FrameLayout {
                 Prefs.ISLAND_ENABLED, Prefs.ISLAND_MUSIC, Prefs.STATUS_ENABLED,
                 Prefs.CONTROLS_ENABLED, Prefs.PANEL_ENABLED, Prefs.VOLUME_ENABLED,
                 Prefs.BACK_ENABLED, Prefs.POWER_ENABLED, Prefs.FOLDERS_ENABLED,
-                Prefs.MENU_ENABLED, Prefs.DRAWER_ENABLED, Prefs.DESK_ENABLED)) {
+                Prefs.MENU_ENABLED, Prefs.DRAWER_ENABLED, Prefs.DESK_ENABLED,
+                Prefs.PIN_ENABLED)) {
             settings.putInt(on.key(), 1);
         }
         showPill(Prefs.section("pill"), settings, slowdown);
         long player = (long) Prefs.PILL_CARD_DURATION.get(settings) * slowdown;
         long unlock = 700 + 1500 + 2 * player + 600;
-        long home = unlock + (long) Prefs.EXIT_DURATION.get(settings) * slowdown + 200;
+        long exit = unlock + PinPreview.lasts(slowdown);
+        long home = exit + (long) Prefs.EXIT_DURATION.get(settings) * slowdown + 200;
         later(unlock, () -> {
-            shortcuts.animate().alpha(0f).setDuration(150L * slowdown);
+            stop();
+            showPin(settings, slowdown);
+        });
+        later(exit, () -> {
+            stop();
             playExit(settings, slowdown);
         });
         later(home, () -> {

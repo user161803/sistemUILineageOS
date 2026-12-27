@@ -79,8 +79,8 @@ public final class PageDots {
 
         int before = (int) Math.floor(position);
         float way = position - before;
-        float from = before + ease((way - LEAVES) / (1f - LEAVES));
-        float to = before + ease(way / ARRIVES);
+        float from = before + Neck.ease((way - LEAVES) / (1f - LEAVES));
+        float to = before + Neck.ease(way / ARRIVES);
         float first = view.getWidth() / 2f - pitch * (count - 1) / 2f;
         float y = view.getHeight() / 2f;
 
@@ -113,25 +113,9 @@ public final class PageDots {
             return;
         }
         // Recién salida es una cápsula; la cintura aparece según se separan las puntas.
-        float apart = ease(((to - from) / (tail + head) - PARTS) / (WHOLE - PARTS));
-        float waist = (tail + head) / 2f * (1f - WAIST * apart);
-        float middle = (from + to) / 2f;
-        float left = (middle - from) / 2f;
-        float right = (to - middle) / 2f;
+        float apart = Neck.apart(to - from, tail, head, PARTS, WHOLE);
         path.rewind();
-        path.moveTo(from, y - tail);
-        path.cubicTo(from + left, y - tail, middle - left, y - waist, middle, y - waist);
-        path.cubicTo(middle + right, y - waist, to - right, y - head, to, y - head);
-        path.arcTo(to - head, y - head, to + head, y + head, -90f, 180f, false);
-        path.cubicTo(to - right, y + head, middle + right, y + waist, middle, y + waist);
-        path.cubicTo(middle - left, y + waist, from + left, y + tail, from, y + tail);
-        path.arcTo(from - tail, y - tail, from + tail, y + tail, 90f, 180f, false);
-        path.close();
+        Neck.join(path, from, to, y, tail, head, (tail + head) / 2f * (1f - WAIST * apart));
         canvas.drawPath(path, paint);
-    }
-
-    private static float ease(float part) {
-        part = Blob.clamp(part);
-        return part * part * (3f - 2f * part);
     }
 }

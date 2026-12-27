@@ -130,6 +130,21 @@ the only thing that's stopped. The clock isn't touched.
 They're still Android's own views. The module only swaps their background and tints the icon, and if anything
 fails it puts both back.
 
+## PIN pad
+
+Off by default. The keys of the PIN get the material, the corners and the color of the pill.
+
+- **They're born as drops**, row by row, when you're asked for the PIN.
+- **When you touch one** it swells, color fills it from under your finger, and the ones next to it move aside a
+  little.
+- **What you type** is a row of drops: each one splits off the previous one, and goes back into it when you delete
+  it. If it's wrong, they turn red, shake and leave together. It can be turned off.
+
+If **Enhanced PIN privacy** is on in Android's settings, which key you touch isn't shown here either. The module
+never reads what you type, only how many digits there are. The keys, the vibration and the unlocking are Android's
+own, and how the PIN leaves is still **PIN and pattern animation**. If anything fails, Android's PIN pad comes back.
+The pattern and the password aren't touched.
+
 ## Camera island
 
 Off by default. While the phone is unlocked, the camera hole widens to tell you what's going on: music,

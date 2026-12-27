@@ -71,6 +71,7 @@ public final class SettingsActivity extends PageActivity {
         show(group, "pill", R.drawable.ic_pill, R.color.pink_front, R.color.pink_back);
         show(group, "bubble", R.drawable.ic_bubble, R.color.purple_front, R.color.purple_back);
         show(group, "shortcuts", R.drawable.ic_shortcuts, R.color.orange_front, R.color.orange_back);
+        show(group, "pin", R.drawable.ic_pin, R.color.blue_front, R.color.blue_back);
         make.heading(list, R.string.group_unlocking);
         group = make.group(list);
         show(group, "exit", R.drawable.ic_exit, R.color.green_front, R.color.green_back);

@@ -389,6 +389,9 @@ public final class Prefs {
     public static final BoolPref DRAWER_ENABLED =
             new BoolPref("drawer_enabled", R.string.drawer_enabled, false);
 
+    public static final BoolPref PIN_ENABLED = new BoolPref("pin_enabled", R.string.pin_enabled, false);
+    public static final BoolPref PIN_DROPS = new BoolPref("pin_drops", R.string.pin_drops, true);
+
     public static final BoolPref DESK_ENABLED =
             new BoolPref("desk_enabled", R.string.desk_enabled, false);
     public static final BoolPref DESK_DOTS = new BoolPref("desk_dots", R.string.desk_dots, true);
@@ -661,6 +664,11 @@ public final class Prefs {
                     // El de las notificaciones y los ajustes rápidos.
                     new Row(PANEL_OPACITY, false, b -> POWER_ENABLED.get(b)
                             && PILL_MATERIAL.get(b) != Material.PLAIN))),
+            new Section("pin", R.string.pin_title, null, List.of(
+                    new Row(PIN_ENABLED, false, b -> true),
+                    // El de lo encendido: es el que llena la tecla que se toca.
+                    new Row(CONTROLS_COLOR, false, PIN_ENABLED::get),
+                    new Row(PIN_DROPS, false, PIN_ENABLED::get))),
             // Desde aquí, las del launcher; ver HOME.
             new Section("folders", R.string.folders_title, null, List.of(
                     new Row(FOLDERS_ENABLED, false, b -> true),
