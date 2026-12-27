@@ -19,12 +19,32 @@ final class Pane {
     private final Outline outline;
     private Bundle settings = Bundle.EMPTY;
     private int base = Color.BLACK;
+    /** El de la línea, si es de algo que tiene el suyo; 0 si el del estilo. */
+    private int own;
     private Ink ink = new Ink(Color.WHITE, 0f);
 
     Pane(View view) {
         this.view = view;
         surface = new Surface(view);
         outline = new Outline(view);
+    }
+
+    /** @param own el de lo que enseña, o 0 si no tiene ninguno */
+    void setColor(int own) {
+        if (this.own == own) return;
+        this.own = own;
+        outline.setColor(line(), false);
+        view.invalidate();
+    }
+
+    int color() {
+        return own;
+    }
+
+    private int line() {
+        int content = own != 0 ? own
+                : TileLook.of(view.getContext(), settings, ink.text() != Color.BLACK).on();
+        return outline.color(content, false, ink.text());
     }
 
     void dress(Bundle settings, Scenery scenery) {
@@ -45,8 +65,7 @@ final class Pane {
     Ink choose(RectF shape, boolean atOnce) {
         surface.look(shape);
         ink = Ink.on(settings, base, surface.behind(), 0f, 1f);
-        TileLook look = TileLook.of(view.getContext(), settings, ink.text() != Color.BLACK);
-        outline.setColor(outline.color(look.on(), false, ink.text()), atOnce);
+        outline.setColor(line(), atOnce);
         return ink;
     }
 

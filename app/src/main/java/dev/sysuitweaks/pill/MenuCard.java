@@ -9,6 +9,7 @@ import android.graphics.Color;
 import android.graphics.ColorFilter;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
@@ -58,6 +59,7 @@ public final class MenuCard {
     /** En qué parte del camino se ve ella del todo, y desde cuál lo de dentro. */
     private static final float SHOWS = 0.18f;
     private static final float INSIDE_FROM = 0.3f;
+    private static final float INSIDE_LATE = 0.5f;
     private static final float INSIDE_FOR = 0.4f;
     /** Colocarlo la primera vez cuesta: que ese rato no se salte lo que se iba a ver. */
     private static final float LONGEST_STEP_MS = 34f;
@@ -84,6 +86,10 @@ public final class MenuCard {
     private Motion motion = Motion.NATURAL;
     private int slowdown = 1;
     private float opacity;
+    /** Lo que tapa lo de donde sale, que en realidad está debajo; null si nada. */
+    private Path cover;
+    /** Lo que sobresale por arriba. */
+    private float room = ROOM_DP;
     /** 0 en el icono, 1 en su sitio, y lo que cambia por milisegundo. */
     private float part;
     private float speed;
@@ -125,6 +131,22 @@ public final class MenuCard {
         this.slowdown = slowdown;
     }
 
+    /** Cuando sale de algo que tiene que seguir viéndose por encima de ella. */
+    public void comeFrom(Path cover) {
+        this.cover = cover;
+        view.invalidate();
+    }
+
+    /** @param app el de la línea, o 0 si es el del estilo */
+    public void setColor(int app) {
+        pane.setColor(app);
+    }
+
+    /** Pegada a lo de arriba, no sobresale por ahí. */
+    public void setSnug() {
+        room = 0f;
+    }
+
     /** Lo que la pinta. No ocupa nada: el sitio de lo de dentro es cosa de Android. */
     public Drawable back() {
         return new Back();
@@ -145,7 +167,7 @@ public final class MenuCard {
         float wasBelow = whole.bottom + laidAt;
         laidAt = top;
         icon.set(from);
-        whole.set(0f, -dp(ROOM_DP), view.getWidth(), view.getHeight() + dp(ROOM_DP));
+        whole.set(0f, -dp(room), view.getWidth(), view.getHeight() + dp(ROOM_DP));
         this.seams.clear();
         this.seams.addAll(seams);
         boolean added = false;
@@ -321,7 +343,8 @@ public final class MenuCard {
     }
 
     private float inside() {
-        return Blob.clamp((part - INSIDE_FROM) / INSIDE_FOR);
+        // Lo de dentro no lo tapa nada: que no asome por encima de lo que la tapa a ella.
+        return Blob.clamp((part - (cover == null ? INSIDE_FROM : INSIDE_LATE)) / INSIDE_FOR);
     }
 
     private void place(Row row, float inside) {
@@ -341,8 +364,11 @@ public final class MenuCard {
 
     private void draw(Canvas canvas, float strength) {
         if (whole.isEmpty() || part <= 0f) return;
+        int save = canvas.save();
+        if (cover != null) canvas.clipOutPath(cover);
         drop.draw(canvas, pane, opacity, SHADE_DP, dp(2 * SHADE_DP),
                 strength * Blob.clamp(part / SHOWS));
+        canvas.restoreToCount(save);
         if (seams.isEmpty()) return;
         seam.setColor(PillView.withAlpha(ink(), strength * SEAM * inside()));
         seam.setStrokeWidth(dp(1f));

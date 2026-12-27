@@ -426,11 +426,12 @@ public class FolderHookTest extends InSystemUi {
     /** Solo se mete lo del launcher: la isla y lo demás son de SystemUI. */
     @Test
     public void onlyTheLaunchersPartsAreInstalledHere() {
-        assertEquals(6, XposedBridge.LOG.stream().filter(l -> l.contains(": active: ")).count());
+        assertEquals(7, XposedBridge.LOG.stream().filter(l -> l.contains(": active: ")).count());
         assertTrue(logged("folders"));
         assertTrue(logged("long-press menu"));
         assertTrue(logged("app drawer"));
         assertTrue(logged("page dots") && logged("icon press") && logged("icon colors"));
+        assertTrue(logged("recent apps"));
         assertFalse(logged("island"));
         assertEquals(Color.GREEN, PreviewBackground.STOCK);
     }

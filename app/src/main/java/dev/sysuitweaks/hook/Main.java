@@ -83,6 +83,7 @@ public final class Main implements IXposedHookLoadPackage {
         install("page dots", () -> new DotsHook().install(lpp.classLoader));
         install("icon press", () -> new PressHook().install(lpp.classLoader));
         install("icon colors", () -> new TintHook().install(lpp.classLoader));
+        install("recent apps", () -> new RecentsHook().install(lpp.classLoader));
     }
 
     private static boolean hasClass(ClassLoader loader, String name) {

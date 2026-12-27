@@ -103,6 +103,7 @@ public final class PreviewView extends FrameLayout {
     private final MenuPreview menu;
     private final DrawerPreview drawer;
     private final DeskPreview icons;
+    private final RecentsPreview recents;
     private final PinPreview pin;
     private final StatusPreview status;
     private final Runnable openIsland;
@@ -196,6 +197,7 @@ public final class PreviewView extends FrameLayout {
         menu = new MenuPreview(context);
         drawer = new DrawerPreview(context);
         icons = new DeskPreview(context);
+        recents = new RecentsPreview(context);
         pin = new PinPreview(context);
         openIsland = () -> island.setOpen(true);
         closeIsland = () -> island.setOpen(false);
@@ -242,6 +244,7 @@ public final class PreviewView extends FrameLayout {
         else if (section.key().equals("menu")) showMenu(settings, slowdown);
         else if (section.key().equals("drawer")) showDrawer(settings, slowdown);
         else if (section.key().equals("desk")) showDesk(settings, slowdown);
+        else if (section.key().equals("recents")) showRecents(settings, slowdown);
         else if (section.key().equals("pin")) showPin(settings, slowdown);
         else if (section.key().equals("shortcuts")) showShortcuts(section, settings, slowdown);
         else if (section.style() == null) showPill(section, settings, slowdown);
@@ -525,11 +528,19 @@ public final class PreviewView extends FrameLayout {
         pin.play(settings, slowdown, this::later);
     }
 
-    private void showDesk(Bundle settings, int slowdown) {
+    /** @return lo que tarda, en milisegundos */
+    private long showDesk(Bundle settings, int slowdown) {
         unlocked(settings, slowdown);
-        if (!Prefs.DESK_ENABLED.get(settings)) return;
+        if (!Prefs.DESK_ENABLED.get(settings)) return 0;
         home.setAlpha(0f);
-        icons.play(settings, slowdown, this::later);
+        return icons.play(settings, slowdown, this::later);
+    }
+
+    private void showRecents(Bundle settings, int slowdown) {
+        unlocked(settings, slowdown);
+        if (!Prefs.RECENTS_ENABLED.get(settings)) return;
+        home.setAlpha(0f);
+        recents.play(settings, slowdown, this::later);
     }
 
     /** Uno de Android; en SystemUI son los suyos. Null si no está. */
@@ -593,6 +604,7 @@ public final class PreviewView extends FrameLayout {
         screen.addView(menu, matchParent());
         screen.addView(drawer, matchParent());
         screen.addView(icons, matchParent());
+        screen.addView(recents, matchParent());
         screen.addView(pin, matchParent());
         screen.addView(folders, matchParent()); // La barra de estado no es del launcher: sigue encima.
         screen.addView(status, matchParent());
@@ -662,6 +674,7 @@ public final class PreviewView extends FrameLayout {
         folders.setScenery(scenery);
         menu.setScenery(scenery);
         drawer.setScenery(scenery);
+        recents.setScenery(scenery);
         pin.setScenery(scenery);
         for (Shortcut side : sides) side.setScenery(scenery);
     }
@@ -719,6 +732,7 @@ public final class PreviewView extends FrameLayout {
         menu.stop();
         drawer.stop();
         icons.stop();
+        recents.stop();
         pin.stop();
         status.setVisibility(INVISIBLE);
         camera.setVisibility(INVISIBLE);
@@ -809,7 +823,7 @@ public final class PreviewView extends FrameLayout {
                 Prefs.CONTROLS_ENABLED, Prefs.PANEL_ENABLED, Prefs.VOLUME_ENABLED,
                 Prefs.BACK_ENABLED, Prefs.POWER_ENABLED, Prefs.FOLDERS_ENABLED,
                 Prefs.MENU_ENABLED, Prefs.DRAWER_ENABLED, Prefs.DESK_ENABLED,
-                Prefs.PIN_ENABLED)) {
+                Prefs.RECENTS_ENABLED, Prefs.PIN_ENABLED)) {
             settings.putInt(on.key(), 1);
         }
         showPill(Prefs.section("pill"), settings, slowdown);
@@ -845,7 +859,10 @@ public final class PreviewView extends FrameLayout {
                                             stop();
                                             later(showDrawer(settings, slowdown), () -> {
                                                 stop();
-                                                showDesk(settings, slowdown);
+                                                later(showDesk(settings, slowdown), () -> {
+                                                    stop();
+                                                    showRecents(settings, slowdown);
+                                                });
                                             });
                                         });
                                     });

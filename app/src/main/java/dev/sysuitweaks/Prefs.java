@@ -402,6 +402,15 @@ public final class Prefs {
             "island_tint", R.string.island_tint, R.array.island_tint_names,
             IslandView.Tint.CONTENT);
     /** La isla, la píldora y la burbuja. La clave es de cuando solo la tenía la isla. */
+    public static final BoolPref RECENTS_ENABLED =
+            new BoolPref("recents_enabled", R.string.recents_enabled, false);
+    public static final BoolPref RECENTS_CORNERS =
+            new BoolPref("recents_corners", R.string.recents_corners, true);
+    public static final BoolPref RECENTS_LINE =
+            new BoolPref("recents_line", R.string.recents_line, true);
+    public static final BoolPref RECENTS_BUTTONS =
+            new BoolPref("recents_buttons", R.string.recents_buttons, true);
+
     public static final BoolPref OUTLINE =
             new BoolPref("island_outline", R.string.outline, false);
 
@@ -685,6 +694,12 @@ public final class Prefs {
                     new Row(DESK_DOTS, false, DESK_ENABLED::get),
                     new Row(DESK_PRESS, false, DESK_ENABLED::get),
                     new Row(DESK_THEMED, false, DESK_ENABLED::get))),
+            new Section("recents", R.string.recents_title, null, List.of(
+                    new Row(RECENTS_ENABLED, false, b -> true),
+                    new Row(RECENTS_CORNERS, false, RECENTS_ENABLED::get),
+                    // La línea es del estilo, y puede que no la lleve.
+                    new Row(RECENTS_LINE, false, b -> RECENTS_ENABLED.get(b) && OUTLINE.get(b)),
+                    new Row(RECENTS_BUTTONS, false, RECENTS_ENABLED::get))),
             // Lo que comparten todas.
             new Section("style", R.string.style, null, List.of(
                     new Row(MAIN_COLOR, false, b -> true),
@@ -716,7 +731,7 @@ public final class Prefs {
             .distinct().toList();
 
     /** Las partes que no pinta SystemUI, sino el launcher. */
-    private static final List<String> HOME = List.of("folders", "menu", "drawer", "desk");
+    private static final List<String> HOME = List.of("folders", "menu", "drawer", "desk", "recents");
 
     /** Todos los de las páginas. */
     static final List<Setting> ALL = SECTIONS.stream().flatMap(s -> Stream.concat(

@@ -233,7 +233,7 @@ final class Surface {
      * @param height lo que parece que se levanta, en dp
      */
     void shadow(Canvas canvas, RectF shape, float corner, float strength, int height) {
-        if (material == Material.PLAIN || strength <= 0f) return;
+        if (material == Material.PLAIN || strength <= 0f || height == 0) return;
         outside.rewind();
         outside.addRoundRect(shape, corner, corner, Path.Direction.CW);
         int save = canvas.save();

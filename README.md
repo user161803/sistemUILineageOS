@@ -3,8 +3,8 @@
 Xposed module that customizes SystemUI and the launcher on **LineageOS 24 (Android 17)**. It changes the unlock
 animations, adds a pill with what's playing and a bubble with your notifications to the lock screen, puts an
 island around the camera, and gives the lock screen shortcuts, the status bar, the quick settings, the
-notification panel, the volume, the back gesture, the power menu, the home screen folders and the long-press
-menu the same look:
+notification panel, the volume, the back gesture, the power menu, the home screen folders, the long-press
+menu and the recent apps the same look:
 
 | Part | Styles | Settings |
 |---|---|---|
@@ -20,7 +20,7 @@ The **Custom** exit style combines size, movement, rotation, 3D tilt and blur. E
 Everything shares one style: material, color, roundness and motion. Pick a ready-made one (Subtle, Glass, Vivid,
 Minimal or One color) and fine-tune it, in **Style** or in each part. The preview walks through all of them: lock
 screen, player, unlock, island with the status bar, quick settings, panel, volume, back gesture, power menu,
-folders, long-press menu, app drawer, icons and page dots.
+folders, long-press menu, app drawer, icons and page dots, recent apps.
 
 - **Main color**: from the wallpaper, from the cover of what's playing, or your own. The pill, the island, the
   volume, the status bar, the quick settings and the fingerprint effect follow it when their color is set to *Main color*, and each
@@ -368,6 +368,24 @@ Off by default, under **Home screen**, and also part of the launcher. Each of th
   others keep their own colors.
 
 If one of them fails, that one goes back to Android's and the others stay.
+
+## Recent apps
+
+Off by default, under **Home screen**, and also part of the launcher. Each of the three has its own switch.
+
+- **Corners**: the cards take the roundness of the style. It's changed where Android decides it, so an app opens
+  from its card and shrinks back into it with the same corners.
+- **Outline**: a line in the color of each app, inside its card, brighter on the one in the middle. It comes in as
+  the app shrinks. It belongs to the outline of the style: with that off, the cards have none either.
+- **Buttons, app names and their menu** are made of the material of the style. They show the wallpaper that's
+  really behind them as they move, rise into place one after another, and sink when you touch them. The menu of an
+  app comes out from under its name like a drop, and goes back in.
+
+Where each card goes, how it moves, and which buttons and options there are is the launcher's. So it works next to
+Pixel Launcher Enhanced: that module keeps arranging and darkening the cards, and the buttons it adds (*Clear all*,
+the memory) are dressed too. It remembers the corners from the first time it sees them, so restart the launcher
+after changing them. Freeform windows in desktop mode keep Android's look. If one part fails, that one goes back to
+Android's and the others stay.
 
 ## Settings
 

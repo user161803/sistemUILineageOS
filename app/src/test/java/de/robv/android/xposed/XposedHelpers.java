@@ -13,6 +13,14 @@ public final class XposedHelpers {
         }
     }
 
+    public static Class<?> findClassIfExists(String name, ClassLoader loader) {
+        try {
+            return Class.forName(name, false, loader);
+        } catch (ClassNotFoundException e) {
+            return null;
+        }
+    }
+
     public static Field findField(Class<?> type, String name) {
         for (Class<?> c = type; c != null; c = c.getSuperclass()) {
             try {

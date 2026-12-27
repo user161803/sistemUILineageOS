@@ -3,8 +3,8 @@
     <string name="app_name">SysUI Tweaks</string>
     <!-- Lo que sale en los Ajustes de Android; las palabras clave son para su buscador. -->
     <string name="interface_title">Interface</string>
-    <string name="interface_summary">Island, status bar, quick settings, notifications, volume, back gesture, power menu, folders, long-press menu, app drawer, icons, lock screen, PIN pad, unlock animations</string>
-    <string name="interface_keywords">sysui tweaks, systemui, island, status bar, quick settings, notification panel, volume, back gesture, power menu, power off, restart, home screen, launcher, folder, long press, app shortcuts, app drawer, all apps, search, themed icons, page dots, pill, bubble, lock screen, shortcuts, flashlight, animation, fingerprint effect, pin, pattern</string>
+    <string name="interface_summary">Island, status bar, quick settings, notifications, volume, back gesture, power menu, folders, long-press menu, app drawer, icons, recent apps, lock screen, PIN pad, unlock animations</string>
+    <string name="interface_keywords">sysui tweaks, systemui, island, status bar, quick settings, notification panel, volume, back gesture, power menu, power off, restart, home screen, launcher, folder, long press, app shortcuts, app drawer, all apps, search, themed icons, page dots, recent apps, recents, overview, multitasking, pill, bubble, lock screen, shortcuts, flashlight, animation, fingerprint effect, pin, pattern</string>
     <string name="island_keywords">dynamic island, camera, punch hole, heads up, banner, now playing, flashlight, charging</string>
     <string name="status_keywords">status bar, clock, battery, percentage, icons, hide, wifi, signal, color</string>
     <string name="controls_keywords">quick settings, tiles, toggles, brightness, slider, media player, control center, color</string>
@@ -25,7 +25,7 @@
     <string name="original">Original</string>
     <string name="back">Back</string>
     <string name="active">SysUI Tweaks %1$s is active</string>
-    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble, lock screen shortcuts, PIN pad, camera island, status bar, quick settings, notification panel, volume, back gesture, power menu, home screen folders, long-press menu, app drawer and icons</string>
+    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble, lock screen shortcuts, PIN pad, camera island, status bar, quick settings, notification panel, volume, back gesture, power menu, home screen folders, long-press menu, app drawer, icons and recent apps</string>
     <string name="inactive">SystemUI isn\'t responding: the module isn\'t active. Enable it in Vector/LSPosed for “System UI”, then restart SystemUI or the phone. Until then, changes you make here won\'t show when unlocking.</string>
     <string name="outdated">You\'ve updated the app, but SystemUI is still running the previous version of the module. Restart it to load the new one.</string>
     <string name="paused">SystemUI crashed several times in a row, so the module turned itself off, just in case. It may not be its fault. If it happens again after turning it back on, undo the last thing you changed.</string>
@@ -253,6 +253,16 @@
     <string name="desk_dots">Page dots like a drop that stretches</string>
     <string name="desk_press">Icons and folders sink when you touch them</string>
     <string name="desk_themed">Themed icons in the main color</string>
+    <string name="recents_title">Recent apps</string>
+    <string name="recents_enabled">Recent apps that match the style</string>
+    <string name="recents_corners">Cards with the corners of the style</string>
+    <string name="recents_line">An outline in the color of each app</string>
+    <string name="recents_buttons">Buttons, app names and their menu</string>
+    <string name="sample_recents_app">Messages</string>
+    <string name="sample_recents_screenshot">Screenshot</string>
+    <string name="sample_recents_clear">Clear all</string>
+    <string name="sample_recents_split">Split screen</string>
+    <string name="sample_recents_close">Close app</string>
     <string name="drawer_title">App drawer</string>
     <string name="drawer_enabled">Drawer and search field that match the power menu</string>
     <string name="sample_search">Search apps</string>
