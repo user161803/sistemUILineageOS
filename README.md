@@ -2,7 +2,8 @@
 
 Xposed module that customizes SystemUI on **LineageOS 24 (Android 17)**. It changes the unlock
 animations, adds a pill with what's playing and a bubble with your notifications to the lock screen, puts an
-island around the camera, and gives the status bar, the quick settings and the notification panel the same look:
+island around the camera, and gives the lock screen shortcuts, the status bar, the quick settings and the
+notification panel the same look:
 
 | Part | Styles | Settings |
 |---|---|---|
@@ -23,7 +24,7 @@ screen, player, unlock, island with the status bar, quick settings, panel and vo
   volume, the status bar, the quick settings and the fingerprint effect follow it when their color is set to *Main color*, and each
   can have a different one instead. With nothing playing, the cover gives way to the wallpaper. Picking a ready-made style
   changes which parts follow it, never the color itself.
-- **Material**, for the pill, the bubble, the player and the notifications: frosted (shows the wallpaper
+- **Material**, for the pill, the bubble, the shortcuts, the player and the notifications: frosted (shows the wallpaper
   blurred, with a lit edge and some shadow), plain, or glass, which also bends the background at the edges and
   is experimental. Notifications don't bend it: with glass they look frosted.
 - **Colored outline**: a line in the color of what they show, around the island, the pill, the bubble and the
@@ -109,6 +110,23 @@ sensor doesn't respond.
 
 The list is SystemUI's own, so it keeps its gestures and groups. On the always-on display you only see the
 ones the system allows there: Do Not Disturb, for example, may hide some.
+
+## Lock screen shortcuts
+
+Off by default. The two shortcuts at the bottom of the lock screen get the material, the corners and the color
+of the pill between them, and sprout along with it when the screen turns on.
+
+- While you hold one, a line closes around it, so you can see how much is left. Let go before it does and it
+  goes back. It can be turned off.
+- When it turns something on, like the flashlight, color fills it from the center. It's the same color as the
+  quick settings that are on: Android's, or the main color.
+
+Which shortcuts there are, where they go and what they do is up to Android, and so is the way they grow into
+the app they open. Android would make them half as big again while you hold them, right over the pill: that's
+the only thing that's stopped. The clock isn't touched.
+
+They're still Android's own views. The module only swaps their background and tints the icon, and if anything
+fails it puts both back.
 
 ## Camera island
 
@@ -253,7 +271,7 @@ you'd look for them, with their own switch and showing whether they're on:
 - **Notifications**: the island and the notification panel.
 - **Display**: the status bar and the quick settings.
 - **Sound**: the volume.
-- **Lock screen**: the music pill, the notification bubble and the unlock animation.
+- **Lock screen**: the music pill, the notification bubble, the shortcuts and the unlock animation.
 
 Settings search finds them too. The app icon opens the same page, and it works without Android Settings.
 

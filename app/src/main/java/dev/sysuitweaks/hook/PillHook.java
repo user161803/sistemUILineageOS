@@ -26,6 +26,7 @@ import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.PlayerCard;
 import dev.sysuitweaks.pill.PlayerSheet;
 import dev.sysuitweaks.pill.Scenery;
+import dev.sysuitweaks.pill.Shortcut;
 import dev.sysuitweaks.pill.Track;
 
 /**
@@ -106,8 +107,6 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     /** Lo que deja ver del bloqueo el reproductor abierto. */
     private float behind = 1f;
     private boolean broken;
-    /** Si SystemUI recortaba lo que se sale de cada vista. */
-    private boolean clipped;
 
     void install(ClassLoader loader) {
         XposedHelpers.findAndHookMethod(WINDOW, loader, "onAttachedToWindow", new XC_MethodHook() {
@@ -347,7 +346,6 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
             }
         });
         // El plasma y las sombras se salen de su vista.
-        clipped = root.getClipChildren();
         root.setClipChildren(false);
         root.addView(pill, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -473,7 +471,8 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         if (pill != null) {
             root.getViewTreeObserver().removeOnPreDrawListener(this);
             root.removeView(pill);
-            root.setClipChildren(clipped);
+            // Como lo tiene Android. Si a los accesos directos les hace falta, lo vuelven a quitar.
+            root.setClipChildren(true);
         }
         nowPlaying = null;
         pill = null;
@@ -577,7 +576,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         // Se aplica desde la esquina de la vista: todo se aleja hacia el centro de la pantalla.
         matrix.setScale(scale, scale, root.getWidth() / 2f - view.getLeft(),
                 root.getHeight() / 2f - view.getTop());
-        view.setAnimationMatrix(depth == 0f ? null : matrix);
+        Shortcut.recede(view, depth == 0f ? null : matrix);
     }
 
     private void findNeighbours() {

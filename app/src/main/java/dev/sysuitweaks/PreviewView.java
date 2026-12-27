@@ -23,12 +23,14 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.ViewTreeObserver;
 import android.view.animation.LinearInterpolator;
 import android.widget.FrameLayout;
 import android.widget.GridLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -48,6 +50,7 @@ import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.PlayerCard;
 import dev.sysuitweaks.pill.PlayerSheet;
 import dev.sysuitweaks.pill.Scenery;
+import dev.sysuitweaks.pill.Shortcut;
 import dev.sysuitweaks.pill.Track;
 import dev.sysuitweaks.pill.VolumeView;
 
@@ -77,7 +80,7 @@ public final class PreviewView extends FrameLayout {
     private final RippleLayer ripple;
     private final Runnable reset = this::showLockscreen;
     private final FrameLayout shortcuts;
-    private final View[] sides = new View[2];
+    private final Shortcut[] sides = new Shortcut[2];
     private final PillView pill;
     /** Lo que se veía la última vez que nacieron la píldora y la burbuja. */
     private String born = "";
@@ -199,7 +202,13 @@ public final class PreviewView extends FrameLayout {
         showLockscreen();
     }
 
-    /** Es un dibujo: a TalkBack le basta con saber que se puede tocar. */
+    /** Es un dibujo: se toca entero. */
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent event) {
+        return true;
+    }
+
+    /** Y a TalkBack le basta con saberlo. */
     @Override
     public void addChildrenForAccessibility(ArrayList<View> children) {}
 
@@ -213,6 +222,7 @@ public final class PreviewView extends FrameLayout {
         else if (section.key().equals("panel")) showPanel(settings, slowdown);
         else if (section.key().equals("controls")) showControls(settings, slowdown);
         else if (section.key().equals("volume")) showVolume(settings, slowdown);
+        else if (section.key().equals("shortcuts")) showShortcuts(section, settings, slowdown);
         else if (section.style() == null) showPill(section, settings, slowdown);
         else if (section.style() == Prefs.EXIT_STYLE) playExit(settings, slowdown);
         else if (section.style() == Prefs.RIPPLE_STYLE) playRipple(settings, slowdown);
@@ -252,8 +262,39 @@ public final class PreviewView extends FrameLayout {
         });
     }
 
+    /** Se mantiene uno pulsado hasta que se enciende, y otra vez para apagarlo. */
+    private void showShortcuts(Prefs.Section section, Bundle settings, int slowdown) {
+        showPill(section, settings, slowdown);
+        if (!Prefs.SHORTCUTS_ENABLED.get(settings)) return;
+        long held = ViewConfiguration.getLongPressTimeout();
+        for (int i = 0; i < 2; i++) {
+            boolean on = i == 0;
+            long start = 900 + i * (held + 2100);
+            View torch = sides[0].view();
+            later(start, () -> {
+                torch.setLongClickable(true);
+                torch.setPressed(true);
+            });
+            later(start + held, () -> torch.setActivated(on));
+            later(start + held + 220, () -> torch.setPressed(false));
+        }
+    }
+
+    /** Como los de Android, o con el material de la píldora. */
+    private void dressSides(Bundle settings) {
+        for (Shortcut side : sides) {
+            if (Prefs.SHORTCUTS_ENABLED.get(settings)) side.dress(settings);
+            else side.undress();
+        }
+    }
+
+    private void showSides(boolean visible) {
+        for (Shortcut side : sides) side.view().setVisibility(visible ? VISIBLE : INVISIBLE);
+    }
+
     private void showPill(Prefs.Section section, Bundle settings, int slowdown) {
         shortcuts.setVisibility(VISIBLE);
+        dressSides(settings);
         pill.setVisibility(Prefs.PILL_ENABLED.get(settings) ? VISIBLE : INVISIBLE);
         pill.setSettings(settings);
         int room = SHORTCUTS_WIDTH_DP - 2 * (16 + 48 + 8);
@@ -283,6 +324,7 @@ public final class PreviewView extends FrameLayout {
             postDelayed(announce, 700);
             return;
         }
+        if (section.key().equals("shortcuts")) return;
         if (!Prefs.opensControls(settings)) return;
         // Un rato cerrada, para ver también los ajustes de la píldora.
         postDelayed(open, 700);
@@ -303,7 +345,7 @@ public final class PreviewView extends FrameLayout {
         bubble.setVisibility(INVISIBLE);
         clock.setVisibility(INVISIBLE);
         notifications.setVisibility(INVISIBLE);
-        for (View side : sides) side.setVisibility(INVISIBLE);
+        showSides(false);
         home.setAlpha(1f);
         camera.setVisibility(VISIBLE);
         if (Prefs.STATUS_ENABLED.get(settings)) status.setSettings(settings, ACCENT, slowdown);
@@ -345,7 +387,8 @@ public final class PreviewView extends FrameLayout {
     private void lockWithIsland(Bundle settings, int slowdown) {
         home.setAlpha(0f);
         clock.setVisibility(VISIBLE);
-        for (View side : sides) side.setVisibility(VISIBLE);
+        dressSides(settings);
+        showSides(true);
         Happening light = Happening.torch(0.6f, icon("ic_qs_flashlight"), () -> { });
         List<Happening> lasts = Prefs.ISLAND_TORCH.get(settings) ? List.of(light) : List.of();
         if (!Prefs.ISLAND_FACE.get(settings)) {
@@ -451,8 +494,14 @@ public final class PreviewView extends FrameLayout {
                     Gravity.BOTTOM | (i == 0 ? Gravity.LEFT : Gravity.RIGHT));
             params.leftMargin = params.rightMargin = dp(16);
             params.bottomMargin = dp(SHORTCUTS_BOTTOM_DP);
-            sides[i] = shape(0x59FFFFFF, dp(24));
-            row.addView(sides[i], params);
+            ImageView side = new ImageView(getContext());
+            side.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            side.setPadding(dp(12), dp(12), dp(12), dp(12));
+            side.setBackground(disc(0x59FFFFFF, dp(24)));
+            side.setImageDrawable(getContext().getDrawable(
+                    i == 0 ? R.drawable.ic_sample_torch : R.drawable.ic_sample_camera).mutate());
+            sides[i] = new Shortcut(side);
+            row.addView(side, params);
         }
         row.addView(pill);
         row.addView(bubble);
@@ -519,6 +568,7 @@ public final class PreviewView extends FrameLayout {
         sheet.setScenery(scenery);
         panel.setScenery(scenery);
         controls.setScenery(scenery);
+        for (Shortcut side : sides) side.setScenery(scenery);
     }
 
     private boolean followSheet() {
@@ -533,7 +583,10 @@ public final class PreviewView extends FrameLayout {
         sheet.follow(1f, pill, null);
         pill.setTransitionAlpha(sheet.pillAlpha());
         pill.setVeil(1f - sheet.pillAlpha());
-        for (View side : sides) side.setTransitionAlpha(sheet.behindAlpha());
+        for (Shortcut side : sides) {
+            side.follow(pill.getVisibility() == VISIBLE ? pill.artColor() : 0xFF000000);
+            side.view().setTransitionAlpha(sheet.behindAlpha());
+        }
         bubble.setTransitionAlpha(sheet.behindAlpha());
         clock.setTransitionAlpha(sheet.behindAlpha());
         notifications.setTransitionAlpha(sheet.behindAlpha());
@@ -567,7 +620,11 @@ public final class PreviewView extends FrameLayout {
         controls.stop();
         status.setVisibility(INVISIBLE);
         camera.setVisibility(INVISIBLE);
-        for (View side : sides) side.setVisibility(VISIBLE);
+        showSides(true);
+        for (Shortcut side : sides) {
+            side.view().setPressed(false);
+            side.view().setActivated(false);
+        }
     }
 
     private static Bitmap sampleArt() {
@@ -644,6 +701,7 @@ public final class PreviewView extends FrameLayout {
     private void tour(Bundle chosen, int slowdown) {
         Bundle settings = new Bundle(chosen);
         for (Prefs.BoolPref on : List.of(Prefs.PILL_ENABLED, Prefs.PILL_SWIPE, Prefs.BUBBLE_ENABLED,
+                Prefs.SHORTCUTS_ENABLED,
                 Prefs.ISLAND_ENABLED, Prefs.ISLAND_MUSIC, Prefs.STATUS_ENABLED,
                 Prefs.CONTROLS_ENABLED, Prefs.PANEL_ENABLED, Prefs.VOLUME_ENABLED)) {
             settings.putInt(on.key(), 1);
@@ -762,11 +820,15 @@ public final class PreviewView extends FrameLayout {
 
     private View shape(int color, int radius) {
         View view = new View(getContext());
+        view.setBackground(disc(color, radius));
+        return view;
+    }
+
+    private static Drawable disc(int color, int radius) {
         GradientDrawable background = new GradientDrawable();
         background.setColor(color);
         background.setCornerRadius(radius);
-        view.setBackground(background);
-        return view;
+        return background;
     }
 
     private static LayoutParams matchParent() {

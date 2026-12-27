@@ -117,6 +117,7 @@ final class RemoteSettings {
                 + Prefs.BOUNCER_STYLE.get(loaded)
                 + (Prefs.PILL_ENABLED.get(loaded) ? ", pill" : "")
                 + (Prefs.BUBBLE_ENABLED.get(loaded) ? ", bubble" : "")
+                + (Prefs.SHORTCUTS_ENABLED.get(loaded) ? ", shortcuts" : "")
                 + (Prefs.ISLAND_ENABLED.get(loaded) ? ", island" : "")
                 + (Prefs.PANEL_ENABLED.get(loaded) ? ", panel" : "")
                 + (Prefs.STATUS_ENABLED.get(loaded) ? ", status bar" : "")

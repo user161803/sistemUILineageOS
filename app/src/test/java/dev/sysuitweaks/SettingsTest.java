@@ -634,6 +634,20 @@ public class SettingsTest {
                 save(preview, "controls_preview_outline");
                 continue;
             }
+            if (section.key().equals("shortcuts")) {
+                Bundle b = new Bundle();
+                preview.play(section, b, 1);
+                idle(1500);
+                save(preview, "shortcuts_preview_off");
+                b.putInt(Prefs.SHORTCUTS_ENABLED.key(), 1);
+                b.putInt(Prefs.PILL_ENABLED.key(), 1);
+                preview.play(section, b, 1);
+                idle(900 + 250);
+                save(preview, "shortcuts_preview_hold");
+                idle(1000);
+                save(preview, "shortcuts_preview_on");
+                continue;
+            }
             if (section.key().equals("panel")) {
                 Bundle b = new Bundle();
                 View cards = views(activity, PanelPreview.class).get(0);

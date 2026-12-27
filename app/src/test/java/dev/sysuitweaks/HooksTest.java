@@ -67,7 +67,7 @@ public class HooksTest {
         lpp.packageName = lpp.processName = "com.android.systemui";
         lpp.classLoader = getClass().getClassLoader();
         new Main().handleLoadPackage(lpp);
-        assertEquals("los diez hooks deben instalarse", 10,
+        assertEquals("los once hooks deben instalarse", 11,
                 XposedBridge.LOG.stream().filter(l -> l.contains(": active: ")).count());
         awaitSettings("ZOOM, RINGS, CASCADE");
 

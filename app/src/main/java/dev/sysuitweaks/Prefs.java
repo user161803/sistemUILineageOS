@@ -315,6 +315,11 @@ public final class Prefs {
             "controls_color", R.string.controls_color, R.array.controls_color_names,
             MainColor.Use.ANDROID);
 
+    public static final BoolPref SHORTCUTS_ENABLED =
+            new BoolPref("shortcuts_enabled", R.string.shortcuts_enabled, false);
+    public static final BoolPref SHORTCUTS_RING =
+            new BoolPref("shortcuts_ring", R.string.shortcuts_ring, true);
+
     public static final BoolPref STATUS_ENABLED =
             new BoolPref("status_enabled", R.string.status_enabled, false);
     public static final EnumPref<MainColor.Use> STATUS_COLOR = new EnumPref<>(
@@ -551,6 +556,11 @@ public final class Prefs {
                     new Row(BUBBLE_AOD, false, BUBBLE_ENABLED::get),
                     new Row(BUBBLE_HEIGHT, true, BUBBLE_ENABLED::get),
                     new Row(BUBBLE_DURATION, true, BUBBLE_ENABLED::get))),
+            new Section("shortcuts", R.string.shortcuts_title, null, List.of(
+                    new Row(SHORTCUTS_ENABLED, false, b -> true),
+                    // El mismo que en los ajustes rápidos: la linterna se enciende igual en los dos sitios.
+                    new Row(CONTROLS_COLOR, false, SHORTCUTS_ENABLED::get),
+                    new Row(SHORTCUTS_RING, false, SHORTCUTS_ENABLED::get))),
             new Section("island", R.string.island_title, null, List.of(
                     new Row(ISLAND_ENABLED, false, b -> true),
                     new Row(ISLAND_MUSIC, false, ISLAND_ENABLED::get),
@@ -640,7 +650,7 @@ public final class Prefs {
                     PILL_SHAPE, PILL_ICON, PILL_TEXT_SIZE, PILL_HEIGHT, PILL_WIDTH, PILL_CARD_DURATION,
                     PLAYER_LYRICS_SIZE, PLAYER_LYRICS_BLUR, BUBBLE_HEIGHT, BUBBLE_DURATION,
                     ISLAND_SIZE, ISLAND_BRACKETS, VOLUME_LENGTH, PANEL_SPLIT, PANEL_OPACITY,
-                    STATUS_CLOCK, STATUS_ROLL, STATUS_BATTERY)))
+                    SHORTCUTS_RING, STATUS_CLOCK, STATUS_ROLL, STATUS_BATTERY)))
             .distinct().toList();
 
     /** Todos los de las páginas. */

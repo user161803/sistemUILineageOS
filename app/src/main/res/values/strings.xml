@@ -3,8 +3,8 @@
     <string name="app_name">SysUI Tweaks</string>
     <!-- Lo que sale en los Ajustes de Android; las palabras clave son para su buscador. -->
     <string name="interface_title">Interface</string>
-    <string name="interface_summary">Island, status bar, quick settings, notifications, volume, music pill, unlock animations</string>
-    <string name="interface_keywords">sysui tweaks, systemui, island, status bar, quick settings, notification panel, volume, pill, bubble, lock screen, animation, fingerprint effect, pin, pattern</string>
+    <string name="interface_summary">Island, status bar, quick settings, notifications, volume, lock screen, unlock animations</string>
+    <string name="interface_keywords">sysui tweaks, systemui, island, status bar, quick settings, notification panel, volume, pill, bubble, lock screen, shortcuts, flashlight, animation, fingerprint effect, pin, pattern</string>
     <string name="island_keywords">dynamic island, camera, punch hole, heads up, banner, now playing, flashlight, charging</string>
     <string name="status_keywords">status bar, clock, battery, percentage, icons, hide, wifi, signal, color</string>
     <string name="controls_keywords">quick settings, tiles, toggles, brightness, slider, media player, control center, color</string>
@@ -21,7 +21,7 @@
     <string name="original">Original</string>
     <string name="back">Back</string>
     <string name="active">SysUI Tweaks %1$s is active</string>
-    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble, camera island, status bar, quick settings, notification panel and volume</string>
+    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble, lock screen shortcuts, camera island, status bar, quick settings, notification panel and volume</string>
     <string name="inactive">SystemUI isn\'t responding: the module isn\'t active. Enable it in Vector/LSPosed for “System UI”, then restart SystemUI or the phone. Until then, changes you make here won\'t show when unlocking.</string>
     <string name="outdated">You\'ve updated the app, but SystemUI is still running the previous version of the module. Restart it to load the new one.</string>
     <string name="paused">SystemUI crashed several times in a row, so the module turned itself off, just in case. It may not be its fault. If it happens again after turning it back on, undo the last thing you changed.</string>
@@ -200,7 +200,7 @@
     <string name="pill_corners">Roundness: %1$d%%</string>
     <string name="pill_offset">Move up or down: %1$d</string>
     <string name="pill_border">Border</string>
-    <string name="outline">Colored outline on the island, the pill and the bubble</string>
+    <string name="outline">Colored outline around every part</string>
     <string name="pill_progress">Progress line</string>
     <string name="pill_yield">Make way for important messages (fingerprint, security…)</string>
 
@@ -220,6 +220,9 @@
     <string name="status_vpn">Show VPN</string>
     <string name="status_hotspot">Show hotspot</string>
     <string name="status_nfc">Show NFC</string>
+    <string name="shortcuts_title">Lock screen shortcuts</string>
+    <string name="shortcuts_enabled">Shortcuts that match the pill</string>
+    <string name="shortcuts_ring">A line closes around them while you hold</string>
     <string name="controls_title">Quick settings</string>
     <string name="controls_enabled">Tiles, brightness and player that match the island</string>
     <string name="controls_color">Color of what\'s on</string>
