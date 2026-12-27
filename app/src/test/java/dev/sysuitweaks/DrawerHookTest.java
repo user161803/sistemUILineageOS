@@ -8,8 +8,10 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
+import android.animation.ValueAnimator;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.DrawableWrapper;
@@ -142,6 +144,126 @@ public class DrawerHookTest extends InSystemUi {
         assertEquals(0.95f * sheet.getWidth() + dp(2), shape().right, 1f);
     }
 
+    /** Uno entero: aquí las ventanas no se dibujan solas. */
+    private void frame(float y) {
+        idle(16);
+        drawer.setTranslationY(y);
+        layer.getViewTreeObserver().dispatchOnPreDraw();
+    }
+
+    /** Lo abre el launcher, a esa velocidad, y se para de golpe. */
+    private void rise(int frames) {
+        for (int i = 1; i <= frames; i++) frame(1800f * (1f - (float) i / frames));
+    }
+
+    /** Los píxeles que se queda atrás. */
+    private static float behind(View view) {
+        Matrix matrix = view.getAnimationMatrix();
+        if (matrix == null) return 0f;
+        float[] middle = {view.getWidth() / 2f, view.getHeight() / 2f};
+        matrix.mapPoints(middle);
+        return middle[1] - view.getHeight() / 2f;
+    }
+
+    private View app(int row) {
+        return drawer.list.getChildAt(4 * row);
+    }
+
+    /** Lo de abajo va más rezagado, y todo acaba en su sitio. */
+    @Test
+    public void theAppsTrailBehindTheSheet() {
+        on();
+        frame(1800f);
+        rise(14);
+        shot(layer, 0f, "cajon-llegando");
+        float last = 0f;
+        for (int row = 0; row < 6; row++) {
+            float behind = behind(app(row));
+            assertTrue("fila " + row + ": " + behind + " tras " + last, behind > last);
+            last = behind;
+        }
+        assertTrue("se nota: " + last, last > dp(25));
+        assertTrue("sin exagerar: " + last, last < dp(150));
+        assertTrue(behind(field) > 0f && behind(field) < behind(app(0)));
+        assertTrue("la barrita sube con el borde", behind(drawer.handle) < 0f);
+        for (int i = 0; i < 90; i++) frame(0f);
+        for (int i = 0; i < 24; i++) assertNull(drawer.list.getChildAt(i).getAnimationMatrix());
+        for (View view : new View[] {field, drawer.mHeader, drawer.handle}) {
+            assertNull(view.getAnimationMatrix());
+        }
+        assertNoErrors();
+    }
+
+    /** Al cerrarlo lo de dentro se queda arriba, y fuera de la pantalla ya no hay nada que mover. */
+    @Test
+    public void closingLeavesNothingMoved() {
+        on();
+        for (int i = 1; i <= 8; i++) frame(150f * i);
+        assertTrue(behind(app(4)) < behind(app(1)) && behind(app(1)) < 0f);
+        assertEquals("la primera se cortaría", 0f, behind(app(0)), 0f);
+        assertEquals(0f, behind(field), 0f);
+        assertTrue("sin montarse", behind(app(4)) - behind(app(3)) > -60f);
+        shot(layer, 0f, "cajon-cerrando");
+        frame(layer.getRootView().getHeight());
+        assertNull(app(4).getAnimationMatrix());
+        assertNoErrors();
+    }
+
+    /** P. ej. al volver de una app con el cajón abierto: el launcher lo pone ya arriba. */
+    @Test
+    public void aJumpIsNotAMovement() {
+        on();
+        frame(1800f);
+        frame(0f);
+        assertNull(app(5).getAnimationMatrix());
+    }
+
+    @Test
+    public void withoutAnimationsNothingTrails() {
+        on();
+        XposedHelpers.callStaticMethod(ValueAnimator.class, "setDurationScale", 0f);
+        try {
+            frame(1800f);
+            rise(14);
+            assertNull(app(5).getAnimationMatrix());
+        } finally {
+            XposedHelpers.callStaticMethod(ValueAnimator.class, "setDurationScale", 1f);
+        }
+    }
+
+    /** Combado, mide y pinta lo mismo por los lados: no hay junta ni salto al enderezarse. */
+    @Test
+    public void theEdgeBendsAndStraightens() {
+        on();
+        frame(1800f);
+        rise(14);
+        Bitmap image = shot(layer, 0f, "cajon-llegando");
+        int above = ActivityAllAppsContainerView.TOP - dp(4);
+        assertNotEquals("sube por el medio",
+                wallpaper(image.getWidth(), image.getHeight()).getPixel(540, above),
+                image.getPixel(540, above));
+        for (int y = 200; y < 420; y++) {
+            int step = Math.abs(Color.green(image.getPixel(20, y)) - Color.green(image.getPixel(20, y - 1)));
+            assertTrue("junta en " + y, y < 270 || step < 6);
+        }
+        for (int i = 0; i < 90; i++) frame(0f);
+        image = shot(layer, 0f, "cajon-quieto");
+        assertEquals(wallpaper(image.getWidth(), image.getHeight()).getPixel(540, above),
+                image.getPixel(540, above));
+    }
+
+    @Test
+    public void turningItOffMidwayLeavesNothingMoved() {
+        on();
+        frame(1800f);
+        rise(14);
+        set(p -> p.putInt("drawer_enabled", 0));
+        assertNull(app(5).getAnimationMatrix());
+        rise(14);
+        assertNull(app(5).getAnimationMatrix());
+        assertNoErrors();
+    }
+
     /** Si Android quita el desenfoque, p. ej. al ahorrar batería, que no se lean los iconos de detrás. */
     @Test
     public void withoutBlurItCoversMore() {
@@ -207,7 +329,11 @@ public class DrawerHookTest extends InSystemUi {
         assertTrue("poco a poco", lit() > 0f && lit() < 0.95f);
         idle(900);
         assertEquals(1f, lit(), 0.01f);
-        shot(layer, 0f, "cajon-escribiendo");
+        Bitmap image = shot(layer, 0f, "cajon-escribiendo");
+        int inside = image.getPixel(540, field.getTop() + 40);
+        for (int y : new int[] {field.getTop() + 2, field.getBottom() - 3}) {
+            assertTrue("la línea no se corta", Color.blue(image.getPixel(540, y)) > Color.blue(inside) + 60);
+        }
         other.requestFocus();
         idle(900);
         assertEquals(0f, lit(), 0.01f);

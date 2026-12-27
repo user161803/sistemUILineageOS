@@ -27,6 +27,8 @@ public class ActivityAllAppsContainerView extends FrameLayout {
     public final FrameLayout mBottomSheetBackground;
     public final View mSearchContainer;
     public final View handle;
+    public final FrameLayout mHeader;
+    public final FrameLayout list;
     public ScrimView mScrimView;
     public boolean blurred = true;
     public int stockDrawn;
@@ -45,6 +47,23 @@ public class ActivityAllAppsContainerView extends FrameLayout {
         LayoutParams bar = new LayoutParams(84, 11, Gravity.CENTER_HORIZONTAL);
         bar.topMargin = bar.bottomMargin = 42;
         mBottomSheetBackground.addView(handle, bar);
+        mHeader = new FrameLayout(context);
+        LayoutParams header = new LayoutParams(LayoutParams.MATCH_PARENT, 250);
+        header.topMargin = TOP + 240;
+        addView(mHeader, header);
+        list = new FrameLayout(context);
+        list.setClipChildren(false);
+        LayoutParams apps = new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT);
+        apps.topMargin = TOP + 500;
+        addView(list, apps);
+        for (int i = 0; i < 24; i++) {
+            View app = new View(context);
+            app.setBackground(new ColorDrawable(i % 2 == 0 ? 0xFF3C7DFF : 0xFF25D366));
+            LayoutParams at = new LayoutParams(150, 150);
+            at.leftMargin = 60 + i % 4 * 260;
+            at.topMargin = i / 4 * 270;
+            list.addView(app, at);
+        }
         mSearchContainer = search;
         search.setBackgroundResource(FIELD);
         LayoutParams field = new LayoutParams(LayoutParams.MATCH_PARENT, 126);
@@ -72,6 +91,10 @@ public class ActivityAllAppsContainerView extends FrameLayout {
 
     public boolean isBackgroundBlurEnabled() {
         return blurred;
+    }
+
+    public FrameLayout getActiveRecyclerView() {
+        return list;
     }
 
     public void invalidateHeader() {

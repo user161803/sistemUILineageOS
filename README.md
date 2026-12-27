@@ -330,7 +330,11 @@ Off by default, under **Home screen**, and also part of the launcher.
   Its opacity is the one of the notifications and the quick settings. The blur behind it is the launcher's own, not
   another one on top; when Android turns it off, for example to save battery, the sheet covers more, so the icons
   behind it can't be read through it.
-- **The search field** matches it, and the outline around it lights up while you type.
+- **It moves like a liquid**: the top edge bows towards where it's going, and the apps trail behind and settle row by
+  row, the lowest ones last. It all comes from the speed, so it follows your finger too, and does nothing while the
+  drawer is still. How much it bounces depends on the **Motion** of the style, and it's gone if Android's animations
+  are off.
+- **The search field** matches it. When you type, it grows a little and the outline around it lights up.
 
 The apps, their order, the search results and how the drawer opens and closes are Android's. Colors follow the light
 or dark theme, like the names of the apps. If anything fails, Android's drawer comes back.

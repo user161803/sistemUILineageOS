@@ -89,7 +89,7 @@ final class Outline {
 
     void draw(Canvas canvas, RectF shape, float corner, int color, float alpha) {
         if (!on || alpha <= 0f) return;
-        float width = WIDTH_DP * view.getResources().getDisplayMetrics().density;
+        float width = width();
         inner.set(shape);
         inner.inset(width / 2f, width / 2f);
         float round = Math.max(0f, corner - width / 2f);
@@ -98,10 +98,22 @@ final class Outline {
         canvas.drawRoundRect(inner, round, round, line);
     }
 
+    float width() {
+        return WIDTH_DP * view.getResources().getDisplayMetrics().density;
+    }
+
+    /** @param inside por donde pasa la línea, ya metida hacia dentro: así no hay que recortar nada */
+    void drawAlong(Canvas canvas, Path inside, int color, float alpha) {
+        if (!on || alpha <= 0f) return;
+        line.setStrokeWidth(width());
+        line.setColor(PillView.withAlpha(color, Math.min(1f, alpha)));
+        canvas.drawPath(inside, line);
+    }
+
     void draw(Canvas canvas, Path shape, int color, float alpha) {
         if (!on || alpha <= 0f) return;
         // La mitad de fuera se recorta.
-        line.setStrokeWidth(2f * WIDTH_DP * view.getResources().getDisplayMetrics().density);
+        line.setStrokeWidth(2f * width());
         line.setColor(PillView.withAlpha(color, Math.min(1f, alpha)));
         int save = canvas.save();
         canvas.clipPath(shape);

@@ -276,6 +276,18 @@ final class Surface {
         canvas.restoreToCount(save);
     }
 
+    /** @param inside por donde pasa la línea, ya metida hacia dentro: así no hay que recortar nada */
+    void edgeAlong(Canvas canvas, Path inside, RectF bounds, float strength) {
+        if (strength <= 0f || material == Material.PLAIN && !border) return;
+        lit(bounds, dp(1), strength);
+        canvas.drawPath(inside, light);
+    }
+
+    /** Lo que mide de ancho. */
+    float edgeWidth() {
+        return dp(1);
+    }
+
     private void lit(RectF shape, float width, float strength) {
         light.setStrokeWidth(width);
         if (material == Material.PLAIN) {

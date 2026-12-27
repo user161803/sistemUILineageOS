@@ -153,7 +153,8 @@ public class HomeLinkTest extends InSystemUi {
         tell(told);
         await(() -> scenery() != null);
         assertEquals(Color.MAGENTA, MainColor.cover());
-        assertTrue(XposedBridge.LOG.toString(), logged("with the style for " + Moments.NIGHT));
+        // Lo cuenta otro hilo, un poco después.
+        await(() -> logged("with the style for " + Moments.NIGHT));
 
         // Uno animado: no se sabe cómo es, y se pinta liso.
         told = new Bundle();

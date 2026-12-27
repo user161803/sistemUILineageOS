@@ -19,6 +19,9 @@ public final class SearchField extends Drawable {
     private static final int FOCUS_MS = 300;
     /** Lo que se aclara al escribir, por si no hay línea. */
     private static final float BRIGHTER = 0.06f;
+    /** Lo que crece por cada lado hasta llenar su hueco: fuera de él se cortaría. */
+    private static final float GROWS_DP = 2f;
+    private static final float LOOSE = 0.6f;
 
     private final TextView view;
     private final Outline outline;
@@ -63,7 +66,7 @@ public final class SearchField extends Drawable {
         if (focus.target() == (writing ? 1f : 0f)) return false;
         // Nada que ver todavía: que no se encienda al enseñarlo.
         if (!view.isShown()) focus.set(writing ? 1f : 0f);
-        else focus.springTo(writing ? 1f : 0f, FOCUS_MS * motion.pace());
+        else focus.bounceTo(writing ? 1f : 0f, FOCUS_MS * motion.pace(), motion.damping(LOOSE));
         return true;
     }
 
@@ -76,6 +79,9 @@ public final class SearchField extends Drawable {
     public void draw(Canvas canvas) {
         if (look == null) return;
         shape.set(getBounds());
+        float less = GROWS_DP * view.getResources().getDisplayMetrics().density
+                * Math.max(0f, 1f - focus.get());
+        shape.inset(less, less);
         float corner = Math.min(shape.width(), shape.height()) / 2f * round;
         float strength = alpha / 255f;
         paint.setColor(PillView.withAlpha(look.ink(), strength
