@@ -8,8 +8,8 @@ android {
         applicationId = 'dev.sysuitweaks'
         minSdk = 34
         targetSdk = 36
-        versionCode = 49
-        versionName = '2.7.0'
+        versionCode = 51
+        versionName = '2.8.1'
     }
     buildTypes {
         // SystemUI carga en memoria todo el código del APK, y Material es grande: se quita de las

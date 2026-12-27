@@ -150,6 +150,12 @@
     <string name="exit_title">Unlock animation</string>
     <string name="ripple_title">Fingerprint and face effect</string>
     <string name="bouncer_title">PIN and pattern animation</string>
+    <string name="exit_on">Change how the lock screen leaves</string>
+    <string name="ripple_on">Change what you see when it recognizes you</string>
+    <string name="bouncer_on">Change how the PIN and the pattern leave</string>
+    <string name="effect_random">A different one on every unlock</string>
+    <string name="effects_whole">All at once</string>
+    <string name="effects_keys">Key by key</string>
     <string name="style">Style</string>
     <string name="play">Try it</string>
     <string name="reset">Reset</string>
@@ -273,6 +279,16 @@
     <string name="recents_corners">Cards with the corners of the style</string>
     <string name="recents_line">An outline in the color of each app</string>
     <string name="recents_buttons">Buttons, app names and their menu</string>
+    <string name="recents_layout">Layout</string>
+    <string name="recents_layout_note">If another module also moves the cards, such as Pixel Launcher Enhanced, leave its style on default.</string>
+    <string name="recents_amount">How much: %1$d%%</string>
+    <string name="recents_size">Size of the cards: %1$d%%</string>
+    <string name="recents_dim">Darken the ones on the sides: %1$d%%</string>
+    <string name="recents_back">Background: %1$d%%</string>
+    <string name="recents_screenshot">Screenshot button</string>
+    <string name="recents_clear">Clear all button</string>
+    <string name="recents_memory">Free memory</string>
+    <string name="sample_recents_memory">3.1 GB free</string>
     <string name="sample_recents_app">Messages</string>
     <string name="sample_recents_screenshot">Screenshot</string>
     <string name="sample_recents_clear">Clear all</string>
@@ -342,8 +358,14 @@
         <item>com.android.launcher3</item>
     </string-array>
     <!-- Cada lista sigue el orden de su enum; lo comprueba SettingsTest. -->
+    <string-array name="recents_layouts">
+        <item>Side by side</item>
+        <item>Smaller sides</item>
+        <item>Stack</item>
+        <item>Wheel</item>
+    </string-array>
     <string-array name="exit_names">
-        <item>Original (approximate preview)</item>
+        <item>Original</item>
         <item>Zoom in</item>
         <item>Zoom out</item>
         <item>Slide up</item>
@@ -353,15 +375,15 @@
         <item>Split vertically</item>
         <item>Split sideways</item>
         <item>Swirl</item>
-        <item>Fall back (3D)</item>
-        <item>Door (3D)</item>
+        <item>Fall back</item>
+        <item>Door</item>
         <item>Blur</item>
         <item>Instant</item>
         <item>Random on every unlock</item>
         <item>Custom</item>
     </string-array>
     <string-array name="ripple_names">
-        <item>Original (approximate preview)</item>
+        <item>Original</item>
         <item>Rings</item>
         <item>Hexagons</item>
         <item>Shockwave</item>
@@ -373,18 +395,18 @@
         <item>No effect</item>
     </string-array>
     <string-array name="bouncer_names">
-        <item>Original (approximate preview)</item>
+        <item>Original</item>
         <item>Zoom in</item>
-        <item>Shrink</item>
+        <item>Zoom out</item>
         <item>Slide up</item>
         <item>Slide down</item>
         <item>Swirl</item>
-        <item>Door (3D)</item>
+        <item>Door</item>
         <item>Blur</item>
-        <item>Keys: cascading fall</item>
-        <item>Keys: explosion</item>
-        <item>Keys: vanish one by one</item>
-        <item>Keys: flip</item>
+        <item>Cascade</item>
+        <item>Explosion</item>
+        <item>One by one</item>
+        <item>Flip</item>
         <item>Instant</item>
         <item>Random on every unlock</item>
     </string-array>

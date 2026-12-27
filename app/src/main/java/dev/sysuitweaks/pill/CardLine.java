@@ -3,6 +3,7 @@ package dev.sysuitweaks.pill;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
+import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -18,6 +19,8 @@ public final class CardLine extends Drawable {
     private final View view;
     private final Outline outline;
     private final RectF shape = new RectF();
+    /** Lo que la oscurece. */
+    private final Paint black = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float corner;
     private float strength;
     /** El de la app; 0 si aún no se ha puesto. */
@@ -27,6 +30,7 @@ public final class CardLine extends Drawable {
     public CardLine(View view) {
         this.view = view;
         outline = new Outline(view);
+        black.setAlpha(0);
     }
 
     public void dress(Bundle settings) {
@@ -56,20 +60,29 @@ public final class CardLine extends Drawable {
         outline.setColor(outline.color(app, false, Color.WHITE), strength == 0f);
     }
 
-    /** Se llama antes de dibujar cada fotograma. */
-    public void follow(float left, float top, float right, float bottom, float corner, float strength) {
+    /**
+     * Se llama antes de dibujar cada fotograma.
+     *
+     * @param shade cuánto se oscurece la tarjeta, 0..1
+     */
+    public void follow(float left, float top, float right, float bottom, float corner, float strength,
+            float shade) {
         float now = Math.round(strength / STEP) * STEP;
-        if (now == this.strength && (now == 0f || corner == this.corner && shape.left == left
+        int dark = Math.round(255 * Math.max(0f, Math.min(1f, shade)));
+        if (now == this.strength && dark == black.getAlpha()
+                && (now == 0f && dark == 0 || corner == this.corner && shape.left == left
                 && shape.top == top && shape.right == right && shape.bottom == bottom)) return;
         shape.set(left, top, right, bottom);
         this.corner = corner;
         this.strength = now;
+        black.setAlpha(dark);
         view.invalidate();
     }
 
     @Override
     public void draw(Canvas canvas) {
-        outline.draw(canvas, shape, corner, outline.shown(), strength);
+        if (black.getAlpha() > 0) canvas.drawRoundRect(shape, corner, corner, black);
+        if (strength > 0f) outline.draw(canvas, shape, corner, outline.shown(), strength);
     }
 
     @Override

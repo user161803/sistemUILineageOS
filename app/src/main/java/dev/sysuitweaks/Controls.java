@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.IntConsumer;
 
 /** Las piezas de nuestras páginas, con las medidas y los colores de los Ajustes de Android. */
@@ -48,6 +49,7 @@ final class Controls {
     private static final int STRONG_TITLE =
             com.google.android.material.R.attr.textAppearanceTitleMediumEmphasized;
     private static final int DETAIL = com.google.android.material.R.attr.textAppearanceBodyMedium;
+    private static final int CAPTION = com.google.android.material.R.attr.textAppearanceLabelMedium;
     private static final int HEADING = com.google.android.material.R.attr.textAppearanceTitleSmall;
     private static final int STRONG = com.google.android.material.R.attr.colorOnSurface;
     private static final int SOFT = com.google.android.material.R.attr.colorOnSurfaceVariant;
@@ -82,6 +84,49 @@ final class Controls {
         view.setAccessibilityHeading(true);
         view.setPadding(dp(8), dp(8), dp(8), dp(8));
         parent.addView(view, wide());
+    }
+
+    /** Una fila que lleva dentro lo que haga falta. */
+    LinearLayout box(LinearLayout parent, int edge) {
+        LinearLayout box = new LinearLayout(context);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(edge), dp(edge), dp(edge), dp(edge));
+        parent.addView(box, wide());
+        return box;
+    }
+
+    /** El nombre de lo que viene en la fila siguiente, y lo que haya que saber. */
+    void title(LinearLayout parent, int name, int detail) {
+        LinearLayout texts = texts(context.getString(name), context.getString(detail));
+        texts.setPaddingRelative(dp(EDGE_DP), dp(12), dp(EDGE_DP), dp(8));
+        parent.addView(texts, wide());
+    }
+
+    /** El nombre de un dibujo; seleccionado, con el color de lo elegido. */
+    TextView caption(CharSequence name) {
+        TextView view = text(CAPTION, SOFT);
+        view.setText(name);
+        view.setTextColor(new ColorStateList(new int[][] {{android.R.attr.state_selected}, {}},
+                new int[] {accent(), color(SOFT)}));
+        view.setMaxLines(2);
+        view.setPadding(dp(2), dp(4), dp(2), dp(10));
+        return view;
+    }
+
+    int accent() {
+        return color(ACCENT);
+    }
+
+    /** Un botón redondo con un dibujo. */
+    ImageView round(int icon, Runnable onTap) {
+        ImageView button = new ImageView(context);
+        button.setImageResource(icon);
+        button.setImageTintList(ColorStateList.valueOf(color(SOFT)));
+        button.setScaleType(ImageView.ScaleType.CENTER);
+        button.setBackground(new RippleDrawable(ColorStateList.valueOf(pressed()),
+                oval(color(ROW)), null));
+        button.setOnClickListener(v -> onTap.run());
+        return button;
     }
 
     /** Un párrafo suelto. */
@@ -148,7 +193,7 @@ final class Controls {
      * @param on si está encendido, o null para no poner interruptor
      */
     void link(LinearLayout parent, int icon, int front, int back, int title, String summary,
-            Runnable onOpen, Boolean on, Consumer<Boolean> onChange) {
+            Runnable onOpen, Boolean on, Function<Boolean, String> onChange) {
         LinearLayout row = new LinearLayout(context);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(ROW_DP));
@@ -183,20 +228,21 @@ final class Controls {
             toggle.setContentDescription(context.getString(title));
             toggle.setPadding(dp(16), dp(12), dp(12), dp(12));
             toggle.setOnCheckedChangeListener((view, checked) -> {
-                state.setText(checked ? R.string.on : R.string.off);
-                onChange.accept(checked);
+                state.setText(onChange.apply(checked));
             });
             row.addView(toggle);
         }
         parent.addView(row, wide());
     }
 
-    void toggle(LinearLayout parent, int label, boolean on, Consumer<Boolean> onChange) {
-        parent.addView(toggle(label, on, TITLE, STRONG, ROW_DP, EDGE_DP, onChange), wide());
+    MaterialSwitch toggle(LinearLayout parent, int label, boolean on, Consumer<Boolean> onChange) {
+        MaterialSwitch row = toggle(label, on, TITLE, STRONG, ROW_DP, EDGE_DP, onChange);
+        parent.addView(row, wide());
+        return row;
     }
 
     /** El que enciende o apaga una parte entera. */
-    void mainToggle(LinearLayout parent, int label, boolean on, Consumer<Boolean> onChange) {
+    MaterialSwitch mainToggle(LinearLayout parent, int label, boolean on, Consumer<Boolean> onChange) {
         MaterialSwitch row = toggle(label, on, STRONG_TITLE, ON_HIGHLIGHT, ROW_DP, 24, onChange);
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(color(HIGHLIGHT));
@@ -205,6 +251,7 @@ final class Controls {
         LinearLayout.LayoutParams params = wide();
         params.bottomMargin = dp(16);
         parent.addView(row, params);
+        return row;
     }
 
     private MaterialSwitch toggle(int label, boolean on, int styleAttr, int colorAttr, int height,

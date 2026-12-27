@@ -17,6 +17,7 @@ import dev.sysuitweaks.anim.Curve;
 import dev.sysuitweaks.anim.ExitEffect;
 import dev.sysuitweaks.anim.Motion;
 import dev.sysuitweaks.anim.RippleEffect;
+import dev.sysuitweaks.pill.CardLayout;
 import dev.sysuitweaks.pill.Cell;
 import dev.sysuitweaks.pill.IslandView;
 import dev.sysuitweaks.pill.Linger;
@@ -82,6 +83,36 @@ public final class Prefs {
             return style == null && rows.get(0).setting() instanceof BoolPref pref ? pref : null;
         }
 
+        /** Si está encendida, o null si no se puede apagar. */
+        Boolean isOn(Bundle b) {
+            if (style != null) return !style.get(b).name().equals("STOCK");
+            BoolPref main = main();
+            return main == null ? null : main.get(b);
+        }
+
+        /** Las que son un efecto vuelven al que tenían. */
+        void turn(SharedPreferences prefs, SharedPreferences.Editor edit, boolean on) {
+            if (style == null) edit.putInt(main().key(), on ? 1 : 0);
+            else swap(prefs, edit, "_off", on ? null : "STOCK");
+        }
+
+        /** Un efecto distinto cada vez, o el que había. */
+        void shuffle(SharedPreferences prefs, SharedPreferences.Editor edit, boolean on) {
+            swap(prefs, edit, "_last", on ? "RANDOM" : null);
+        }
+
+        /** @param next el que lo sustituye, apuntando cuál era; o null para volver a ese */
+        private void swap(SharedPreferences prefs, SharedPreferences.Editor edit, String where,
+                String next) {
+            String now = style.get(toBundle(prefs)).name();
+            if (next == null) {
+                String before = prefs.getString(style.key() + where, now);
+                edit.putString(style.key(), before.equals(now) ? style.fallback().name() : before);
+            } else if (!now.equals(next)) {
+                edit.putString(style.key() + where, now).putString(style.key(), next);
+            }
+        }
+
         /** Cómo está, en una palabra o dos. */
         String summary(Resources resources, Bundle b) {
             BoolPref main = main();
@@ -91,8 +122,7 @@ public final class Prefs {
                         .map(Look::name).orElse(R.string.look_custom));
             }
             Enum<?> now = style.get(b);
-            // En su lista lleva además una aclaración.
-            if (now.name().equals("STOCK")) return resources.getString(R.string.original);
+            if (now.name().equals("STOCK")) return resources.getString(R.string.off);
             return resources.getStringArray(style.names())[now.ordinal()];
         }
     }
@@ -424,6 +454,22 @@ public final class Prefs {
             new BoolPref("recents_line", R.string.recents_line, true);
     public static final BoolPref RECENTS_BUTTONS =
             new BoolPref("recents_buttons", R.string.recents_buttons, true);
+    public static final EnumPref<CardLayout> RECENTS_LAYOUT = new EnumPref<>(
+            "recents_layout", R.string.recents_layout, R.array.recents_layouts, CardLayout.STOCK);
+    public static final IntPref RECENTS_AMOUNT =
+            new IntPref("recents_amount", R.string.recents_amount, 50, 0, 100, 5);
+    public static final IntPref RECENTS_SIZE =
+            new IntPref("recents_size", R.string.recents_size, 100, 75, 110, 5);
+    public static final IntPref RECENTS_DIM =
+            new IntPref("recents_dim", R.string.recents_dim, 0, 0, 60, 5);
+    public static final IntPref RECENTS_BACK =
+            new IntPref("recents_back", R.string.recents_back, 100, 0, 100, 5);
+    public static final BoolPref RECENTS_SCREENSHOT =
+            new BoolPref("recents_screenshot", R.string.recents_screenshot, true);
+    public static final BoolPref RECENTS_CLEAR =
+            new BoolPref("recents_clear", R.string.recents_clear, false);
+    public static final BoolPref RECENTS_MEMORY =
+            new BoolPref("recents_memory", R.string.recents_memory, false);
 
     /** La isla, la píldora y la burbuja. La clave es de cuando solo la tenía la isla. */
     public static final BoolPref OUTLINE =
@@ -720,10 +766,19 @@ public final class Prefs {
                     new Row(DESK_THEMED, false, DESK_ENABLED::get))),
             new Section("recents", R.string.recents_title, null, List.of(
                     new Row(RECENTS_ENABLED, false, b -> true),
+                    new Row(RECENTS_LAYOUT, false, RECENTS_ENABLED::get),
+                    new Row(RECENTS_AMOUNT, false, b -> RECENTS_ENABLED.get(b)
+                            && RECENTS_LAYOUT.get(b) != CardLayout.STOCK),
+                    new Row(RECENTS_SIZE, false, RECENTS_ENABLED::get),
+                    new Row(RECENTS_DIM, false, RECENTS_ENABLED::get),
                     new Row(RECENTS_CORNERS, false, RECENTS_ENABLED::get),
                     // La línea es del estilo, y puede que no la lleve.
                     new Row(RECENTS_LINE, false, b -> RECENTS_ENABLED.get(b) && OUTLINE.get(b)),
-                    new Row(RECENTS_BUTTONS, false, RECENTS_ENABLED::get))),
+                    new Row(RECENTS_BUTTONS, false, RECENTS_ENABLED::get),
+                    new Row(RECENTS_CLEAR, false, RECENTS_ENABLED::get),
+                    new Row(RECENTS_MEMORY, false, RECENTS_ENABLED::get),
+                    new Row(RECENTS_SCREENSHOT, true, RECENTS_ENABLED::get),
+                    new Row(RECENTS_BACK, true, RECENTS_ENABLED::get))),
             // Lo que comparten todas.
             new Section("style", R.string.style, null, List.of(
                     new Row(MAIN_COLOR, false, b -> true),

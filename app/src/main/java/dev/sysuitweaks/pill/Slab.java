@@ -177,7 +177,9 @@ public final class Slab extends Drawable {
             view.setAnimationMatrix(null);
             return;
         }
-        matrix.setScale(size, size, shape.centerX(), shape.centerY());
+        // Android la aplica antes de desplazar la vista: su centro está donde se ve.
+        matrix.setScale(size, size, shape.centerX() + view.getTranslationX(),
+                shape.centerY() + view.getTranslationY());
         matrix.postTranslate(0f, missing * RISE_DP * view.getResources().getDisplayMetrics().density);
         view.setAnimationMatrix(matrix);
     }

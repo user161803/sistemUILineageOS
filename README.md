@@ -12,8 +12,9 @@ menu and the recent apps the same look:
 | Fingerprint and face | rings, hexagons, shockwave, glow, particles, confetti, spiral, random, no effect | duration, color, opacity, size, reach, amount, curve, hide the effect while holding your finger down |
 | PIN and pattern | 7 as a whole, 4 key by key, instant, random | duration, intensity, curve, key order and gap |
 
-The **Custom** exit style combines size, movement, rotation, 3D tilt and blur. Everything has a preview
-(in slow motion too), and you can always keep the original.
+The **Custom** exit style combines size, movement, rotation, 3D tilt and blur. Each of the three has a switch, and
+its page shows every style as a small moving picture, drawn with the same numbers SystemUI will use: tap one to
+play it and pick it. Turning a part off and on again brings back the one you had.
 
 ## Style
 
@@ -388,8 +389,20 @@ If one of them fails, that one goes back to Android's and the others stay.
 
 ## Recent apps
 
-Off by default, under **Home screen**, and also part of the launcher. Each of the three has its own switch.
+Off by default, under **Home screen**, and also part of the launcher. Everything in it can be chosen separately.
 
+- **Layout**: side by side, as they come; with the ones on the sides smaller; in a stack, with the older ones
+  tucked under; or around a big wheel. *How much* sets how far it goes. The card in the middle never leaves its
+  place, which is where apps shrink to and open from. The others arrive already in theirs, coming out from under
+  the first one in the stack and rolling in around the wheel, and they all leave together when you go home. The
+  app you come from is still running behind its card, and it moves with it. Tapping a card on the side brings it
+  to the middle and opens it from there. Swiping along the bottom to change apps stays as it was.
+- **Size of the cards**, from 75% to 110%. It's changed where Android measures them, so the app you leave shrinks
+  right into its card, and the buttons follow.
+- **Darken the ones on the sides**, and the **background** (in the advanced options): less of it lets more of the
+  wallpaper through.
+- **Clear all** and the **free memory**, below the cards; the screenshot button can go. With *Clear all* there, the
+  one at the end of the list goes away.
 - **Corners**: the cards take the roundness of the style. It's changed where Android decides it, so an app opens
   from its card and shrinks back into it with the same corners.
 - **Outline**: a line in the color of each app, inside its card, brighter on the one in the middle. It comes in as
@@ -398,11 +411,12 @@ Off by default, under **Home screen**, and also part of the launcher. Each of th
   really behind them as they move, rise into place one after another, and sink when you touch them. The menu of an
   app comes out from under its name like a drop, and goes back in.
 
-Where each card goes, how it moves, and which buttons and options there are is the launcher's. So it works next to
-Pixel Launcher Enhanced: that module keeps arranging and darkening the cards, and the buttons it adds (*Clear all*,
-the memory) are dressed too. It remembers the corners from the first time it sees them, so restart the launcher
-after changing them. Freeform windows in desktop mode keep Android's look. If one part fails, that one goes back to
-Android's and the others stay.
+With the cards side by side, where they go and how they move is the launcher's. So it works next to Pixel Launcher
+Enhanced: that module can keep arranging and darkening them, and the buttons it adds are dressed too. To use a
+layout from here, leave its recents style on default, or both would move the same cards. It remembers the corners
+from the first time it sees them, so restart the launcher after changing them. Tablets and rotated screens keep the
+launcher's layout, and freeform windows in desktop mode keep Android's look. If one part fails, that one goes back
+to Android's and the others stay.
 
 ## Settings
 

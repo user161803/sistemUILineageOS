@@ -9,6 +9,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 
+import com.google.android.material.materialswitch.MaterialSwitch;
+
 import java.util.List;
 import java.util.function.ToIntFunction;
 
@@ -33,6 +35,14 @@ public final class SectionActivity extends PageActivity {
     private View swatch;
     private ToIntFunction<Bundle> sampled;
     private List<Prefs.Row> shownRows = List.of();
+    /** En las de desbloqueo; null en las demás. */
+    private EffectPicker effects;
+    private MaterialSwitch effectsOn;
+    private MaterialSwitch shuffled;
+    /** Se están poniendo como están los ajustes, no al revés. */
+    private boolean matching;
+    /** Los efectos solo se mueven solos la primera vez. */
+    private boolean shown;
     private boolean slow;
     private boolean advanced;
 
@@ -42,6 +52,7 @@ public final class SectionActivity extends PageActivity {
         setTitle(section.title());
         slow = state != null && state.getBoolean("slow");
         advanced = state != null && state.getBoolean("advanced");
+        shown = state != null;
         super.onCreate(state);
         if (section.key().equals("style")) {
             picker = new StylePicker(this, () -> {
@@ -65,7 +76,7 @@ public final class SectionActivity extends PageActivity {
         sections.setOrientation(LinearLayout.VERTICAL);
         column.addView(sections, Controls.wide());
         showSection();
-        if (section.style() == null) play(); // Lo que enseña está siempre: que se vea ya.
+        play();
     }
 
     private Prefs.Section asked() {
@@ -131,13 +142,11 @@ public final class SectionActivity extends PageActivity {
         Prefs.BoolPref main = section.main();
         if (main != null) {
             make.mainToggle(sections, main.label(), main.get(now), on -> {
-                turn(main, on);
+                turn(section, on);
                 refresh();
             });
         } else if (section.style() != null) {
-            Prefs.EnumPref<?> style = section.style();
-            make.chips(make.group(sections), getResources().getStringArray(style.names()),
-                    style.get(now).ordinal(), true, which -> put(style, which));
+            showEffects(now);
         }
         looks = new LinearLayout(this);
         looks.setOrientation(LinearLayout.VERTICAL);
@@ -154,6 +163,45 @@ public final class SectionActivity extends PageActivity {
         sections.addView(rows, Controls.wide());
         showLooks();
         showRows();
+    }
+
+    /** El interruptor, todos los efectos en pequeño y, debajo, el de cada vez uno. */
+    private void showEffects(Bundle now) {
+        Prefs.EnumPref<?> style = section.style();
+        effectsOn = make.mainToggle(sections, EffectPicker.label(section), section.isOn(now), on -> {
+            if (matching) return;
+            turn(section, on);
+            refresh();
+        });
+        effects = new EffectPicker(make, style, effect -> put(style, effect.ordinal()));
+        effects.show(make.group(sections), now, !shown);
+        shown = true;
+        shuffled = make.toggle(make.group(sections), R.string.effect_random, isShuffled(now), on -> {
+            if (matching) return;
+            SharedPreferences.Editor edit = prefs.edit();
+            section.shuffle(prefs, edit, on);
+            save(edit);
+            refresh();
+        });
+    }
+
+    private boolean isShuffled(Bundle now) {
+        return section.style().get(now).name().equals("RANDOM");
+    }
+
+    /** Elegir uno también enciende la parte, y los interruptores lo tienen que decir. */
+    private void matchEffects() {
+        if (effects == null) return;
+        Bundle now = current();
+        if (effectsOn == null) {
+            effects.refresh(now);
+            return;
+        }
+        matching = true;
+        effects.refresh(now);
+        effectsOn.setChecked(section.isOn(now));
+        shuffled.setChecked(isShuffled(now));
+        matching = false;
     }
 
     /** Al volver de los estilos automáticos, su resumen puede ser otro. */
@@ -185,6 +233,7 @@ public final class SectionActivity extends PageActivity {
             TransitionManager.beginDelayedTransition(sections);
             showRows();
         }
+        matchEffects();
         showLooks(); // Retocar un estilo lo deja sin marcar.
         play();
     }
@@ -232,6 +281,15 @@ public final class SectionActivity extends PageActivity {
         if (setting == Prefs.RIPPLE_HUE || setting == Prefs.MAIN_HUE) {
             sampled = setting == Prefs.MAIN_HUE ? Prefs::mainColor : Prefs::customColor;
             swatch = make.swatch(parent, sampled.applyAsInt(now));
+        }
+        if (setting == Prefs.RECENTS_LAYOUT) {
+            effects = new EffectPicker(make, Prefs.RECENTS_LAYOUT,
+                    layout -> put(Prefs.RECENTS_LAYOUT, layout.ordinal()));
+            LinearLayout row = make.box(parent, 0);
+            make.title(row, Prefs.RECENTS_LAYOUT.label(), R.string.recents_layout_note);
+            effects.show(row, now, !shown);
+            shown = true;
+            return;
         }
         if (setting instanceof Prefs.BoolPref pref) {
             make.toggle(parent, pref.label(), pref.get(now), on -> {

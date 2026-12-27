@@ -8,20 +8,24 @@ import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Matrix;
 import android.graphics.Outline;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.ViewTreeObserver;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Member;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -37,14 +41,16 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import dev.sysuitweaks.Prefs;
 import dev.sysuitweaks.anim.Motion;
+import dev.sysuitweaks.pill.CardLayout;
 import dev.sysuitweaks.pill.CardLine;
 import dev.sysuitweaks.pill.Glide;
 import dev.sysuitweaks.pill.MenuCard;
 import dev.sysuitweaks.pill.Slab;
 
 /**
- * Las apps recientes. Dónde va cada tarjeta, cómo se mueve y qué botones hay es del launcher, o de otro
- * módulo que lo cambie: aquí solo se viste lo que haya en cada momento, sin mover ninguna tarjeta.
+ * Las apps recientes. Se viste lo que haya en cada momento, sea del launcher o de otro módulo. Las tarjetas
+ * solo se recolocan si se pide, y entonces lo nuestro se suma a lo que el launcher haya puesto: la de en
+ * medio no se mueve de su sitio, que es de donde salen y a donde vuelven las apps.
  */
 final class RecentsHook {
     private static final String QUICKSTEP = "com.android.quickstep.";
@@ -63,6 +69,24 @@ final class RecentsHook {
     /** Qué parte de lo que tarda Android en abrir el marcador tarda su muelle. */
     private static final float CHIP_PACE = 0.62f;
     private static final float DROP_DP = 40f;
+    /** Lo que tardan en irse a su sitio cuando se levanta el dedo. */
+    private static final int SETTLE_MS = 460;
+    private static final float SETTLE_BOUNCE = 0.78f;
+    /** Lo que tarda en ponerse en medio la que se ha tocado, y cuándo se da por perdida. */
+    private static final int CENTER_MS = 240;
+    private static final int GIVE_UP_MS = 900;
+    /** Lo que hay de una tarjeta a otra. */
+    private static final float STEP_DP = 16f;
+    private static final float ASIDE_FROM = 0.3f;
+    private static final float THERE = 0.02f;
+    private static final float ORDER_PX = 0.5f;
+    /** Pasar de una app a otra deslizando por abajo: aún casi enteras y ya apartadas. */
+    private static final float SWITCH_FULL = 0.6f;
+    private static final float SWITCH_DONE = 0.35f;
+    private static final float SWITCH_ASIDE = 0.02f;
+    /** Cuando el launcher las tiene apartadas del todo. */
+    private static final float AWAY = 0.98f;
+    private static final float CLOSE_PX = 1.5f;
     /** Los de Android se quedan quietos en su final, o en su principio: mueve la tarjeta. */
     private static final TimeInterpolator DONE = at -> 1f;
     private static final TimeInterpolator STILL = at -> 0f;
@@ -70,7 +94,10 @@ final class RecentsHook {
     /** Si falla una, las otras siguen. */
     private enum Part {
         CORNERS("the corners of the cards"), LINE("the outline of the cards"),
-        BUTTONS("the buttons and the app names"), MENU("the menu of an app");
+        BUTTONS("the buttons and the app names"), MENU("the menu of an app"),
+        LAYOUT("where the cards go"), SIZE("the size of the cards"),
+        EXTRAS("the buttons to choose and the free memory"), END("the button at the end of the list"),
+        BACK("the background");
 
         final String name;
 
@@ -109,6 +136,36 @@ final class RecentsHook {
     private Method menuChip;
     private Method menuOptions;
 
+    private Field gesture;
+    private Field live;
+    private Field modal;
+    private Method running;
+    private Method handles;
+    private Method redraw;
+    private Method splitting;
+    private Method grid;
+    private Method orientation;
+    private Method upright;
+    private Method snap;
+    private Method tap;
+    private Method fit;
+    private Method simulator;
+    private Method transform;
+    private Field place;
+    private Method resize;
+    private Field insets;
+    private Method clearAll;
+    private Field endButton;
+    private Field endsBefore;
+    private Method endBefore;
+    /** Cuánto las aparta el launcher para que lleguen o se vayan: a todas, y lo que ha movido cada una. */
+    private Field gone;
+    private Field slid;
+    /** La que ya está en medio y se abre de verdad. */
+    private View opening;
+    /** Lo último que se le ha pedido al launcher; 1 si como viene. */
+    private float size = 1f;
+
     void install(ClassLoader loader) {
         Class<?> recents = XposedHelpers.findClass(QUICKSTEP + "views.RecentsView", loader);
         card = XposedHelpers.findClass(QUICKSTEP + "views.TaskView", loader);
@@ -125,6 +182,11 @@ final class RecentsHook {
                 }
                 ((Mine) view.getTag(KEY)).watch();
                 guard(Part.CORNERS, RecentsHook.this::choose);
+                // Se puede haber medido antes de que llegaran los ajustes; aún se está montando.
+                view.post(() -> {
+                    size = 1f;
+                    guard(Part.SIZE, RecentsHook.this::resize);
+                });
             }
         });
         // Por separado: si una versión del launcher cambia una, las demás siguen.
@@ -132,6 +194,16 @@ final class RecentsHook {
         find(Part.LINE, () -> findCards(loader));
         find(Part.BUTTONS, () -> findChips(loader));
         find(Part.MENU, () -> findMenu(loader));
+        find(Part.LAYOUT, () -> findLayout(recents, loader));
+        find(Part.SIZE, () -> findSize(recents, loader));
+        find(Part.EXTRAS, () -> clearAll =
+                XposedHelpers.findMethodExact(recents, "dismissAllTasks", View.class));
+        find(Part.END, () -> {
+            endButton = XposedHelpers.findField(recents, "mClearAllButton");
+            endsBefore = XposedHelpers.findField(recents, "mDisallowScrollToClearAll");
+            endBefore = XposedHelpers.findMethodExact(recents, "setDisallowScrollToClearAll", boolean.class);
+        });
+        find(Part.BACK, () -> findBack(loader));
         Main.onSettingsChanged(this::apply);
     }
 
@@ -168,6 +240,9 @@ final class RecentsHook {
         if (broken.contains(part) || !Prefs.RECENTS_ENABLED.get(settings)) return false;
         return switch (part) {
             case CORNERS -> Prefs.RECENTS_CORNERS.get(settings);
+            case LAYOUT -> Prefs.RECENTS_LAYOUT.get(settings) != CardLayout.STOCK;
+            case SIZE, EXTRAS, BACK -> true;
+            case END -> Prefs.RECENTS_CLEAR.get(settings);
             case LINE -> Prefs.OUTLINE.get(settings) && Prefs.RECENTS_LINE.get(settings);
             case BUTTONS, MENU -> Prefs.RECENTS_BUTTONS.get(settings);
         };
@@ -177,6 +252,7 @@ final class RecentsHook {
         settings = Main.prefs();
         if (broken.contains(Part.CORNERS)) corner = 0f;
         else guard(Part.CORNERS, this::choose);
+        guard(Part.SIZE, this::resize);
         for (Mine mine : List.copyOf(all)) mine.dress();
     }
 
@@ -249,6 +325,167 @@ final class RecentsHook {
         }
     }
 
+    // --- colocación ---
+
+    private void findLayout(Class<?> recents, ClassLoader loader) {
+        gesture = XposedHelpers.findField(recents, "mActiveGestureGroupedTaskInfo");
+        live = XposedHelpers.findField(recents, "mEnableDrawingLiveTile");
+        modal = XposedHelpers.findField(recents, "mTaskModalness");
+        fullscreen = XposedHelpers.findField(card, "fullscreenProgress");
+        gone = XposedHelpers.findField(recents, "mAdjacentPageHorizontalOffset");
+        slid = XposedHelpers.findField(card, "taskOffsetTranslationX");
+        running = XposedHelpers.findMethodExact(recents, "getRunningTaskView");
+        handles = XposedHelpers.findMethodExact(recents, "getRemoteTargetHandles");
+        redraw = XposedHelpers.findMethodExact(recents, "redrawLiveTile");
+        splitting = XposedHelpers.findMethodExact(recents, "isSplitSelectionActive");
+        grid = XposedHelpers.findMethodExact(recents, "showAsGrid");
+        orientation = XposedHelpers.findMethodExact(recents, "getPagedOrientationHandler");
+        upright = XposedHelpers.findMethodExact(orientation.getReturnType(), "isLayoutNaturalToLauncher");
+        snap = XposedHelpers.findMethodExact(XposedHelpers.findClass("com.android.launcher3.PagedView", loader),
+                "snapToPage", int.class, int.class);
+        fit = XposedHelpers.findMethodExact(card, "updateFullscreenParams");
+        Class<?> handle = XposedHelpers.findClass(
+                QUICKSTEP + "RemoteTargetGluer$RemoteTargetHandle", loader);
+        simulator = XposedHelpers.findMethodExact(handle, "getTaskViewSimulator");
+        Class<?> simulates = XposedHelpers.findClass(QUICKSTEP + "util.TaskViewSimulator", loader);
+        transform = XposedHelpers.findMethodExact(simulates, "setTaskRectTransform", Matrix.class);
+        place = XposedHelpers.findField(simulates, "mFullTaskSize");
+        tap = XposedHelpers.findMethodExact(card, "onClick");
+        XposedBridge.hookMethod(tap, new XC_MethodHook() {
+            @Override
+            protected void beforeHookedMethod(MethodHookParam param) {
+                View view = (View) param.thisObject;
+                if (view == opening || !isOn(Part.LAYOUT)) return;
+                guard(Part.LAYOUT, () -> {
+                    if (view.getParent() instanceof ViewGroup parent
+                            && parent.getTag(KEY) instanceof Mine mine && mine.centers(view)) {
+                        param.setResult(null);
+                    }
+                });
+            }
+        });
+    }
+
+    /** Lo que ha puesto el launcher en una tarjeta, y lo que hemos dejado nosotros. */
+    private static final class Spot {
+        final CardLayout.Place place = new CardLayout.Place();
+        /** Lo del launcher. */
+        float x;
+        float y;
+        float scale = 1f;
+        /** Lo último que hemos escrito. Si ahora hay otra cosa, es que el launcher la ha movido. */
+        float ownX = Float.NaN;
+        float ownY = Float.NaN;
+        float ownScale = Float.NaN;
+        /** A cuántas tarjetas está de la de en medio. */
+        float away;
+
+        void read(View view) {
+            if (view.getTranslationX() != ownX) x = view.getTranslationX();
+            if (view.getTranslationY() != ownY) y = view.getTranslationY();
+            if (view.getScaleX() != ownScale) scale = view.getScaleX();
+        }
+
+        /** @return si ha cambiado de tamaño */
+        boolean write(View view) {
+            // Desde el centro, aunque el launcher la encoja desde otro punto.
+            float less = 1f - place.scale;
+            float moveX = x + place.x + less * (view.getWidth() / 2f - view.getPivotX()) * scale;
+            float moveY = y + place.y + less * (view.getHeight() / 2f - view.getPivotY()) * scale;
+            float size = scale * place.scale;
+            if (view.getTranslationX() != moveX) view.setTranslationX(moveX);
+            if (view.getTranslationY() != moveY) view.setTranslationY(moveY);
+            if (view.getRotation() != place.turn) view.setRotation(place.turn);
+            float order = place.order * ORDER_PX;
+            if (view.getTranslationZ() != order) view.setTranslationZ(order);
+            if (view.getTransitionAlpha() != place.seen) view.setTransitionAlpha(place.seen);
+            ownX = view.getTranslationX();
+            ownY = view.getTranslationY();
+            boolean resized = view.getScaleX() != size;
+            if (resized) {
+                view.setScaleX(size);
+                view.setScaleY(size);
+            }
+            ownScale = view.getScaleX();
+            return resized;
+        }
+    }
+
+    // --- tamaño, fondo ---
+
+    private void findSize(Class<?> recents, ClassLoader loader) {
+        resize = XposedHelpers.findMethodExact(recents, "setInsets", Rect.class);
+        insets = XposedHelpers.findField(recents, "mInsets");
+        // De aquí lo saca todo el mundo: la tarjeta, los botones y la app que se encoge hasta ella.
+        XposedBridge.hookAllMethods(XposedHelpers.findClass(QUICKSTEP + "BaseContainerInterface", loader),
+                "calculateTaskSize", new XC_MethodHook() {
+                    @Override
+                    protected void afterHookedMethod(MethodHookParam param) {
+                        guard(Part.SIZE, () -> {
+                            float part = wantedSize();
+                            if (part == 1f) return;
+                            for (Object arg : param.args) {
+                                if (!(arg instanceof Rect rect)) continue;
+                                rect.inset(Math.round(rect.width() * (1f - part) / 2f),
+                                        Math.round(rect.height() * (1f - part) / 2f));
+                            }
+                        });
+                    }
+                });
+    }
+
+    private float wantedSize() {
+        return Prefs.RECENTS_ENABLED.get(settings) ? Prefs.RECENTS_SIZE.percent(settings) : 1f;
+    }
+
+    /** El launcher solo lo mide al montarse, o cuando cambian los bordes de la pantalla. */
+    private void resize() throws ReflectiveOperationException {
+        float now = wantedSize();
+        if (now == size) return;
+        size = now;
+        for (Mine mine : List.copyOf(all)) {
+            if (actions.get(mine.recents) == null) continue;
+            resize.invoke(mine.recents, new Rect((Rect) insets.get(mine.recents)));
+            mine.recents.requestLayout();
+        }
+    }
+
+    private void findBack(ClassLoader loader) {
+        Class<?> state = XposedHelpers.findClass("com.android.launcher3.uioverrides.states.OverviewState", loader);
+        // Es tan corto que quien lo llama puede llevar dentro una copia, que no se enteraría.
+        unfold(loader, "com.android.launcher3.WorkspaceStateTransitionAnimation", "setScrim");
+        unfold(loader, QUICKSTEP + "LauncherActivityInterface", "getOverviewScrimColorForState");
+        XposedBridge.hookAllMethods(state, "getWorkspaceScrimColor", new XC_MethodHook() {
+            @Override
+            protected void afterHookedMethod(MethodHookParam param) {
+                guard(Part.BACK, () -> {
+                    float part = Prefs.RECENTS_BACK.percent(settings);
+                    if (part >= 1f || !Prefs.RECENTS_ENABLED.get(settings)) return;
+                    Object colors = param.getResult();
+                    int back = XposedHelpers.getIntField(colors, "backgroundColor");
+                    int front = XposedHelpers.getIntField(colors, "foregroundColor");
+                    param.setResult(XposedHelpers.newInstance(colors.getClass(),
+                            Color.argb(Math.round(Color.alpha(back) * part), Color.red(back),
+                                    Color.green(back), Color.blue(back)), front));
+                });
+            }
+        });
+    }
+
+    private static void unfold(ClassLoader loader, String type, String name) {
+        Class<?> where = XposedHelpers.findClassIfExists(type, loader);
+        if (where == null) return;
+        for (Method method : where.getDeclaredMethods()) {
+            if (!method.getName().equals(name)) continue;
+            try {
+                // No está en la API de siempre, pero sí en los marcos de ahora.
+                XposedBridge.class.getMethod("deoptimizeMethod", Member.class).invoke(null, method);
+            } catch (ReflectiveOperationException e) {
+                return; // Sin ella, como mucho el fondo sigue siendo el de Android.
+            }
+        }
+    }
+
     // --- marcadores y botones ---
 
     private void findChips(ClassLoader loader) {
@@ -283,6 +520,22 @@ final class RecentsHook {
     private final class Mine implements ViewTreeObserver.OnPreDrawListener {
         final ViewGroup recents;
         private final Map<View, List<App>> cards = new WeakHashMap<>();
+        private final Map<View, Spot> spots = new WeakHashMap<>();
+        /** Cuánto manda la colocación elegida; y en la tarjeta de la app que lleva el dedo, que va con él. */
+        private final Glide force;
+        private final Glide loose;
+        private final Matrix matrix = new Matrix();
+        private final Matrix lastMatrix = new Matrix();
+        /** A quién se le ha dado la matriz. */
+        private Object[] followed;
+        private boolean settled;
+        private boolean switching;
+        /** Si el launcher ya no llega al botón del final. */
+        private boolean shortened;
+        /** La que se ha tocado y viene hacia el centro. */
+        private View bringing;
+        private long until;
+        private Extras extras;
         /** Por orden, que aparecen uno detrás de otro. */
         private final Map<View, Stock> dressed = new LinkedHashMap<>();
         private final Rect rect = new Rect();
@@ -295,6 +548,8 @@ final class RecentsHook {
 
         Mine(ViewGroup recents) {
             this.recents = recents;
+            force = Glide.fraction(recents::invalidate);
+            loose = Glide.fraction(recents::invalidate);
         }
 
         float dp(float value) {
@@ -314,7 +569,7 @@ final class RecentsHook {
             for (List<App> apps : cards.values()) {
                 for (App app : apps) {
                     if (app.line == null) continue;
-                    if (isOn(Part.LINE)) {
+                    if (isOn(Part.LINE) || shades()) {
                         app.line.dress(settings);
                     } else {
                         ((ViewGroup) app.thumb).getOverlay().remove(app.line);
@@ -336,8 +591,22 @@ final class RecentsHook {
             if (now || open) {
                 coming = 0;
                 looked = false;
+                if (!now) force.set(0f);
+                if (isOn(Part.LAYOUT) || !spots.isEmpty()) {
+                    if (broken.contains(Part.LAYOUT)) giveBack();
+                    else guard(Part.LAYOUT, () -> layout(now));
+                }
                 guard(Part.CORNERS, this::corners);
-                if (isOn(Part.LINE)) guard(Part.LINE, this::lines);
+                if (isOn(Part.LINE) || shades()) guard(Part.LINE, this::lines);
+                if (isOn(Part.EXTRAS) || extras != null) {
+                    guard(Part.EXTRAS, this::extras);
+                    if (broken.contains(Part.EXTRAS)) dropExtras();
+                }
+                boolean ends = isOn(Part.END) && extras != null;
+                if (ends || shortened) {
+                    guard(Part.END, () -> end(ends));
+                    if (broken.contains(Part.END) && shortened) lengthen();
+                }
                 if (isOn(Part.BUTTONS)) guard(Part.BUTTONS, this::buttons);
             }
             open = now;
@@ -375,6 +644,216 @@ final class RecentsHook {
                     && view.getVisibility() == View.VISIBLE;
         }
 
+        // --- dónde va cada una ---
+
+        private void layout(boolean seen) throws ReflectiveOperationException {
+            boolean on = isOn(Part.LAYOUT);
+            // Desde el primer fotograma, para que no se vean ir a su sitio.
+            boolean first = seen && !open;
+            boolean carried = gesture.get(recents) != null;
+            float out = gone.getFloat(recents);
+            View app = (View) running.invoke(recents);
+            boolean mirrored = recents.getResources().getConfiguration().getLayoutDirection()
+                    == View.LAYOUT_DIRECTION_RTL;
+            float middle = (recents.getPaddingLeft() + recents.getWidth() - recents.getPaddingRight()) / 2f
+                    + recents.getScrollX();
+            float aside = app == null || app.getWidth() == 0 ? 0f : Math.abs(app.getLeft()
+                    + app.getWidth() / 2f - middle) / (app.getWidth() + dp(STEP_DP));
+            float whole = app == null ? 0f : fullscreen.getFloat(app);
+            // De una app a otra, una al lado de la otra: entonces lo que se ve es eso, no las recientes.
+            // Subiendo el dedo no, aunque se tuerza.
+            float up = 1f - whole;
+            boolean switched = switching;
+            if (carried && whole > SWITCH_FULL && aside > Math.max(SWITCH_ASIDE, up)) switching = true;
+            else if (!seen || whole < SWITCH_DONE || up > 2f * aside) switching = false;
+            boolean settle = on && seen && !switching
+                    && !(boolean) splitting.invoke(recents) && !(boolean) grid.invoke(recents)
+                    && (boolean) upright.invoke(orientation.invoke(recents));
+            Motion motion = Prefs.MOTION.get(settings);
+            if (first) {
+                settled = settle;
+                force.set(settle ? 1f : 0f);
+                loose.set(carried ? 0f : 1f);
+            } else if (settle != settled) {
+                settled = settle;
+                // Las tapa la app, o el launcher aún no las ha sacado.
+                if (out > AWAY || switching && !switched) force.set(settle ? 1f : 0f);
+                else if (settle) force.bounceTo(1f, SETTLE_MS * motion.pace(), motion.damping(SETTLE_BOUNCE));
+                else force.springTo(0f, SETTLE_MS / 2f);
+            }
+            if (carried) loose.set(0f);
+            else loose.bounceTo(1f, SETTLE_MS * motion.pace(), motion.damping(SETTLE_BOUNCE));
+            CardLayout layout = Prefs.RECENTS_LAYOUT.get(settings);
+            float amount = Prefs.RECENTS_AMOUNT.percent(settings);
+            float part = force.get() * (1f - modal.getFloat(recents));
+            for (int i = 0; i < recents.getChildCount(); i++) {
+                View view = recents.getChildAt(i);
+                if (!card.isInstance(view) || view.getWidth() == 0) continue;
+                Spot spot = spots.computeIfAbsent(view, one -> new Spot());
+                spot.read(view);
+                float step = view.getWidth() + dp(STEP_DP);
+                // Lo que la aparta al llegar o al irse no la cambia de sitio: se va entera, como esté.
+                float slide = slid.getFloat(view);
+                float x = view.getLeft() + spot.x - slide + view.getWidth() / 2f - middle;
+                // Un redondeo no la mueve de en medio.
+                spot.away = Math.abs(x) < CLOSE_PX ? 0f : (mirrored ? -x : x) / step;
+                spot.place.gone = out;
+                spot.place.slide = slide;
+                spot.place.beside = carried && view != app;
+                layout.place(spot.away, view.getWidth(), view.getHeight(), step, amount, mirrored ? 1 : -1,
+                        view == app ? part * loose.get() : part, spot.place);
+                if (spot.write(view)) fit.invoke(view);
+            }
+            follow();
+            bring();
+            // Con todo en su sitio y la opción apagada, no queda nada que hacer.
+            if (!on && force.get() == 0f && !force.isMoving()) giveBack();
+        }
+
+        /** La app de la que se viene se ve de verdad, por debajo del launcher: que vaya con su tarjeta. */
+        private void follow() throws ReflectiveOperationException {
+            View view = live.getBoolean(recents) ? (View) running.invoke(recents) : null;
+            Spot spot = view == null ? null : spots.get(view);
+            // Mientras la lleva el dedo la coloca quien sigue al dedo.
+            Object[] now = spot == null || gesture.get(recents) != null ? null
+                    : (Object[]) handles.invoke(recents);
+            if (now == null) {
+                followed = null;
+                return;
+            }
+            CardLayout.Place at = spot.place;
+            matrix.reset();
+            for (Object handle : now) {
+                Object simulates = simulator.invoke(handle);
+                Rect rect = (Rect) place.get(simulates);
+                matrix.setScale(at.scale, at.scale, rect.exactCenterX(), rect.exactCenterY());
+                matrix.postRotate(at.turn, rect.exactCenterX(), rect.exactCenterY());
+                matrix.postTranslate(at.x, at.y);
+            }
+            if (now == followed && matrix.equals(lastMatrix)) return;
+            // Una que acaba de llegar y no hay que mover se queda como está.
+            if (now != followed && matrix.isIdentity()) return;
+            followed = now;
+            lastMatrix.set(matrix);
+            for (Object handle : now) {
+                transform.invoke(simulator.invoke(handle),
+                        matrix.isIdentity() ? null : new Matrix(matrix));
+            }
+            redraw.invoke(recents);
+        }
+
+        /** Las apps se abren desde el centro: la de un lado va antes allí. */
+        boolean centers(View view) throws ReflectiveOperationException {
+            Spot spot = spots.get(view);
+            if (spot == null || force.get() < 0.5f || Math.abs(spot.away) < ASIDE_FROM) return false;
+            bringing = view;
+            until = SystemClock.uptimeMillis() + GIVE_UP_MS;
+            snap.invoke(recents, recents.indexOfChild(view), CENTER_MS);
+            recents.invalidate();
+            return true;
+        }
+
+        private void bring() throws ReflectiveOperationException {
+            View view = bringing;
+            if (view == null) return;
+            Spot spot = spots.get(view);
+            if (spot == null || view.getParent() != recents || SystemClock.uptimeMillis() > until) {
+                bringing = null;
+            } else if (Math.abs(spot.away) < THERE) {
+                bringing = null;
+                // Fuera de aquí, que abrirla cambia medio launcher.
+                recents.post(() -> guard(Part.LAYOUT, () -> {
+                    opening = view;
+                    try {
+                        tap.invoke(view);
+                    } finally {
+                        opening = null;
+                    }
+                }));
+            } else {
+                recents.postInvalidateOnAnimation();
+            }
+        }
+
+        /** Cada tarjeta, a donde la tenía el launcher. */
+        private void giveBack() {
+            for (Map.Entry<View, Spot> one : spots.entrySet()) {
+                Spot spot = one.getValue();
+                View view = one.getKey();
+                if (view == null) continue;
+                spot.read(view);
+                spot.place.gone = spot.place.slide = 0f;
+                spot.place.beside = false;
+                CardLayout.STOCK.place(0f, 1f, 1f, 1f, 0f, -1, 1f, spot.place);
+                spot.write(view);
+            }
+            spots.clear();
+            force.set(0f);
+            settled = false;
+            switching = false;
+            bringing = null;
+            if (followed == null) return;
+            Object[] last = followed;
+            followed = null;
+            try {
+                for (Object handle : last) transform.invoke(simulator.invoke(handle), (Object) null);
+                redraw.invoke(recents);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                Main.log("the live card in recent apps couldn't go back", e);
+            }
+        }
+
+        private void extras() throws ReflectiveOperationException {
+            ViewGroup below = (ViewGroup) actions.get(recents);
+            if (extras == null && below != null) extras = Extras.in(recents, below, clearAll);
+            if (extras != null) extras.follow(settings);
+        }
+
+        /** Con el nuestro debajo, el del final sobra: la lista acaba en la última app. */
+        private void end(boolean ends) throws ReflectiveOperationException {
+            if (!ends) {
+                lengthen();
+                return;
+            }
+            shortened = true;
+            // El launcher lo decide de nuevo cada vez que se abren.
+            if (!endsBefore.getBoolean(recents)) endBefore.invoke(recents, true);
+            View button = (View) endButton.get(recents);
+            if (button.getVisibility() == View.VISIBLE) button.setVisibility(View.INVISIBLE);
+        }
+
+        private void lengthen() {
+            shortened = false;
+            try {
+                ((View) endButton.get(recents)).setVisibility(View.VISIBLE);
+                endBefore.invoke(recents, false);
+            } catch (ReflectiveOperationException | RuntimeException e) {
+                Main.log("the button at the end of the recent apps couldn't come back", e);
+            }
+        }
+
+        /** Los botones, como los tenía el launcher. */
+        private void dropExtras() {
+            Extras last = extras;
+            extras = null;
+            if (last != null) last.follow(Bundle.EMPTY);
+        }
+
+        /** Si alguna tarjeta va más oscura. */
+        private boolean shades() {
+            return !broken.contains(Part.LINE) && Prefs.RECENTS_ENABLED.get(settings)
+                    && (Prefs.RECENTS_DIM.get(settings) > 0 || isOn(Part.LAYOUT));
+        }
+
+        /** @param in cuánto se ha encogido ya */
+        private float shade(View view, float in) {
+            float away = in * Math.min(1f, (1f - middle(view)) / (1f - ASIDE));
+            Spot spot = spots.get(view);
+            // En el montón están debajo desde el principio, y también mientras se abre la de encima.
+            float under = spot == null ? 0f : spot.place.shade;
+            return 1f - (1f - under) * (1f - away * Prefs.RECENTS_DIM.percent(settings));
+        }
+
         private void corners() throws ReflectiveOperationException {
             for (int i = 0; i < recents.getChildCount(); i++) {
                 View view = recents.getChildAt(i);
@@ -386,9 +865,11 @@ final class RecentsHook {
             for (int i = 0; i < recents.getChildCount(); i++) {
                 View view = recents.getChildAt(i);
                 if (!isCard(view)) continue;
-                float shown = (1f - fullscreen.getFloat(view)) * middle(view);
+                float in = 1f - fullscreen.getFloat(view);
+                float shown = isOn(Part.LINE) ? in * middle(view) : 0f;
+                float shade = shades() ? shade(view, in) : 0f;
                 for (App app : apps(view)) {
-                    if (app.thumb != null) line(app, shown);
+                    if (app.thumb != null) line(app, shown, shade);
                 }
             }
         }
@@ -396,10 +877,16 @@ final class RecentsHook {
         /** 1 en la tarjeta de en medio, y menos en las otras. */
         private float middle(View view) {
             if (view.getWidth() == 0 || view.getHeight() == 0) return 0f;
+            Spot spot = spots.get(view);
+            if (spot != null) return near(Math.abs(spot.away));
             float x = view.getLeft() + view.getTranslationX() + view.getWidth() / 2f - recents.getScrollX();
             float y = view.getTop() + view.getTranslationY() + view.getHeight() / 2f - recents.getScrollY();
             float away = Math.max(Math.abs(x - recents.getWidth() / 2f) / view.getWidth(),
                     Math.abs(y - recents.getHeight() / 2f) / view.getHeight());
+            return near(away);
+        }
+
+        private float near(float away) {
             float part = Math.max(0f, Math.min(1f, (away - NEAR) / (1f - NEAR)));
             return 1f - (1f - ASIDE) * part;
         }
@@ -422,7 +909,7 @@ final class RecentsHook {
             }
         }
 
-        private void line(App app, float shown) throws ReflectiveOperationException {
+        private void line(App app, float shown, float shade) throws ReflectiveOperationException {
             if (app.line == null) {
                 app.line = new CardLine(app.thumb);
                 app.line.dress(settings);
@@ -436,7 +923,7 @@ final class RecentsHook {
                     / thumbScaleX.getFloat(app.thumb);
             app.line.follow(bounds == null ? 0f : bounds.left, bounds == null ? 0f : bounds.top,
                     bounds == null ? app.thumb.getWidth() : bounds.right,
-                    bounds == null ? app.thumb.getHeight() : bounds.bottom, round, shown);
+                    bounds == null ? app.thumb.getHeight() : bounds.bottom, round, shown, shade);
         }
 
         private void buttons() throws ReflectiveOperationException {
@@ -477,7 +964,11 @@ final class RecentsHook {
                 ColorStateList text = button.getTextColors();
                 ColorStateList icon = button.getCompoundDrawableTintList();
                 Slab slab = new Slab(button);
+                // Mientras aparece la fila, los que suben desde debajo de ella no se cortan.
+                View row = button.getParent() instanceof LinearLayout parent ? parent : null;
+                if (row != null) row.forceHasOverlappingRendering(false);
                 dressed.put(button, new Stock(slab, () -> {
+                    if (row != null) row.forceHasOverlappingRendering(true);
                     button.setBackground(back);
                     button.setTextColor(text);
                     button.setCompoundDrawableTintList(icon);

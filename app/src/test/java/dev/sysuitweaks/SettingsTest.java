@@ -24,6 +24,8 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.RadioButton;
 
+import com.google.android.material.materialswitch.MaterialSwitch;
+
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -48,10 +50,12 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
+import dev.sysuitweaks.anim.BouncerEffect;
 import dev.sysuitweaks.anim.Curve;
 import dev.sysuitweaks.anim.ExitEffect;
 import dev.sysuitweaks.anim.Motion;
 import dev.sysuitweaks.anim.Pose;
+import dev.sysuitweaks.pill.CardLayout;
 import dev.sysuitweaks.pill.IslandView;
 
 
@@ -511,7 +515,7 @@ public class SettingsTest extends InSettings {
             assertEquals(key, section.title(), info.labelRes);
             assertEquals(key, SettingsProvider.URI.toString(),
                     data.getString("com.android.settings.summary_uri"));
-            assertEquals(key, section.main() != null,
+            assertEquals(key, section.isOn(new Bundle()) != null,
                     data.containsKey("com.android.settings.switch_uri"));
             SectionActivity opened = Robolectric.buildActivity(SectionActivity.class,
                     new Intent().setComponent(new ComponentName(context, info.name)))
@@ -551,7 +555,20 @@ public class SettingsTest extends InSettings {
 
         // Lo que no existe, o no se enciende, no cambia nada ni rompe a quien pregunta.
         assertNull(ask("nada", SettingsProvider.METHOD_IS_ON));
-        assertTrue(ask("exit", SettingsProvider.METHOD_IS_ON).isEmpty());
+        assertTrue(ask("style", SettingsProvider.METHOD_IS_ON).isEmpty());
+        // Un efecto se apaga y, al volver, es el que era.
+        SettingsProvider.prefs(context).edit()
+                .putString(Prefs.EXIT_STYLE.key(), ExitEffect.TILT.name()).commit();
+        Bundle exit = entry("exit");
+        exit.putBoolean(SettingsProvider.ENTRY_ON, false);
+        call(SettingsProvider.METHOD_TURN, exit);
+        assertFalse(ask("exit", SettingsProvider.METHOD_IS_ON).getBoolean(SettingsProvider.ENTRY_ON));
+        assertEquals("Off", ask("exit", SettingsProvider.METHOD_SUMMARY)
+                .getString(SettingsProvider.ENTRY_SUMMARY));
+        exit.putBoolean(SettingsProvider.ENTRY_ON, true);
+        call(SettingsProvider.METHOD_TURN, exit);
+        assertEquals("Fall back", ask("exit", SettingsProvider.METHOD_SUMMARY)
+                .getString(SettingsProvider.ENTRY_SUMMARY));
     }
 
     private static Bundle ask(String key, String method) {
@@ -567,6 +584,89 @@ public class SettingsTest extends InSettings {
     private static Bundle call(String method, Bundle extras) {
         return RuntimeEnvironment.getApplication().getContentResolver().call(SettingsProvider.URI,
                 method, SettingsProvider.URI + "/" + method, extras);
+    }
+
+    /** Todos los efectos se ven y se eligen, y ninguno se queda fuera de la página. */
+    @Test
+    public void effectsAreAllOnThePage() {
+        for (String key : List.of("exit", "ripple", "bouncer")) {
+            Prefs.Section section = Prefs.section(key);
+            List<String> shown = new ArrayList<>(List.of("STOCK", "RANDOM"));
+            for (var family : EffectPicker.families(section.style())) {
+                family.effects().forEach(effect -> shown.add(effect.name()));
+            }
+            List<String> all = new ArrayList<>();
+            for (Enum<?> effect : section.style().values()) all.add(effect.name());
+            Collections.sort(shown);
+            Collections.sort(all);
+            assertEquals(all, shown);
+        }
+    }
+
+    @Test
+    public void effects_pickTurnOffAndShuffle() {
+        SectionActivity page = section("bouncer", false);
+        List<EffectTile> tiles = views(page, EffectTile.class);
+        assertEquals(12, tiles.size());
+        assertEquals("Cascade", chosen(tiles));
+        List<MaterialSwitch> switches = views(page, MaterialSwitch.class);
+        MaterialSwitch main = switches.get(0);
+        MaterialSwitch shuffle = switches.get(1);
+        assertTrue(main.isChecked());
+
+        tiles.get(4).performClick(); // Tocar uno lo pone.
+        assertEquals("Swirl", chosen(tiles));
+        assertEquals(BouncerEffect.SPIN, Prefs.BOUNCER_STYLE.get(saved(page)));
+
+        main.performClick();
+        assertEquals("", chosen(tiles));
+        assertEquals(BouncerEffect.STOCK, Prefs.BOUNCER_STYLE.get(saved(page)));
+        main.performClick(); // Vuelve al que estaba.
+        assertEquals("Swirl", chosen(tiles));
+
+        shuffle.performClick();
+        assertEquals("", chosen(tiles));
+        assertEquals(BouncerEffect.RANDOM, Prefs.BOUNCER_STYLE.get(saved(page)));
+        main.performClick(); // Apagada tampoco hay uno distinto cada vez.
+        assertFalse(shuffle.isChecked());
+        main.performClick();
+        assertTrue(shuffle.isChecked());
+        shuffle.performClick();
+        assertEquals("Swirl", chosen(tiles));
+
+        main.performClick();
+        tiles.get(0).performClick(); // Elegir uno la enciende.
+        assertTrue(main.isChecked());
+        assertEquals("Zoom in", chosen(tiles));
+        page.finish();
+    }
+
+    /** Las colocaciones se eligen viéndolas, y al elegir una aparece cuánto. */
+    @Test
+    public void recents_layoutIsChosenByLooking() {
+        SettingsProvider.prefs(RuntimeEnvironment.getApplication()).edit()
+                .putInt(Prefs.RECENTS_ENABLED.key(), 1).commit();
+        SectionActivity page = section("recents", false);
+        assertEquals("Side by side", chosen(views(page, EffectTile.class)));
+        assertFalse(texts(page).contains("How much: 50%"));
+        views(page, EffectTile.class).get(2).performClick();
+        assertEquals(CardLayout.STACK, Prefs.RECENTS_LAYOUT.get(saved(page)));
+        assertTrue(texts(page).contains("How much: 50%"));
+        List<EffectTile> tiles = views(page, EffectTile.class);
+        assertEquals("Stack", chosen(tiles));
+        tiles.get(3).performClick();
+        assertEquals("Wheel", chosen(tiles));
+        page.finish();
+    }
+
+    private static Bundle saved(Activity page) {
+        return Prefs.toBundle(SettingsProvider.prefs(page));
+    }
+
+    private static String chosen(List<EffectTile> tiles) {
+        return tiles.stream().filter(View::isSelected)
+                .map(tile -> tile.getContentDescription().toString())
+                .collect(java.util.stream.Collectors.joining(", "));
     }
 
     /** Lo que se cambia en una página se ve al volver a la portada. */

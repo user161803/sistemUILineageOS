@@ -27,6 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import dev.sysuitweaks.anim.Motion;
+import dev.sysuitweaks.pill.CardLayout;
 import dev.sysuitweaks.pill.CardLine;
 import dev.sysuitweaks.pill.Glide;
 import dev.sysuitweaks.pill.MenuCard;
@@ -58,10 +59,13 @@ final class RecentsPreview extends FrameLayout implements ViewTreeObserver.OnPre
     private final List<Card> cards = new ArrayList<>();
     private final List<TextView> buttons = new ArrayList<>();
     private final LinearLayout below;
+    private final TextView memory;
+    private final CardLayout.Place place = new CardLayout.Place();
     private final TextView chip;
     private final LinearLayout menu;
     private final List<View> rows = new ArrayList<>();
     private final Rect rect = new Rect();
+    private final float[] corner = new float[2];
     private final RectF from = new RectF();
     private final Path cover = new Path();
     private Bundle settings = Bundle.EMPTY;
@@ -111,16 +115,22 @@ final class RecentsPreview extends FrameLayout implements ViewTreeObserver.OnPre
     RecentsPreview(Context context) {
         super(context);
         setClipChildren(false);
-        for (int color : new int[] {SampleDesk.COLORS[1], SampleDesk.COLORS[0], SampleDesk.COLORS[2]}) {
+        for (int color : new int[] {SampleDesk.COLORS[1], SampleDesk.COLORS[0], SampleDesk.COLORS[2],
+                SampleDesk.COLORS[3]}) {
             Card card = new Card(context, color);
             cards.add(card);
             addView(card, new LayoutParams(1, 1));
         }
         below = new LinearLayout(context);
         below.setClipChildren(false);
+        below.forceHasOverlappingRendering(false);
         button(R.string.sample_recents_screenshot);
         button(R.string.sample_recents_clear);
         addView(below, new LayoutParams(LayoutParams.WRAP_CONTENT, Math.round(dp(40))));
+        memory = text(R.string.sample_recents_memory);
+        memory.setPadding(Math.round(dp(14)), 0, Math.round(dp(14)), 0);
+        memory.setGravity(Gravity.CENTER);
+        addView(memory, new LayoutParams(LayoutParams.WRAP_CONTENT, Math.round(dp(28))));
         chip = text(R.string.sample_recents_app);
         chip.setPadding(Math.round(dp(9)), 0, 0, 0);
         icon(chip, dot(SampleDesk.COLORS[1]), 20, 8);
@@ -210,7 +220,9 @@ final class RecentsPreview extends FrameLayout implements ViewTreeObserver.OnPre
         int height = Math.round(CARD * getHeight());
         for (Card card : cards) card.layout(0, 0, width, height);
         below.setTranslationX((getWidth() - below.getWidth()) / 2f);
-        below.setTranslationY((TOP + CARD) * getHeight() + dp(22));
+        below.setTranslationY((TOP + CARD) * getHeight() + dp(16));
+        memory.setTranslationX((getWidth() - memory.getWidth()) / 2f);
+        memory.setTranslationY(below.getTranslationY() + dp(47));
         arrange();
     }
 
@@ -218,31 +230,57 @@ final class RecentsPreview extends FrameLayout implements ViewTreeObserver.OnPre
     private void arrange() {
         if (getWidth() == 0) return;
         float in = shrunk.get();
-        float width = CARD * getWidth();
+        // La de verdad se mide entera: aquí se encoge desde el centro.
+        float size = CARD * Prefs.RECENTS_SIZE.percent(settings);
+        float width = size * getWidth();
+        float height = size * getHeight();
+        float step = width + dp(GAP_DP);
         float small = Prefs.RECENTS_CORNERS.get(settings)
                 ? dp(CORNER_DP * Prefs.PILL_CORNERS.percent(settings)) : dp(STOCK_CORNER_DP);
         // Es una pantalla más pequeña que la de verdad.
         small *= CARD;
+        CardLayout layout = Prefs.RECENTS_LAYOUT.get(settings);
+        float amount = Prefs.RECENTS_AMOUNT.percent(settings);
         for (int i = 0; i < cards.size(); i++) {
             Card card = cards.get(i);
-            float away = i - page.get();
-            float scale = (1f + (CARD - 1f) * in) / CARD;
-            float middle = getWidth() / 2f + away * (width + dp(GAP_DP)) * scale;
-            float top = TOP * getHeight() * in;
-            card.setPivotX(0f);
-            card.setPivotY(0f);
+            // Las de antes, a la izquierda.
+            float away = page.get() - i;
+            // Llegan con la que se encoge, cada una ya en su sitio.
+            place.gone = 1f - in;
+            place.beside = i > 0;
+            place.slide = i > 0 ? -place.gone * (getWidth() - width) / 2f : 0f;
+            layout.place(away, width, height, step, amount, -1, 1f, place);
+            // Entera es como la pantalla.
+            float grown = (1f + (size - 1f) * in) / size;
+            float scale = grown * place.scale * width / card.getWidth();
+            float middle = getWidth() / 2f + (away * step + place.slide + place.x) * grown;
+            float center = getHeight() * (0.5f + (TOP + CARD / 2f - 0.5f) * in) + place.y * grown;
             card.setScaleX(scale);
             card.setScaleY(scale);
-            card.setTranslationX(middle - width * scale / 2f);
-            card.setTranslationY(top);
+            card.setRotation(place.turn);
+            card.setTranslationZ(place.order);
+            card.setTransitionAlpha(place.seen);
+            card.setTranslationX(middle - card.getWidth() / 2f);
+            card.setTranslationY(center - card.getHeight() / 2f);
             card.corner = (dp(SCREEN_DP) + (small - dp(SCREEN_DP)) * Math.min(1f, in)) / scale;
             card.invalidateOutline();
             boolean lined = Prefs.RECENTS_LINE.get(settings);
-            card.line.follow(0f, 0f, card.getWidth(), card.getHeight(), card.corner, !lined ? 0f
-                    : Math.max(0f, Math.min(1f, in)) * (1f - (1f - ASIDE) * Math.min(1f, Math.abs(away))));
+            float aside = Math.min(1f, Math.abs(away));
+            float shown = Math.max(0f, Math.min(1f, in));
+            float dark = 1f - (1f - place.shade) * (1f - aside * Prefs.RECENTS_DIM.percent(settings));
+            card.line.follow(0f, 0f, card.getWidth(), card.getHeight(), card.corner,
+                    lined ? shown * (1f - (1f - ASIDE) * aside) : 0f, shown * dark);
         }
-        chip.setTranslationX(cards.get(0).getTranslationX() + dp(9));
-        chip.setTranslationY(cards.get(0).getTranslationY() + dp(9));
+        Card front = cards.get(0);
+        // En su esquina, aunque la tarjeta esté girada.
+        corner[0] = corner[1] = dp(9) / front.getScaleX();
+        front.getMatrix().mapPoints(corner);
+        chip.setPivotX(0f);
+        chip.setPivotY(0f);
+        chip.setRotation(front.getRotation());
+        chip.setTranslationX(corner[0]);
+        chip.setTranslationY(corner[1]);
+        memory.setAlpha(Math.max(0f, Math.min(1f, 4f * in - 3f)));
         chip.setAlpha(Math.max(0f, Math.min(1f, 4f * in - 3f)));
         below.setAlpha(Math.max(0f, Math.min(1f, 4f * in - 3f)));
         chip.invalidateOutline();
@@ -269,8 +307,10 @@ final class RecentsPreview extends FrameLayout implements ViewTreeObserver.OnPre
                 card.comeFrom(cover);
             }
         }
-        for (int i = 0; i < buttons.size(); i++) {
-            TextView button = buttons.get(i);
+        List<TextView> all = new ArrayList<>(buttons);
+        all.add(memory);
+        for (int i = 0; i < all.size(); i++) {
+            TextView button = all.get(i);
             if (!(button.getBackground() instanceof Slab slab)) continue;
             slab.show(below.getAlpha() > 0f, 45L * i);
             if (slab.follow()) button.setTextColor(slab.ink());
@@ -297,6 +337,15 @@ final class RecentsPreview extends FrameLayout implements ViewTreeObserver.OnPre
             if (dressed) slab(button, slowdown);
             else stock(button);
         }
+        if (dressed) {
+            slab(memory, slowdown);
+        } else {
+            memory.setBackground(null);
+            memory.setTextColor(0xFFFFFFFF);
+        }
+        memory.setVisibility(Prefs.RECENTS_MEMORY.get(settings) ? VISIBLE : INVISIBLE);
+        buttons.get(0).setVisibility(Prefs.RECENTS_SCREENSHOT.get(settings) ? VISIBLE : GONE);
+        buttons.get(1).setVisibility(Prefs.RECENTS_CLEAR.get(settings) ? VISIBLE : GONE);
         if (dressed) {
             slab(chip, slowdown);
             ((Slab) chip.getBackground()).setColor(SampleDesk.COLORS[1]);
@@ -386,6 +435,7 @@ final class RecentsPreview extends FrameLayout implements ViewTreeObserver.OnPre
     private List<TextView> slabs() {
         List<TextView> all = new ArrayList<>(buttons);
         all.add(chip);
+        all.add(memory);
         return all;
     }
 }

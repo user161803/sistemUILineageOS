@@ -12,6 +12,15 @@ public class PagedView extends FrameLayout {
         super(context);
     }
 
+    /** Las recientes ya van cada una en su sitio. */
+    protected int pageStep() {
+        return getWidth();
+    }
+
+    public boolean snapToPage(int page, int duration) {
+        return false;
+    }
+
     public final int getScrollForPage(int index) {
         return index * getWidth();
     }
@@ -19,6 +28,6 @@ public class PagedView extends FrameLayout {
     @Override
     protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
         super.onLayout(changed, left, top, right, bottom);
-        for (int i = 0; i < getChildCount(); i++) getChildAt(i).offsetLeftAndRight(i * getWidth());
+        for (int i = 0; i < getChildCount(); i++) getChildAt(i).offsetLeftAndRight(i * pageStep());
     }
 }

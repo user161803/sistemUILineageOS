@@ -130,6 +130,13 @@ abstract class PageActivity extends AppCompatActivity {
         frame.addView(preview, new FrameLayout.LayoutParams(
                 make.dp(Math.round(PreviewView.WIDTH_DP * zoom)), make.dp(Math.round(height)),
                 Gravity.CENTER_HORIZONTAL));
+        View again = make.round(R.drawable.ic_replay, this::play);
+        // Es lo mismo que tocarla, que es lo que oye TalkBack.
+        again.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        FrameLayout.LayoutParams corner = new FrameLayout.LayoutParams(
+                make.dp(48), make.dp(48), Gravity.BOTTOM | Gravity.END);
+        corner.setMarginEnd(make.dp(16));
+        frame.addView(again, corner);
         frame.setPadding(0, make.dp(4), 0, make.dp(8));
         return frame;
     }
@@ -345,6 +352,13 @@ abstract class PageActivity extends AppCompatActivity {
     void save(SharedPreferences.Editor edit) {
         edit.apply();
         SettingsProvider.notifyChanged(this);
+    }
+
+    /** Una parte entera. */
+    void turn(Prefs.Section section, boolean on) {
+        SharedPreferences.Editor edit = prefs.edit();
+        section.turn(prefs, edit, on);
+        save(edit);
     }
 
     void turn(Prefs.BoolPref pref, boolean on) {

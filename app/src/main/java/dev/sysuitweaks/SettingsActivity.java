@@ -138,10 +138,12 @@ public final class SettingsActivity extends PageActivity {
 
     private void show(LinearLayout group, String key, int icon, int front, int back) {
         Prefs.Section section = Prefs.section(key);
-        Prefs.BoolPref main = section.main();
         make.link(group, icon, front, back, section.title(),
                 section.summary(getResources(), current()),
                 () -> open(key),
-                main == null ? null : main.get(current()), on -> turn(main, on));
+                section.isOn(current()), on -> {
+                    turn(section, on);
+                    return section.summary(getResources(), current());
+                });
     }
 }

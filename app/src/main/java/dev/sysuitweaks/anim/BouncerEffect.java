@@ -59,43 +59,16 @@ public enum BouncerEffect {
          * y recupera su estado {@code restoreDelay} ms después, cuando ya no está en pantalla.
          */
         public Animator play(View view, long duration, long restoreDelay, Runnable onEnd) {
-            List<Key> keys = style.isPerKey() ? keys(view) : List.of();
-            boolean perKey = keys.size() >= MIN_KEYS;
-            // Las teclas salen de sus contenedores, que normalmente recortan lo que sobresale.
-            List<ViewGroup> clipping = perKey ? unclip(view, keys) : List.of();
-            Pose pose = new Pose();
-            Pose.Base whole = new Pose.Base(view);
-
+            Frames frames = new Frames(this, view);
             ValueAnimator animator = ValueAnimator.ofFloat(0f, 1f);
             animator.setInterpolator(new LinearInterpolator());
             animator.setDuration(duration);
-            animator.addUpdateListener(a -> {
-                float p = (float) a.getAnimatedValue();
-                if (!perKey) {
-                    pose(p, 0f, 0f, view.getWidth(), view.getHeight(), pose);
-                    whole.transform(pose);
-                    view.setAlpha(pose.alpha);
-                    return;
-                }
-                for (Key key : keys) {
-                    float delay = stagger * key.rank;
-                    pose(Ease.range(p, delay, delay + 1f - stagger), key.dx, key.dy,
-                            view.getWidth(), view.getHeight(), pose);
-                    key.base.apply(pose);
-                }
-                // Lo que no son teclas (el texto, los puntos) se desvanece al final.
-                view.setAlpha(1f - Ease.range(p, 0.6f, 1f));
-            });
+            animator.addUpdateListener(a -> frames.at((float) a.getAnimatedValue()));
             animator.addListener(new AnimatorListenerAdapter() {
                 @Override
                 public void onAnimationEnd(Animator animation) {
                     view.setAlpha(0f);
-                    view.postDelayed(() -> {
-                        for (Key key : keys) key.base.restore();
-                        for (ViewGroup group : clipping) group.setClipChildren(true);
-                        whole.restoreTransform();
-                        view.setAlpha(1f);
-                    }, restoreDelay);
+                    view.postDelayed(frames::restore, restoreDelay);
                     if (onEnd != null) onEnd.run();
                 }
             });
@@ -173,6 +146,53 @@ public enum BouncerEffect {
                     collect(root, group.getChildAt(i), out);
                 }
             }
+        }
+    }
+
+    /** Cada momento de la salida de un teclado. */
+    public static final class Frames {
+        private final Params params;
+        private final View view;
+        private final List<Key> keys;
+        private final boolean perKey;
+        private final List<ViewGroup> clipping;
+        private final Pose pose = new Pose();
+        private final Pose.Base whole;
+
+        /** @param view ya colocada */
+        public Frames(Params params, View view) {
+            this.params = params;
+            this.view = view;
+            keys = params.style.isPerKey() ? params.keys(view) : List.of();
+            perKey = keys.size() >= MIN_KEYS;
+            // Las teclas salen de sus contenedores, que normalmente recortan lo que sobresale.
+            clipping = perKey ? Params.unclip(view, keys) : List.of();
+            whole = new Pose.Base(view);
+        }
+
+        /** @param p progreso lineal 0..1 */
+        public void at(float p) {
+            if (!perKey) {
+                params.pose(p, 0f, 0f, view.getWidth(), view.getHeight(), pose);
+                whole.transform(pose);
+                view.setAlpha(pose.alpha);
+                return;
+            }
+            for (Key key : keys) {
+                float delay = params.stagger * key.rank;
+                params.pose(Ease.range(p, delay, delay + 1f - params.stagger), key.dx, key.dy,
+                        view.getWidth(), view.getHeight(), pose);
+                key.base.apply(pose);
+            }
+            // Lo que no son teclas (el texto, los puntos) se desvanece al final.
+            view.setAlpha(1f - Ease.range(p, 0.6f, 1f));
+        }
+
+        public void restore() {
+            for (Key key : keys) key.base.restore();
+            for (ViewGroup group : clipping) group.setClipChildren(true);
+            whole.restoreTransform();
+            view.setAlpha(1f);
         }
     }
 

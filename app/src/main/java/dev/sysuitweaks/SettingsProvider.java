@@ -202,19 +202,21 @@ public final class SettingsProvider extends ContentProvider {
     private Bundle entry(String method, Bundle extras) {
         Prefs.Section section = Prefs.section(extras.getString(ENTRY));
         if (section == null) return null;
-        Prefs.BoolPref main = section.main();
         SharedPreferences prefs = prefs(getContext());
+        Boolean on = section.isOn(Prefs.toBundle(prefs));
         Bundle answer = new Bundle();
         if (METHOD_SUMMARY.equals(method)) {
             answer.putString(ENTRY_SUMMARY, section.summary(getContext().getResources(),
                     Prefs.toBundle(prefs)));
-        } else if (METHOD_IS_ON.equals(method) && main != null) {
-            answer.putBoolean(ENTRY_ON, main.get(Prefs.toBundle(prefs)));
-        } else if (METHOD_TURN.equals(method) && main != null) {
+        } else if (METHOD_IS_ON.equals(method) && on != null) {
+            answer.putBoolean(ENTRY_ON, on);
+        } else if (METHOD_TURN.equals(method) && on != null) {
             boolean allowed = SETTINGS.equals(getCallingPackage());
             answer.putBoolean(ENTRY_FAILED, !allowed);
             if (!allowed) return answer;
-            prefs.edit().putInt(main.key(), extras.getBoolean(ENTRY_ON) ? 1 : 0).apply();
+            SharedPreferences.Editor edit = prefs.edit();
+            section.turn(prefs, edit, extras.getBoolean(ENTRY_ON));
+            edit.apply();
             notifyChanged(getContext());
         }
         return answer;

@@ -7,6 +7,8 @@ import android.widget.FrameLayout;
 import com.android.quickstep.FullscreenDrawParams;
 import com.android.quickstep.task.thumbnail.TaskThumbnailView;
 
+import de.robv.android.xposed.XposedBridge;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -14,6 +16,9 @@ import java.util.List;
 public class TaskView extends FrameLayout {
     private final FullscreenDrawParams thumbnailFullscreenParams;
     private float fullscreenProgress;
+    private float taskOffsetTranslationX;
+    /** Donde está sin que la aparten. */
+    public float place;
     public final List<TaskThumbnailView> thumbs = new ArrayList<>();
     public final List<IconAppChipView> chips = new ArrayList<>();
     /** Lo que mueve el menú en la tarjeta. */
@@ -46,6 +51,25 @@ public class TaskView extends FrameLayout {
         updateFullscreenParams();
     }
 
+    void setTaskOffsetTranslationX(float x) {
+        taskOffsetTranslationX = x;
+        setTranslationX(place + x);
+    }
+
+    /** Para las pruebas: cuántas veces se ha abierto. */
+    public int opened;
+
+    public void touch() {
+        onClick();
+    }
+
+    private void onClick() {
+        XposedBridge.call(TaskView.class, "onClick", this, () -> {
+            opened++;
+            return null;
+        });
+    }
+
     public final void setFullscreenProgress(float progress) {
         if (progress == fullscreenProgress) return;
         fullscreenProgress = progress;
@@ -54,7 +78,7 @@ public class TaskView extends FrameLayout {
     }
 
     public void updateFullscreenParams() {
-        thumbnailFullscreenParams.setProgress(fullscreenProgress, 1f, 1f);
+        thumbnailFullscreenParams.setProgress(fullscreenProgress, 1f, getScaleX());
         for (TaskThumbnailView thumb : thumbs) {
             thumb.setCornerRadius(thumbnailFullscreenParams.getCurrentCornerRadius());
         }

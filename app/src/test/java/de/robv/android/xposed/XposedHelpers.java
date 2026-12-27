@@ -1,5 +1,6 @@
 package de.robv.android.xposed;
 
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Arrays;
@@ -95,6 +96,11 @@ public final class XposedHelpers {
 
     public static Object newInstance(Class<?> type, Object... args) {
         try {
+            for (Constructor<?> one : type.getDeclaredConstructors()) {
+                if (args.length > 0 && one.getParameterCount() == args.length) {
+                    return one.newInstance(args);
+                }
+            }
             return type.getDeclaredConstructor().newInstance();
         } catch (ReflectiveOperationException e) {
             throw new AssertionError(e);

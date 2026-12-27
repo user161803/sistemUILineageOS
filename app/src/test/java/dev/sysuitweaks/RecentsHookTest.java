@@ -1,5 +1,6 @@
 package dev.sysuitweaks;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
@@ -19,15 +20,19 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.android.launcher3.Launcher;
+import com.android.launcher3.uioverrides.states.OverviewState;
 import com.android.launcher3.views.BaseDragLayer;
+import com.android.quickstep.BaseContainerInterface;
 import com.android.quickstep.FullscreenDrawParams;
 import com.android.quickstep.util.TaskCornerRadius;
+import com.android.quickstep.util.TaskViewSimulator;
 import com.android.quickstep.views.DesktopTaskView;
 import com.android.quickstep.views.IconAppChipView;
 import com.android.quickstep.views.OverviewActionsView;
@@ -42,7 +47,11 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import de.robv.android.xposed.XposedHelpers;
+import dev.sysuitweaks.pill.CardLayout;
 import dev.sysuitweaks.pill.MenuCard;
 import dev.sysuitweaks.pill.Slab;
 
@@ -69,7 +78,6 @@ public class RecentsHookTest extends InSystemUi {
         layer.addView(recents, new FrameLayout.LayoutParams(-1, -1));
         actions = new OverviewActionsView(activity);
         FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        at.bottomMargin = 180;
         layer.addView(actions, at);
         activity.setContentView(layer);
         recents.init(actions);
@@ -485,6 +493,476 @@ public class RecentsHookTest extends InSystemUi {
         open();
         frames(200);
         assertTrue(desktop.chips.get(0).getBackground() instanceof ColorDrawable);
+        assertNoErrors();
+    }
+
+    // --- colocación ---
+
+    private void layout(CardLayout layout) {
+        set(p -> p.putInt("recents_enabled", 1).putString("recents_layout", layout.name()));
+    }
+
+    /** Las cuatro esquinas de una tarjeta en la pantalla. */
+    private float[] corners(View view) {
+        float[] all = {0f, 0f, view.getWidth(), 0f, view.getWidth(), view.getHeight(), 0f, view.getHeight()};
+        view.getMatrix().mapPoints(all);
+        for (int i = 0; i < all.length; i += 2) {
+            all[i] += view.getLeft() - recents.getScrollX();
+            all[i + 1] += view.getTop();
+        }
+        return all;
+    }
+
+    private List<TaskView> older(int count) {
+        List<TaskView> all = new ArrayList<>(List.of(first, second));
+        for (int i = 0; i < count; i++) {
+            TaskView card = card(new ColorDrawable(Color.GREEN));
+            recents.add(card, 2 + i);
+            all.add(card);
+        }
+        idle(64);
+        return all;
+    }
+
+    /** La de en medio no se mueve, que ahí encaja la app al encogerse; las demás van a su sitio. */
+    @Test
+    public void layout_leavesTheMiddleOneAlone() {
+        for (CardLayout layout : CardLayout.values()) {
+            layout(layout);
+            open();
+            frames(900);
+            String name = layout.name();
+            assertEquals(name, 0f, first.getTranslationX(), 0.5f);
+            assertEquals(name, 0f, first.getTranslationY(), 0.5f);
+            assertEquals(name, 1f, first.getScaleX(), 0.001f);
+            assertEquals(name, 0f, first.getRotation(), 0f);
+            assertEquals(name, layout == CardLayout.STOCK, second.getScaleX() == 1f);
+            shot(layer, 0.3f, "recientes-" + name.toLowerCase());
+            recents.setVisibility(View.INVISIBLE);
+            frame();
+        }
+        assertNoErrors();
+    }
+
+    @Test
+    public void smallerSides_keepTheirDistance() {
+        layout(CardLayout.SMALLER);
+        List<TaskView> all = older(1);
+        open();
+        frames(900);
+        float gap = RecentsView.STEP - RecentsView.CARD_WIDTH;
+        for (int i = 1; i < 3; i++) {
+            assertEquals(0.75f, all.get(i).getScaleX(), 0.001f);
+            // De su borde derecho al izquierdo de la siguiente.
+            assertEquals(gap, corners(all.get(i - 1))[0] - corners(all.get(i))[2], 1.5f);
+        }
+        assertNoErrors();
+    }
+
+    /** Cada una asoma menos que la anterior y queda debajo; las del fondo no se dibujan. */
+    @Test
+    public void stack_goesUnder() {
+        layout(CardLayout.STACK);
+        List<TaskView> all = older(4);
+        open();
+        frames(900);
+        float last = Float.MAX_VALUE;
+        for (int i = 1; i < 4; i++) {
+            TaskView card = all.get(i);
+            float peek = corners(all.get(i - 1))[0] - corners(card)[0];
+            assertTrue(i + ": " + peek, peek > 0f && peek < last);
+            assertTrue(corners(card)[0] > 0f);
+            assertTrue(card.getTranslationZ() < all.get(i - 1).getTranslationZ());
+            assertEquals(1f, card.getTransitionAlpha(), 0f);
+            last = peek;
+        }
+        assertEquals(0f, all.get(5).getTransitionAlpha(), 0f);
+        // Al pasar a la siguiente, la de encima se va hacia la derecha.
+        recents.setScrollX(-RecentsView.STEP);
+        frame();
+        assertEquals(-RecentsView.STEP, second.getTranslationX(), 0.5f);
+        assertTrue(corners(first)[0] > corners(second)[2]);
+        shot(layer, 0.3f, "recientes-pila-pasada");
+        assertNoErrors();
+    }
+
+    @Test
+    public void wheel_doesNotTouchTheMiddleOne() {
+        layout(CardLayout.WHEEL);
+        for (int amount : new int[] {0, 50, 100}) {
+            set(p -> p.putInt("recents_enabled", 1).putString("recents_layout", "WHEEL")
+                    .putInt("recents_amount", amount));
+            open();
+            frames(900);
+            float[] side = corners(second);
+            assertTrue(second.getRotation() < 0f);
+            for (int i = 0; i < 8; i += 2) {
+                assertTrue(amount + ": " + side[i], side[i] <= first.getLeft() + 1f);
+            }
+        }
+        assertNoErrors();
+    }
+
+    /** La app de la que se viene es la de verdad, por debajo: tiene que ir donde su tarjeta. */
+    @Test
+    public void liveApp_followsItsCard() {
+        for (CardLayout layout : new CardLayout[] {
+                CardLayout.SMALLER, CardLayout.STACK, CardLayout.WHEEL}) {
+            layout(layout);
+            TaskViewSimulator app = recents.live(first);
+            open();
+            frames(900);
+            assertTrue("en medio no hace falta", app.isPlain());
+            for (int scroll : new int[] {-200, -776, -400, 0}) {
+                recents.setScrollX(scroll);
+                int before = recents.redrawn;
+                frame();
+                assertArrayEquals(layout + " " + scroll, corners(first), app.corners(-scroll), 1f);
+                assertTrue(recents.redrawn > before);
+            }
+            recents.setVisibility(View.INVISIBLE);
+            frame();
+        }
+        assertNoErrors();
+    }
+
+    private static final CardLayout[] OURS = {CardLayout.SMALLER, CardLayout.STACK, CardLayout.WHEEL};
+
+    /** Llegan ya en su sitio: ni al levantar el dedo ni después tienen que recolocarse. */
+    @Test
+    public void arriving_areInPlaceFromTheStart() {
+        List<TaskView> all = older(2);
+        for (CardLayout layout : OURS) {
+            layout(layout);
+            recents.live(first);
+            recents.gesture(true);
+            recents.setFullscreenProgress(1f);
+            recents.offset(1f);
+            open();
+            assertEquals(layout + "", 0f, second.getTransitionAlpha(), 0f);
+            // El dedo se para a media altura y salen; luego se levanta.
+            recents.setFullscreenProgress(0.5f);
+            for (int i = 9; i >= 0; i--) {
+                recents.offset(i / 10f);
+                frame();
+            }
+            List<float[]> there = new ArrayList<>();
+            for (TaskView card : all) there.add(corners(card));
+            assertEquals(1f, second.getTransitionAlpha(), 0f);
+            recents.setFullscreenProgress(0f);
+            recents.gesture(false);
+            for (int i = 0; i < 50; i++) {
+                frame();
+                for (int k = 0; k < all.size(); k++) {
+                    assertArrayEquals(layout + " " + k, there.get(k), corners(all.get(k)), 0.5f);
+                }
+            }
+            recents.setVisibility(View.INVISIBLE);
+            frame();
+        }
+        assertNoErrors();
+    }
+
+    /** En el montón salen de debajo de la de encima, sin pasarse ni asomar antes por otro lado. */
+    @Test
+    public void stack_comesFromUnderTheFirst() {
+        layout(CardLayout.STACK);
+        recents.live(first);
+        recents.gesture(true);
+        recents.offset(1f);
+        open();
+        float last = corners(second)[0];
+        assertTrue(last > corners(first)[0]);
+        assertTrue(corners(second)[2] < corners(first)[2]);
+        for (int i = 19; i >= 0; i--) {
+            recents.offset(i / 20f);
+            frame();
+            float now = corners(second)[0];
+            assertTrue(i + ": " + now + " " + last, now < last);
+            last = now;
+        }
+        assertTrue(last < corners(first)[0]);
+        assertNoErrors();
+    }
+
+    /** Al volver al inicio se van todas por la izquierda, sin quedarse ninguna por el camino. */
+    @Test
+    public void leaving_goAllTheWay() {
+        List<TaskView> all = older(2);
+        for (CardLayout layout : CardLayout.values()) {
+            layout(layout);
+            recents.offset(0f);
+            open();
+            frames(900);
+            float last = 0f;
+            for (int i = 1; i <= 20; i++) {
+                recents.offset(i / 20f);
+                frame();
+                float now = first.getTranslationX();
+                // La de delante va con el launcher, no a su aire.
+                assertTrue(layout + " " + now, now <= -(1080 + RecentsView.CARD_WIDTH) / 2f * i / 20f + 0.5f);
+                assertTrue(now < last);
+                last = now;
+                if (i == 8) shot(layer, 0.3f, "recientes-salir-" + layout.name().toLowerCase());
+            }
+            for (TaskView card : all) {
+                float[] at = corners(card);
+                for (int k = 0; k < 8; k += 2) assertTrue(layout + " " + at[k], at[k] <= 1f);
+            }
+            recents.setVisibility(View.INVISIBLE);
+            frame();
+        }
+        assertNoErrors();
+    }
+
+    /** Al abrir la de en medio crece ella: las otras se quedan donde estaban. */
+    @Test
+    public void opening_leavesTheOthersWhereTheyAre() {
+        for (CardLayout layout : OURS) {
+            layout(layout);
+            recents.setFullscreenProgress(0f);
+            open();
+            frames(900);
+            float[] before = corners(second);
+            for (int i = 1; i <= 10; i++) {
+                recents.setFullscreenProgress(i / 10f);
+                frame();
+                assertArrayEquals(layout + "", before, corners(second), 0.01f);
+            }
+            recents.setVisibility(View.INVISIBLE);
+            frame();
+        }
+        assertNoErrors();
+    }
+
+    /** Pasar a la app de antes deslizando por abajo es otra cosa: van enteras, una al lado de la otra. */
+    @Test
+    public void switchingApps_isTheLaunchers() {
+        for (CardLayout layout : OURS) {
+            layout(layout);
+            TaskViewSimulator app = recents.live(first);
+            recents.gesture(true);
+            recents.setFullscreenProgress(1f);
+            recents.offset(1f);
+            open();
+            recents.setFullscreenProgress(0.98f);
+            for (int i = 1; i <= 10; i++) {
+                recents.offset(1f - i / 10f);
+                recents.setScrollX(-40 * i);
+                frame();
+                assertEquals(layout + "", 1f, second.getScaleX(), 0f);
+                assertEquals(0f, second.getRotation(), 0f);
+                assertTrue(app.isPlain());
+            }
+            assertEquals(-RecentsView.STEP, second.getTranslationX(), 0f);
+            assertEquals(1f, second.getTransitionAlpha(), 0f);
+            // Y si al final sube el dedo, se queda en las recientes.
+            recents.setFullscreenProgress(0f);
+            recents.gesture(false);
+            recents.setScrollX(0);
+            frames(900);
+            assertTrue(second.getScaleX() < 0.95f);
+            recents.setVisibility(View.INVISIBLE);
+            frame();
+        }
+        assertNoErrors();
+    }
+
+    /** La app va con el dedo, sin nada nuestro; al soltarla, sin saltos a donde su tarjeta. */
+    @Test
+    public void carriedApp_goesWithTheFinger() {
+        layout(CardLayout.WHEEL);
+        TaskViewSimulator app = recents.live(first);
+        recents.gesture(true);
+        recents.setFullscreenProgress(0.2f);
+        open();
+        recents.setScrollX(-300);
+        frames(100);
+        assertTrue(app.isPlain());
+        assertEquals(0f, first.getRotation(), 0f);
+        recents.setFullscreenProgress(0f);
+        recents.gesture(false);
+        float last = 0f;
+        for (int i = 0; i < 60; i++) {
+            frame();
+            assertArrayEquals(corners(first), app.corners(300), 1f);
+            assertTrue(Math.abs(first.getRotation() - last) < 0.6f);
+            last = first.getRotation();
+        }
+        assertTrue(last > 1f);
+        assertNoErrors();
+    }
+
+    /** Lo que mueva el launcher se suma a lo nuestro, y al apagarlo queda solo lo suyo. */
+    @Test
+    public void layout_addsToTheLauncher() {
+        layout(CardLayout.SMALLER);
+        open();
+        frames(900);
+        float ours = second.getTranslationX() + RecentsView.STEP;
+        assertTrue(ours > 50f);
+        first.setTranslationY(-500f); // La están quitando con el dedo.
+        second.setTranslationX(-RecentsView.STEP / 2f); // Y la de al lado viene a ocupar su sitio.
+        frame();
+        assertEquals(-500f, first.getTranslationY(), 0.5f);
+        assertEquals(0.875f, second.getScaleX(), 0.001f);
+        frames(100);
+        assertEquals("no se acumula", 0.875f, second.getScaleX(), 0.001f);
+        second.setTranslationX(-RecentsView.STEP);
+        layout(CardLayout.STOCK);
+        frames(600);
+        assertEquals(-RecentsView.STEP, second.getTranslationX(), 0f);
+        assertEquals(1f, second.getScaleX(), 0f);
+        assertEquals(0f, second.getTranslationZ(), 0f);
+        assertEquals(-500f, first.getTranslationY(), 0f);
+        assertNoErrors();
+    }
+
+    /** Las esquinas se ven igual de redondas en una más pequeña. */
+    @Test
+    public void corners_doNotShrinkWithTheCard() {
+        layout(CardLayout.SMALLER);
+        open();
+        frames(900);
+        assertEquals(dp(38), second.thumbs.get(0).getCornerRadius() * second.getScaleX(), 1f);
+        assertNoErrors();
+    }
+
+    /** Las apps se abren desde el centro. */
+    @Test
+    public void tappingOneAside_bringsItFirst() {
+        layout(CardLayout.STACK);
+        open();
+        frames(900);
+        first.touch();
+        assertEquals("la de en medio, ya", 1, first.opened);
+        second.touch();
+        assertEquals(0, second.opened);
+        frames(500);
+        assertEquals(-RecentsView.STEP, recents.getScrollX());
+        assertEquals(1, second.opened);
+        // Tal como vienen, el launcher las abre desde donde estén.
+        layout(CardLayout.STOCK);
+        frames(600);
+        first.touch();
+        assertEquals(2, first.opened);
+        assertNoErrors();
+    }
+
+    @Test
+    public void layoutThatFails_putsThemBack() {
+        layout(CardLayout.WHEEL);
+        open();
+        frames(900);
+        recents.broken = true;
+        frames(100);
+        assertTrue(logged("where the cards go in recent apps have failed"));
+        assertEquals(-RecentsView.STEP, second.getTranslationX(), 0f);
+        assertEquals(0f, second.getRotation(), 0f);
+        assertEquals(1f, second.getScaleX(), 0f);
+        second.touch();
+        assertEquals(1, second.opened);
+        assertTrue(actions.mScreenshot.getBackground() instanceof Slab);
+    }
+
+    /** Se cambia donde lo mide todo el launcher, y se le pide que vuelva a medir. */
+    @Test
+    public void sizeOfTheCards() {
+        BaseContainerInterface measures = new BaseContainerInterface() {};
+        Rect rect = new Rect();
+        set(p -> p.putInt("recents_enabled", 1));
+        idle(64);
+        measures.calculateTaskSize(activity, null, rect, null);
+        assertEquals(new Rect(173, 280, 907, 1927), rect);
+        int before = recents.fitted;
+        set(p -> p.putInt("recents_enabled", 1).putInt("recents_size", 80));
+        assertEquals(before + 1, recents.fitted);
+        measures.calculateTaskSize(activity, null, rect, null);
+        assertEquals(734 * 0.8f, rect.width(), 1.5f);
+        assertEquals(1647 * 0.8f, rect.height(), 1.5f);
+        assertEquals(540, rect.centerX());
+        set(p -> p.putInt("recents_enabled", 0).putInt("recents_size", 80));
+        assertEquals(before + 2, recents.fitted);
+        measures.calculateTaskSize(activity, null, rect, null);
+        assertEquals(734, rect.width());
+        assertNoErrors();
+    }
+
+    @Test
+    public void backgroundLetsTheWallpaperThrough() {
+        OverviewState state = new OverviewState();
+        set(p -> p.putInt("recents_enabled", 1));
+        assertEquals(OverviewState.STOCK, state.getWorkspaceScrimColor(null).backgroundColor);
+        set(p -> p.putInt("recents_enabled", 1).putInt("recents_back", 40));
+        int color = state.getWorkspaceScrimColor(null).backgroundColor;
+        assertEquals(102, Color.alpha(color));
+        assertEquals(OverviewState.STOCK & 0xFFFFFF, color & 0xFFFFFF);
+        assertNoErrors();
+    }
+
+    /** Solo las de los lados, y también sin colocarlas de otra manera. */
+    @Test
+    public void darkensTheOnesOnTheSides() {
+        on(0);
+        open();
+        frames(300);
+        int x = (1080 - RecentsView.CARD_WIDTH) / 2 - 42 - 30;
+        Bitmap before = shot(layer, 0.3f, "recientes-claras");
+        set(p -> p.putInt("recents_enabled", 1).putInt("recents_dim", 60));
+        frames(300);
+        Bitmap after = shot(layer, 0.3f, "recientes-oscuras");
+        assertEquals(before.getPixel(540, 1300), after.getPixel(540, 1300));
+        assertEquals(0.4f * Color.green(before.getPixel(x, 1300)), Color.green(after.getPixel(x, 1300)), 6f);
+        assertNoErrors();
+    }
+
+    // --- debajo ---
+
+    @Test
+    public void choosesTheButtonsBelow() {
+        set(p -> p.putInt("recents_enabled", 1).putInt("recents_clear", 1).putInt("recents_memory", 1));
+        open();
+        frames(700);
+        assertEquals(3, actions.mActionButtons.getChildCount());
+        TextView clear = (TextView) actions.mActionButtons.getChildAt(2);
+        assertEquals("Clear all", clear.getText().toString());
+        assertTrue(clear.getBackground() instanceof Slab);
+        clear.performClick();
+        assertEquals(1, recents.cleared);
+        // Con uno sobra: la lista acaba en la última app, aunque el launcher diga otra cosa al abrirse.
+        assertEquals(View.INVISIBLE, recents.clearAll.getVisibility());
+        assertFalse(recents.reachesTheEnd());
+        recents.setDisallowScrollToClearAll(false);
+        frame();
+        assertFalse(recents.reachesTheEnd());
+        TextView memory = (TextView) actions.getChildAt(actions.getChildCount() - 1);
+        assertTrue(memory.getText() + "", memory.getText().toString().endsWith(" free"));
+        assertTrue(memory.getBackground() instanceof Slab);
+        shot(layer, 0.3f, "recientes-botones");
+        assertTrue(memory.getTop() >= actions.mActionButtons.getBottom());
+        // Si no cabe debajo, no tapa los botones.
+        ((ViewGroup.MarginLayoutParams) actions.mActionButtons.getLayoutParams()).bottomMargin = 60;
+        frame();
+        assertEquals(View.INVISIBLE, memory.getVisibility());
+        ((ViewGroup.MarginLayoutParams) actions.mActionButtons.getLayoutParams()).bottomMargin = 180;
+        frame();
+        assertEquals(View.VISIBLE, memory.getVisibility());
+        // Con la fila desaparece también la memoria.
+        actions.mActionButtons.setAlpha(0.3f);
+        frame();
+        assertEquals(0.3f, memory.getAlpha(), 0f);
+        actions.mActionButtons.setAlpha(1f);
+
+        set(p -> p.putInt("recents_screenshot", 0).putInt("recents_clear", 0));
+        frame();
+        assertEquals(View.VISIBLE, recents.clearAll.getVisibility());
+        assertTrue(recents.reachesTheEnd());
+        assertEquals(View.GONE, actions.mScreenshot.getVisibility());
+        assertEquals(2, actions.mActionButtons.getChildCount());
+        set(p -> p.putInt("recents_enabled", 0));
+        frame();
+        assertEquals(View.VISIBLE, actions.mScreenshot.getVisibility());
+        assertNull(memory.getParent());
         assertNoErrors();
     }
 

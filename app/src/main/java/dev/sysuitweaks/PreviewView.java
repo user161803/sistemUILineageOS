@@ -238,6 +238,7 @@ public final class PreviewView extends FrameLayout {
 
     /** @param slowdown 1 para la velocidad real */
     public void play(Prefs.Section section, Bundle settings, int slowdown) {
+        keysAtRest = section.style() == Prefs.BOUNCER_STYLE;
         stop();
         MainColor.setCover(sampleArt());
         if (section.key().equals("style")) tour(settings, slowdown);
@@ -855,6 +856,8 @@ public final class PreviewView extends FrameLayout {
         postDelayed(play, 350);
     }
 
+    /** En la página del PIN no hay reloj: se está escribiendo. */
+    private boolean keysAtRest;
     private Runnable play;
     /** Lo que queda por enseñar en el paseo de {@link #tour}. */
     private final List<Runnable> steps = new ArrayList<>();
@@ -979,9 +982,9 @@ public final class PreviewView extends FrameLayout {
         notificationsBase.restore();
         clock.setTransitionAlpha(1f);
         notifications.setTransitionAlpha(1f);
-        clock.setVisibility(VISIBLE);
-        notifications.setVisibility(VISIBLE);
-        keypad.setVisibility(INVISIBLE);
+        clock.setVisibility(keysAtRest ? INVISIBLE : VISIBLE);
+        notifications.setVisibility(keysAtRest ? INVISIBLE : VISIBLE);
+        keypad.setVisibility(keysAtRest ? VISIBLE : INVISIBLE);
         home.setAlpha(0f);
         shortcuts.setVisibility(INVISIBLE);
         ripple.progress = 1f;

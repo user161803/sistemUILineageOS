@@ -29,7 +29,10 @@ public class OverviewActionsView extends FrameLayout {
         mSplitButton = button("Split");
         mSplitButton.setVisibility(View.GONE);
         mActionButtons.addView(mSplitButton);
-        addView(mActionButtons, new LayoutParams(LayoutParams.WRAP_CONTENT, 126, Gravity.CENTER_HORIZONTAL));
+        LayoutParams at = new LayoutParams(LayoutParams.WRAP_CONTENT, 126,
+                Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        at.bottomMargin = 180;
+        addView(mActionButtons, at);
         mSaveAppPairButton = button("Save app pair");
         mSaveAppPairButton.setVisibility(View.GONE);
         addView(mSaveAppPairButton);
