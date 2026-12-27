@@ -163,6 +163,7 @@
     <string name="player_lyrics_size">Lyrics size: %1$d</string>
     <string name="player_lyrics_blur">Blur the lyrics lines that aren\'t playing</string>
     <string name="player_tint">Tint the player with the cover colors</string>
+    <string name="player_flow">Let those colors drift while it plays</string>
     <string name="player_blur">Blur behind the player: %1$d</string>
     <string name="player_dim">Dim behind the player: %1$d%%</string>
     <string name="pill_linger">When music is paused, remove it</string>

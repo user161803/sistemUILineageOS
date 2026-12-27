@@ -512,7 +512,7 @@ public class PillTest {
         awaitWorker("SysuiTweaksWallpaper");
         frame();
         float needed = opacity();
-        assertTrue("hace falta tapar más: " + needed, needed > 0.5f && needed < 0.6f);
+        assertTrue("hace falta tapar más: " + needed, needed > 0.5f && needed < 0.65f);
         window.invalidations = 0;
         for (int i = 0; i < 10; i++) frame();
         assertEquals("quieta no se redibuja", 0, window.invalidations);

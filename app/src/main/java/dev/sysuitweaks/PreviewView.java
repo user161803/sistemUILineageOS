@@ -78,6 +78,8 @@ public final class PreviewView extends FrameLayout {
     private final FrameLayout shortcuts;
     private final View[] sides = new View[2];
     private final PillView pill;
+    /** Lo que se veía la última vez que nacieron la píldora y la burbuja. */
+    private String born = "";
     private final BubbleView bubble;
     private final List<Drawable> samples = List.of(dot(0xFF25D366), dot(0xFF4285F4),
             dot(0xFFEA4335), dot(0xFFFBBC04), dot(0xFF8E24AA), dot(0xFF00ACC1), dot(0xFFFF7043),
@@ -247,6 +249,15 @@ public final class PreviewView extends FrameLayout {
         track = sampleTrack();
         pill.setTrack(track);
         showBubble(settings, pill.getVisibility() == VISIBLE);
+        // Nacen al llegar a su sección o al encenderlas, no con cada ajuste que se toca.
+        String now = section.key() + pill.getVisibility() + bubble.getVisibility();
+        if (!now.equals(born)) {
+            born = now;
+            pill.appear(false, true);
+            pill.appear(true, false);
+            bubble.appear(false, true);
+            bubble.appear(true, false);
+        }
         sheet.setSettings(settings);
         sheet.setSlowdown(slowdown);
         sheet.setTrack(track);
@@ -468,6 +479,7 @@ public final class PreviewView extends FrameLayout {
         bubble.look();
         sheet.follow(1f, pill, null);
         pill.setTransitionAlpha(sheet.pillAlpha());
+        pill.setVeil(1f - sheet.pillAlpha());
         for (View side : sides) side.setTransitionAlpha(sheet.behindAlpha());
         bubble.setTransitionAlpha(sheet.behindAlpha());
         clock.setTransitionAlpha(sheet.behindAlpha());

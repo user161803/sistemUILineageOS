@@ -43,7 +43,6 @@ import com.android.systemui.statusbar.notification.stack.AnimationFilter;
 import com.android.systemui.statusbar.notification.stack.NotificationStackScrollLayout;
 
 import org.junit.Before;
-import dev.sysuitweaks.pill.Glide;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -280,17 +279,18 @@ public class BubbleTest {
     }
 
     /** Al apagar la pantalla, No molestar quita unas cuantas de golpe. */
+    /** El que sigue no se mueve de la vista: el que se va encoge, y el que llega brota. */
     @Test
-    public void fadesBetweenContents_withoutCuttingIcons() {
+    public void changesOnlyTheIconsThatChange() {
         BubbleView bubble = new BubbleView(activity, new BubbleView.Listener() {
             @Override public void onTap() {}
             @Override public void onDrag(float up) {}
             @Override public void onRelease(float velocity) {}
         });
         bubble.layout(0, 0, 600, bubble.heightPx());
-        int[] seen = new int[2];
-        Drawable[] icons = new Drawable[2];
-        for (int i = 0; i < 2; i++) {
+        int[] seen = new int[3];
+        Drawable[] icons = new Drawable[3];
+        for (int i = 0; i < 3; i++) {
             int index = i;
             icons[i] = new ColorDrawable(Color.RED) {
                 @Override
@@ -300,27 +300,35 @@ public class BubbleTest {
             };
         }
         Runnable draw = () -> {
-            seen[0] = seen[1] = 0;
+            java.util.Arrays.fill(seen, 0);
             bubble.draw(new Canvas(Bitmap.createBitmap(
                     600, bubble.heightPx(), Bitmap.Config.ARGB_8888)));
         };
-        bubble.setContent(List.of(icons[0]), 1);
-        idle(400);
+        bubble.setContent(List.of(icons[0], icons[1]), 2);
         draw.run();
-        assertEquals(255, seen[0]);
-        bubble.setContent(List.of(icons[1]), 3);
+        assertEquals("los primeros ya están en su sitio", 255, seen[0]);
+        bubble.setContent(List.of(icons[2], icons[1]), 3);
+        idle(20);
         draw.run();
-        assertEquals("empieza con lo que había", 255, seen[0]);
-        assertEquals(0, seen[1]);
-        for (int i = 0; i < 20; i++) {
+        assertTrue("el que se va aún se ve", seen[0] > 100);
+        int before = -1;
+        for (int i = 0; i < 40; i++) {
             idle(20);
             draw.run();
-            assertTrue("nunca los dos a la vez", seen[0] == 0 || seen[1] == 0);
+            assertEquals("el que sigue no parpadea", 255, seen[1]);
+            assertTrue("el nuevo no retrocede", seen[2] >= before);
+            before = seen[2];
         }
-        assertEquals(255, seen[1]);
-        bubble.setContent(List.of(icons[1]), 3);
+        assertEquals(0, seen[0]);
+        assertEquals(255, seen[2]);
+        assertFalse(bubble.isMoving());
+        // Si vuelve antes de haberse ido del todo, es el mismo.
+        bubble.setContent(List.of(icons[1]), 1);
+        idle(40);
+        bubble.setContent(List.of(icons[2], icons[1]), 2);
+        idle(800);
         draw.run();
-        assertEquals("lo mismo no parpadea", 255, seen[1]);
+        assertEquals(255, seen[2]);
     }
 
     @Test
@@ -484,10 +492,7 @@ public class BubbleTest {
         post("b", "Luis", false);
         frame();
         draw();
-        for (String name : new String[] {"width", "speech", "swap"}) {
-            Glide glide = (Glide) XposedHelpers.getObjectField(bubble(), name);
-            assertFalse(name + " se mueve", glide.isMoving());
-        }
+        assertFalse("se mueve algo", bubble().isMoving());
         float wide = bubble().boundsInParent().width();
         assertTrue("lo anuncia de una vez", wide > 1.5f * compact);
 

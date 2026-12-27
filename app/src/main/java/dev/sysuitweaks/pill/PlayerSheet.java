@@ -200,7 +200,7 @@ public final class PlayerSheet {
             card.setAlpha(0f);
             return;
         }
-        card.setShape(shown(), pill.boundsInParent(), pill);
+        card.setShape(shown(), pill);
         card.setAlpha(alpha * Math.min(1f, shown() * SWAP));
     }
 
@@ -216,6 +216,11 @@ public final class PlayerSheet {
     /** Lo que queda del bloqueo: el reproductor es translúcido, así que se tiene que ir. */
     public float behindAlpha() {
         return Math.max(0f, 1f - shown() * 2f);
+    }
+
+    /** 0..1, lo lejos que se va el bloqueo mientras tanto. */
+    public float depth() {
+        return Math.min(1f, shown() * 2f);
     }
 
     /** Tamaño de la píldora: acusa el golpe cuando el reproductor le cae encima. */

@@ -60,6 +60,9 @@ Off by default. It sits between the two lock screen shortcuts and shows what the
 with media controls); it can also hide the large player. It doesn't recognize music around you, as «Now
 Playing» does on Pixels. When paused it stays for 10 minutes, or as long as you choose.
 
+It comes in as a drop and stretches to fit the song, swells under your finger, and flips the cover when the
+song changes. While paused, the cover dims and shows the resume icon.
+
 Tap it to pause or resume. Swipe it up, or touch and hold it, and it grows into a full-screen player, with
 the large cover, the progress bar and the buttons over the blurred wallpaper. The swipe can be turned off
 and the other two gestures can be changed; blur, dimming and duration are in the advanced options.
@@ -68,7 +71,7 @@ The player follows your finger and can be caught halfway. Swipe down or tap the 
 the cover sideways to change songs.
 
 The player background takes the colors of the cover, darkened as much as needed to keep the text readable.
-It can be left black.
+While it plays, those colors drift slowly. They can be kept still, or the background left black.
 
 Below the fingerprint icon, the player shows synced lyrics when there are any. The module's app looks them
 up on [LRCLIB](https://lrclib.net), sending it the title, the artist and the duration, and only while the
@@ -82,8 +85,8 @@ Fingerprint, face and security messages push it aside for a moment.
 
 Off by default. It gathers the lock screen notifications in a bubble above the pill, with the app icons and
 how many more there are, and keeps the clock large. Without music, it moves down to the pill's spot. When a
-notification arrives, the bubble widens for a moment to say who it's from. If its content is hidden on the
-lock screen, it's hidden there too.
+notification arrives, its icon joins the others and the bubble widens for a moment to say who it's from. If
+its content is hidden on the lock screen, it's hidden there too.
 
 Tap it or swipe it up and the list rises like a curtain, the clock shrinks, and you can keep scrolling to
 the last one. Drag down or tap outside to close it. While it's open, the fingerprint icon is hidden and the

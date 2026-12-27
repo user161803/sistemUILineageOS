@@ -46,6 +46,12 @@ final class Artwork {
         return before + (after - before) * relay.get();
     }
 
+    /** 0..1, lo a medias que está el relevo: cuanto más, menos se distingue cada una. */
+    float fog() {
+        float now = relay.get();
+        return Math.max(0f, 4f * now * (1f - now));
+    }
+
     /** @param atOnce sin fundido, p. ej. porque no se está viendo */
     void set(Bitmap art, boolean atOnce) {
         view.removeCallbacks(clear);
