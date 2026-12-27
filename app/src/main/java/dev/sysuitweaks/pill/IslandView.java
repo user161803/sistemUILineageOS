@@ -17,6 +17,7 @@ import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
 import android.graphics.Region;
 import android.graphics.Shader;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
@@ -43,6 +44,7 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 import dev.sysuitweaks.AppRule;
 import dev.sysuitweaks.Prefs;
@@ -157,9 +159,6 @@ public final class IslandView extends FrameLayout {
     private static final int THROB_MS = 650;
     /** Lo que sobresale de serie de la cámara por arriba y por abajo. */
     private static final int RIM_DP = 3;
-    private static final float OUTLINE_DP = 1.5f;
-    /** Lo claro que tiene que ser el borde para verse sobre negro. */
-    private static final float OUTLINE_LUMINANCE = 0.25f;
     /** Aire alrededor de lo que lleva dentro. */
     private static final int INSET_DP = 6;
     private static final int GAP_DP = 6;
@@ -214,7 +213,9 @@ public final class IslandView extends FrameLayout {
     private final Path neck = new Path();
     private final Path bracket = new Path();
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint outline = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Outline outline = new Outline(this);
+    /** El color de cada icono, para no sacarlo en cada fotograma. */
+    private final Map<Drawable, Integer> icons = new WeakHashMap<>();
     private final RectF inner = new RectF();
     private final Haze hazed = new Haze("island");
     private final Haze misted = new Haze("tarjeta");
@@ -299,7 +300,6 @@ public final class IslandView extends FrameLayout {
     private boolean brackets;
     /** Lo que sobresale de la cámara, en px. */
     private int rim;
-    private boolean outlined;
     private Tint tinted = Tint.CONTENT;
     private Map<String, AppRule> rules = Map.of();
     /** 0..1, lo redondeadas que van la tarjeta y lo de dentro. La isla lo va siempre, como la cámara. */
@@ -341,8 +341,6 @@ public final class IslandView extends FrameLayout {
         pen.setStyle(Paint.Style.STROKE);
         pen.setStrokeCap(Paint.Cap.ROUND);
         pen.setStrokeWidth(BRACKET_STROKE_DP * density());
-        outline.setStyle(Paint.Style.STROKE);
-        outline.setStrokeWidth(OUTLINE_DP * density());
         float[] points = {13.5f, 2.5f, 5.5f, 13.6f, 11f, 13.6f, 10.5f, 21.5f, 18.5f, 10.4f, 13f, 10.4f};
         bolt.moveTo(points[0], points[1]);
         for (int i = 2; i < points.length; i += 2) bolt.lineTo(points[i], points[i + 1]);
@@ -442,7 +440,7 @@ public final class IslandView extends FrameLayout {
         this.settings = settings;
         brackets = Prefs.ISLAND_BRACKETS.get(settings);
         rim = dp(Prefs.ISLAND_SIZE.get(settings));
-        outlined = Prefs.ISLAND_OUTLINE.get(settings);
+        outline.setSettings(settings);
         tinted = Prefs.ISLAND_TINT.get(settings);
         roundness = Prefs.PILL_CORNERS.percent(settings);
         motion = Prefs.MOTION.get(settings);
@@ -1200,24 +1198,19 @@ public final class IslandView extends FrameLayout {
         if (chosen(item) != 0) return chosen(item);
         return switch (tinted) {
             case CONTENT -> color(item);
-            case ACCENT -> getContext().getColor(android.R.color.system_accent1_300);
+            case ACCENT -> Outline.accent(getContext());
             case BLACK -> Color.BLACK;
         };
     }
 
     private int outlineOf(Happening item) {
-        return tinted == Tint.BLACK && chosen(item) == 0 ? Color.GRAY
-                : Tone.lighten(tintOf(item), OUTLINE_LUMINANCE);
-    }
-
-    private void drawOutline(Canvas canvas, RectF shape, float corner, int color, float alpha) {
-        if (!outlined || alpha <= 0f) return;
-        float half = outline.getStrokeWidth() / 2f;
-        inner.set(shape);
-        inner.inset(half, half);
-        outline.setColor(PillView.withAlpha(color, alpha));
-        float round = Math.max(0f, corner - half);
-        canvas.drawRoundRect(inner, round, round, outline);
+        int color = color(item);
+        // Las notificaciones que no traen color, el de su icono: si no, todas la llevarían blanca.
+        if (item.kind() == Happening.Kind.NOTE && chosen(item) == 0 && item.tint() == 0
+                && item.icon() != null) {
+            color = icons.computeIfAbsent(item.icon(), Palette::of);
+        }
+        return outline.color(color, chosen(item) != 0, Color.WHITE);
     }
 
     /** Arriba es negra, como la isla de la que sale. */
@@ -1367,7 +1360,7 @@ public final class IslandView extends FrameLayout {
             inside.restore();
         });
         canvas.restoreToCount(save);
-        drawOutline(canvas, compact, corner, leaving == null ? outlineOf(main)
+        outline.draw(canvas, compact, corner, leaving == null ? outlineOf(main)
                 : Tone.mix(outlineOf(leaving), outlineOf(main), clamp(swap.get())), alpha);
     }
 
@@ -1404,7 +1397,7 @@ public final class IslandView extends FrameLayout {
             });
             canvas.restoreToCount(save);
         }
-        if (outlined) drawOutline(canvas, shape, corner, outlineOf(card), now * alpha);
+        if (outline.isOn()) outline.draw(canvas, shape, corner, outlineOf(card), now * alpha);
         else surface.edge(canvas, shape, corner, now * alpha);
     }
 
@@ -1437,7 +1430,7 @@ public final class IslandView extends FrameLayout {
         drawLeft(canvas, second, glyph.width() / 2f, shown * alpha);
         // Hasta que se suelta de la isla son una sola cosa.
         float loose = clamp((x - radius - compact.right) / (NECK_DP * density()));
-        drawOutline(canvas, other, radius, outlineOf(second), loose * alpha);
+        outline.draw(canvas, other, radius, outlineOf(second), loose * alpha);
     }
 
     /** Mientras se separan las une un hilo, como dos gotas. */

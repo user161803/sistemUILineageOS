@@ -161,6 +161,8 @@ public final class Prefs {
 
     public static final BoolPref PILL_ENABLED =
             new BoolPref("pill_enabled", R.string.pill_enabled, false);
+    public static final EnumPref<PillView.Shape> PILL_SHAPE = new EnumPref<>(
+            "pill_shape", R.string.pill_shape, R.array.pill_shape_names, PillView.Shape.FLOATING);
     public static final BoolPref PILL_HIDE_PLAYER =
             new BoolPref("pill_hide_player", R.string.pill_hide_player, true);
     public static final EnumPref<Material> PILL_MATERIAL = new EnumPref<>(
@@ -304,13 +306,14 @@ public final class Prefs {
     public static final EnumPref<IslandView.Tint> ISLAND_TINT = new EnumPref<>(
             "island_tint", R.string.island_tint, R.array.island_tint_names,
             IslandView.Tint.CONTENT);
-    public static final BoolPref ISLAND_OUTLINE =
-            new BoolPref("island_outline", R.string.island_outline, false);
+    /** La isla, la píldora y la burbuja. La clave es de cuando solo la tenía la isla. */
+    public static final BoolPref OUTLINE =
+            new BoolPref("island_outline", R.string.outline, false);
 
     /** Lo que cambia de una vez al elegir un estilo listo. */
     static final List<Setting> LOOK = List.of(MOTION, PILL_MATERIAL, PILL_BACKGROUND, PILL_OPACITY,
             PILL_CORNERS, PILL_BORDER, PILL_TEXT_COLOR, PILL_PROGRESS, PLAYER_TINT, PLAYER_BLUR,
-            PLAYER_DIM, ISLAND_TINT, ISLAND_OUTLINE);
+            PLAYER_DIM, ISLAND_TINT, OUTLINE);
 
     /**
      * @param key con la que se guarda; no puede cambiar
@@ -344,7 +347,7 @@ public final class Prefs {
                     PLAYER_BLUR, 20, PLAYER_DIM, 35, MOTION, Motion.SPRINGY)),
             new Look("vivid", R.string.look_vivid, Map.of(PILL_BACKGROUND, PillView.Background.ART,
                     PILL_OPACITY, 60, PLAYER_BLUR, 45, PLAYER_DIM, 40, PILL_PROGRESS, true,
-                    MOTION, Motion.SPRINGY, ISLAND_OUTLINE, true)),
+                    MOTION, Motion.SPRINGY, OUTLINE, true)),
             new Look("minimal", R.string.look_minimal, Map.of(PILL_MATERIAL, Material.PLAIN,
                     PILL_OPACITY, 60, PLAYER_TINT, false, PLAYER_DIM, 70, MOTION, Motion.CRISP,
                     ISLAND_TINT, IslandView.Tint.BLACK)));
@@ -422,6 +425,7 @@ public final class Prefs {
                     new Row(BOUNCER_CURVE, true, BOUNCER_MOVES))),
             new Section("pill", R.string.pill_title, null, List.of(
                     new Row(PILL_ENABLED, false, b -> true),
+                    new Row(PILL_SHAPE, false, PILL_ENABLED::get),
                     new Row(PILL_HIDE_PLAYER, false, PILL_ENABLED::get),
                     new Row(PILL_CONTENT, false, PILL_ENABLED::get),
                     new Row(PILL_ICON, false, PILL_ENABLED::get),
@@ -469,7 +473,6 @@ public final class Prefs {
                     new Row(ISLAND_LINGER, false,
                             b -> ISLAND_ENABLED.get(b) && ISLAND_MUSIC.get(b)),
                     new Row(ISLAND_TINT, false, ISLAND_ENABLED::get),
-                    new Row(ISLAND_OUTLINE, false, ISLAND_ENABLED::get),
                     new Row(ISLAND_TAP, false, ISLAND_ENABLED::get),
                     new Row(ISLAND_HOLD, false, ISLAND_ENABLED::get),
                     new Row(ISLAND_SWIPE, false, ISLAND_ENABLED::get),
@@ -494,6 +497,7 @@ public final class Prefs {
                     new Row(PILL_BACKGROUND, false, b -> true),
                     new Row(PILL_OPACITY, false, b -> true),
                     new Row(PILL_CORNERS, false, b -> true),
+                    new Row(OUTLINE, false, b -> true),
                     new Row(PILL_BORDER, false, b -> PILL_MATERIAL.get(b) == Material.PLAIN),
                     new Row(PILL_TEXT_COLOR, true, b -> true),
                     new Row(PILL_FONT, true, b -> true),
@@ -506,7 +510,7 @@ public final class Prefs {
     static final List<Setting> APPEARANCE = Stream.concat(
             SECTIONS.stream().filter(s -> any(s.key(), "exit", "ripple", "bouncer")).flatMap(
                     s -> Stream.concat(Stream.of(s.style()), s.rows().stream().map(Row::setting))),
-            Stream.concat(LOOK.stream(), Stream.of(PILL_FONT, PILL_ICON, PILL_TEXT_SIZE,
+            Stream.concat(LOOK.stream(), Stream.of(PILL_FONT, PILL_SHAPE, PILL_ICON, PILL_TEXT_SIZE,
                     PILL_HEIGHT, PILL_WIDTH, PILL_CARD_DURATION, PLAYER_LYRICS_SIZE,
                     PLAYER_LYRICS_BLUR, BUBBLE_HEIGHT, BUBBLE_DURATION, ISLAND_SIZE,
                     ISLAND_BRACKETS))).toList();

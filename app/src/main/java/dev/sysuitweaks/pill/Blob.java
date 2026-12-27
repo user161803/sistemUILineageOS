@@ -120,6 +120,16 @@ final class Blob {
                 * (1f + jolt.get());
     }
 
+    /** 0 sin salir, 1 en su sitio; al llegar se pasa un poco. */
+    float risen() {
+        return Math.max(0f, born.get());
+    }
+
+    /** 0 suelta, 1 pulsada, 2 a punto de abrirse. */
+    float pressed() {
+        return press.get();
+    }
+
     /** 0..1, cuánto se ve de lo que no cabe en una gota. */
     float room() {
         return clamp(2f * grown.get() - 0.6f);

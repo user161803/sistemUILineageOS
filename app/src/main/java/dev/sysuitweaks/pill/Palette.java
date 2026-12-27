@@ -1,7 +1,9 @@
 package dev.sysuitweaks.pill;
 
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 
 /**
  * Los colores de una carátula.
@@ -24,6 +26,20 @@ record Palette(int average, int main, int second) {
         Bitmap.createScaledBitmap(art, SIDE, SIDE, true)
                 .getPixels(pixels, 0, SIDE, 0, 0, SIDE, SIDE);
         return pixels;
+    }
+
+    /** El color que más destaca de un icono, o gris si no se puede mirar. */
+    static int of(Drawable icon) {
+        Bitmap small = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888);
+        try {
+            icon.setBounds(0, 0, SIDE, SIDE);
+            icon.setAlpha(255);
+            icon.draw(new Canvas(small));
+        } catch (RuntimeException e) {
+            return Color.GRAY; // P. ej. si es una imagen que solo está en la memoria gráfica.
+        }
+        int main = of(pixels(small)).main();
+        return main == 0 ? Color.GRAY : main | 0xFF000000;
     }
 
     /** @param pixels los de {@link #pixels} */

@@ -96,10 +96,11 @@ final class Backdrop {
      * @param accent otro, que va y viene entre los dos
      * @param time por dónde van las manchas, en segundos, o -1 para dejar solo el degradado
      * @param opacity 0..1, cuánto tapan esos colores
-     * @param progress 0..1, cuánto se ve
+     * @param progress 0..1, cuánto desenfoca
+     * @param filled 0..1, cuánto se ven los colores
      */
     void draw(Canvas canvas, RectF shape, float corner, int radius, int upper, int lower,
-            int accent, float time, float opacity, float progress) {
+            int accent, float time, float opacity, float progress, float filled) {
         boolean blurs = blur != null && radius > 0 && canvas.isHardwareAccelerated()
                 && view.getContext().getSystemService(WindowManager.class)
                         .isCrossWindowBlurEnabled();
@@ -127,7 +128,7 @@ final class Backdrop {
         // Sin la GPU, p. ej. en una captura, Android no admite este tipo de pintura.
         paint.setShader(time >= 0f && canvas.isHardwareAccelerated()
                 ? flow(upper, lower, accent, time) : gradient(upper, lower));
-        paint.setAlpha(Math.round(255 * opacity * progress));
+        paint.setAlpha(Math.round(255 * opacity * filled));
         canvas.drawRoundRect(shape, corner, corner, paint);
     }
 

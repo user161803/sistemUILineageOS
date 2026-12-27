@@ -6,7 +6,6 @@ import android.content.res.Configuration;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Region;
@@ -76,8 +75,6 @@ public final class VolumeView extends FrameLayout {
     private static final int CORNER_DP = 34;
     private static final int LEAST_CORNER_DP = 14;
     private static final int SHADE_DP = 14;
-    /** Un poco más redondo que un cuarto de círculo. */
-    private static final float ROUND = 0.6f;
     /** Lo tendidos que tiene los hombros con un solo tubo; al salir los demás se ponen rectos. */
     private static final float SLOPE = 0.5f;
     /** Con menos lado que esto, la panza es la gota entera. */
@@ -124,8 +121,7 @@ public final class VolumeView extends FrameLayout {
     private final Finger finger = new Finger();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint words = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Path shape = new Path();
-    private final RectF body = new RectF();
+    private final Plasma plasma = new Plasma();
     /** El primero es el que mueven los botones; los demás salen de detrás. */
     private final List<Tube> tubes = new ArrayList<>();
     private final Segments ringer;
@@ -525,54 +521,29 @@ public final class VolumeView extends FrameLayout {
 
         float corner = lerp(0.62f * narrow(), Math.max(dp(LEAST_CORNER_DP), roundness * dp(CORNER_DP)),
                 clamp(opened));
-        float across = Math.min(corner, 0.62f * depth);
-        float along = Math.min(corner, (bottom - top) / 2f);
-        float flare = Math.min(dp(FLARE_DP), depth - across);
-        float drop = dp(FLARE_DP);
-        float slope = SLOPE * (float) Math.pow(1f - clamp(opened / 0.6f), 2);
-        // Lo recto entre las dos curvas va igual de inclinado, y así no se nota dónde empieza.
-        float fall = slope * (depth - across - flare);
-        float edge = x(0f);
-        float beyond = x(-dp(BEYOND_DP));
-
-        shape.rewind();
-        shape.moveTo(beyond, top - drop);
-        shape.lineTo(edge, top - drop);
-        shape.cubicTo(edge, top - drop + ROUND * drop,
-                x(flare - ROUND * flare), top - slope * ROUND * flare, x(flare), top);
-        shape.lineTo(x(depth - across), top + fall);
-        shape.cubicTo(x(depth - across + ROUND * across), top + fall + slope * ROUND * across,
-                x(depth), top + along - ROUND * along, x(depth), top + along);
-        float start = top + along;
-        float end = bottom - along;
-        float at = Math.max(lerp(start, end, 0.2f), Math.min(lerp(start, end, 0.8f), bellyAt));
-        shape.cubicTo(x(depth), lerp(start, at, 0.5f),
-                x(depth + bulge), lerp(start, at, 0.5f), x(depth + bulge), at);
-        shape.cubicTo(x(depth + bulge), lerp(at, end, 0.5f),
-                x(depth), lerp(at, end, 0.5f), x(depth), end);
-        shape.cubicTo(x(depth), bottom - along + ROUND * along,
-                x(depth - across + ROUND * across), bottom - fall - slope * ROUND * across,
-                x(depth - across), bottom - fall);
-        shape.lineTo(x(flare), bottom);
-        shape.cubicTo(x(flare - ROUND * flare), bottom + slope * ROUND * flare,
-                edge, bottom + drop - ROUND * drop, edge, bottom + drop);
-        shape.lineTo(beyond, bottom + drop);
-        shape.close();
-        float far = depth + Math.max(0f, bulge);
-        body.set(Math.min(edge, x(far)), top, Math.max(edge, x(far)), bottom);
+        plasma.depth = depth;
+        plasma.from = top;
+        plasma.to = bottom;
+        plasma.corner = corner;
+        plasma.flare = dp(FLARE_DP);
+        plasma.slope = SLOPE * (float) Math.pow(1f - clamp(opened / 0.6f), 2);
+        plasma.bulge = bulge;
+        plasma.bulgeAt = bellyAt;
+        plasma.beyond = dp(BEYOND_DP);
+        plasma.pour(right ? Plasma.Edge.RIGHT : Plasma.Edge.LEFT, x(0f));
     }
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
         if (mix == null || isIdle()) return;
         outline();
-        if (body.width() < 1f) return;
+        if (plasma.body.width() < 1f) return;
         float strength = clamp(out.get());
-        surface.shadow(canvas, shape, strength, SHADE_DP);
+        surface.shadow(canvas, plasma.path, strength, SHADE_DP);
         paint.setColor(Color.BLACK);
-        canvas.drawPath(shape, paint);
+        canvas.drawPath(plasma.path, paint);
         int save = canvas.save();
-        canvas.clipPath(shape);
+        canvas.clipPath(plasma.path);
         super.dispatchDraw(canvas);
         float shown = clamp((open.get() - 0.65f) / 0.3f);
         if (shown > 0f) {
@@ -583,7 +554,7 @@ public final class VolumeView extends FrameLayout {
             canvas.drawText(title, left + dp(2), dp(above() - MARGIN_DP) + sway.get(), words);
         }
         canvas.restoreToCount(save);
-        surface.edge(canvas, shape, body, strength);
+        surface.edge(canvas, plasma.path, plasma.body, strength);
     }
 
     @Override

@@ -64,7 +64,7 @@ public class BackdropTest {
 
     private static Rect draw(Backdrop backdrop, Drawable blur, RectF shape, float progress) {
         backdrop.draw(new Accelerated(), shape, 0f, 60, Color.RED, Color.BLACK,
-                Color.BLUE, -1f, 0.5f, progress);
+                Color.BLUE, -1f, 0.5f, progress, 1f);
         return blur.copyBounds();
     }
 

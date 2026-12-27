@@ -522,6 +522,47 @@ public class PlayerTest {
     }
 
     /** Los colores del fondo van y vienen solo mientras suena, y se pueden dejar quietos. */
+    /** Al salir del plasma, que es opaco, por el camino no se transparenta más que ya abierto. */
+    @Test
+    public void growsOutOfThePlasmaWithoutSeeingThrough() throws Exception {
+        Bundle settings = new Bundle();
+        settings.putString(Prefs.PILL_SHAPE.key(), PillView.Shape.PLASMA.name());
+        settings.putInt(Prefs.OUTLINE.key(), 1);
+        pill.setSettings(settings);
+        pill.setEdge(HEIGHT - pill.getY());
+        sheet.setSettings(settings);
+        pill.setTrack(track("Mañana en la playa", SurfaceTest.art(0), true, 80_000));
+        sheet.setTrack(track("Mañana en la playa", SurfaceTest.art(0), true, 80_000));
+        run(1200);
+        sheet.setOpen(true);
+        Bitmap film = Bitmap.createBitmap(6 * WIDTH / 2, 2 * HEIGHT / 2, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(film);
+        canvas.scale(0.5f, 0.5f);
+        float lightest = 0f;
+        for (int i = 0; i < 12; i++) {
+            run(i == 11 ? 1500 : 32);
+            float left = sheet.pillAlpha();
+            // Sobre blanco: lo que se transparente se ve claro.
+            Bitmap seen = SurfaceTest.accelerated(WIDTH, HEIGHT, c -> {
+                c.drawColor(Color.WHITE);
+                c.saveLayerAlpha(0f, 0f, WIDTH, HEIGHT, Math.round(255 * left));
+                c.translate(pill.getX(), pill.getY());
+                pill.draw(c);
+                c.restore();
+                c.saveLayerAlpha(0f, 0f, WIDTH, HEIGHT, Math.round(255 * card.getAlpha()));
+                card.draw(c);
+                c.restore();
+            });
+            canvas.drawBitmap(seen, i % 6 * WIDTH, i / 6 * HEIGHT, null);
+            // Abajo en el centro, por donde estaba el plasma y donde aún no hay botones.
+            int color = seen.getPixel(WIDTH / 2, HEIGHT - 12);
+            if (i == 11) SurfaceTest.save(film, "plasma_player");
+            if (i < 11) lightest = Math.max(lightest, Color.luminance(color));
+            else assertTrue(lightest + " " + Integer.toHexString(color),
+                    lightest <= Color.luminance(color) + 0.02f);
+        }
+    }
+
     @Test
     public void theBackgroundDriftsWhilePlaying() throws Exception {
         Bitmap all = Bitmap.createBitmap(4 * WIDTH / 2, HEIGHT / 2, Bitmap.Config.ARGB_8888);
