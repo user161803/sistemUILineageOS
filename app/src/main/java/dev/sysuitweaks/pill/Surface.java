@@ -211,12 +211,37 @@ final class Surface {
         canvas.restoreToCount(save);
     }
 
+    /** Lo mismo con cualquier forma, siempre que sea opaca: la tapa ella. */
+    void shadow(Canvas canvas, Path shape, float strength, int height) {
+        if (material == Material.PLAIN || strength <= 0f) return;
+        shade.setShadowLayer(dp(height), 0f, 0.3f * dp(height),
+                PillView.withAlpha(Color.BLACK, SHADOW * strength));
+        canvas.drawPath(shape, shade);
+    }
+
     void edge(Canvas canvas, RectF shape, float corner, float strength) {
         if (strength <= 0f || material == Material.PLAIN && !border) return;
         float width = dp(1);
-        light.setStrokeWidth(width);
         inner.set(shape);
         inner.inset(width / 2f, width / 2f);
+        lit(shape, width, strength);
+        float round = Math.max(0f, corner - width / 2f);
+        canvas.drawRoundRect(inner, round, round, light);
+    }
+
+    /** @param bounds lo que ocupa la forma */
+    void edge(Canvas canvas, Path shape, RectF bounds, float strength) {
+        if (strength <= 0f || material == Material.PLAIN && !border) return;
+        // La mitad de fuera se recorta.
+        lit(bounds, 2f * dp(1), strength);
+        int save = canvas.save();
+        canvas.clipPath(shape);
+        canvas.drawPath(shape, light);
+        canvas.restoreToCount(save);
+    }
+
+    private void lit(RectF shape, float width, float strength) {
+        light.setStrokeWidth(width);
         if (material == Material.PLAIN) {
             light.setShader(null);
             light.setColor(PillView.withAlpha(Color.WHITE, 0.35f * strength));
@@ -227,8 +252,6 @@ final class Surface {
             light.setShader(glow);
             light.setAlpha(Math.round(255 * strength));
         }
-        float round = Math.max(0f, corner - width / 2f);
-        canvas.drawRoundRect(inner, round, round, light);
     }
 
     private float dp(int value) {

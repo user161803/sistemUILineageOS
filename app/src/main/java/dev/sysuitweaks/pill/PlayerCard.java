@@ -10,6 +10,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
@@ -21,12 +22,18 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
 
 import dev.sysuitweaks.Prefs;
+import dev.sysuitweaks.anim.Motion;
 
 /**
  * Reproductor a pantalla completa en que se convierte la píldora. Como ella, no puede usar recursos de
  * la app.
+ *
+ * <p>Al abrirse, todo cuelga de la carátula, que viaja desde la de la píldora: lo de debajo la sigue y va
+ * llegando por turnos, desenfocado, a medida que hay sitio.
  */
 @SuppressLint("ViewConstructor")
 public final class PlayerCard extends LinearLayout {
@@ -70,6 +77,22 @@ public final class PlayerCard extends LinearLayout {
     private static final int TURN_WAIT_MS = 900;
     /** Y después, a que mande la carátula de la nueva: suele llegar algo más tarde que el título. */
     private static final int ART_WAIT_MS = 350;
+    /** En qué punto del recorrido empieza a llegar cada cosa, y cuánto tarda. */
+    private static final float NAMES_AT = 0.2f;
+    private static final float LINE_AT = 0.3f;
+    private static final float TIMES_AT = 0.35f;
+    private static final float BUTTONS_AT = 0.42f;
+    private static final float LYRICS_AT = 0.5f;
+    private static final float ARRIVES_IN = 0.45f;
+    private static final int RISE_DP = 36;
+    private static final int HAZE_DP = 12;
+    /** El título de antes se va hacia un lado y el nuevo llega del otro. */
+    private static final int NAMES_DP = 18;
+    /** Al relevarse, la carátula se desenfoca y encoge un poco. */
+    private static final int FOG_DP = 18;
+    private static final float FOG_SCALE = 0.05f;
+    /** De cuánto en cuánto se mueven los colores del fondo: van tan despacio que no hace falta más. */
+    private static final int FLOW_MS = 33;
     /** Parte de su ancho que tiene que recorrer la carátula para pasar de canción. */
     private static final float TURN = 0.4f;
 
@@ -120,9 +143,21 @@ public final class PlayerCard extends LinearLayout {
     private int screenCorner;
     private float progress;
     /** Colores del fondo, arriba y abajo: los de antes, los de ahora, y cuánto hay de estos. */
-    private int[] oldTint = {Color.BLACK, Color.BLACK};
+    private int[] oldTint = {Color.BLACK, Color.BLACK, Color.BLACK};
     private int[] tint = oldTint;
     private final Glide tinting = Glide.fraction(this::invalidate);
+    /** Por dónde van los colores del fondo, en segundos, y cuándo se miró. */
+    private float flow;
+    private long flowedAt;
+    private final Runnable drift = this::invalidate;
+    /** Lo que le falta por llegar a cada cosa: 1 nada más empezar, 0 en su sitio. */
+    private final Map<View, Float> missing = new HashMap<>();
+    private final Map<View, Haze> hazes = new HashMap<>();
+    private final Haze fog = new Haze("carátula");
+    private final RectF where = new RectF();
+    /** Hacia dónde se va la canción de antes: 1 a la izquierda, -1 a la derecha. */
+    private int heading = 1;
+    private Motion motion = Motion.NATURAL;
     private Scenery scenery;
     private float coverCorner;
     private View fingerprint;
@@ -157,8 +192,11 @@ public final class PlayerCard extends LinearLayout {
                     canvas.drawRoundRect(square, coverCorner, coverCorner, paint);
                 }
                 paint.setColor(foreground);
-                artwork.draw(canvas, square.width(), coverCorner,
-                        square.width() * lerp(1f, 0.5f, progress), paint);
+                float fogged = artwork.fog();
+                float side = square.width();
+                canvas.scale(1f - FOG_SCALE * fogged, 1f - FOG_SCALE * fogged, side / 2f, side / 2f);
+                fog.spill(canvas, square, fogged * dp(FOG_DP), inside -> artwork.draw(inside, side,
+                        coverCorner, side * lerp(1f, 0.5f, progress), paint));
             }
         };
         artwork = new Artwork(cover, this::tint);
@@ -197,10 +235,10 @@ public final class PlayerCard extends LinearLayout {
             }
         };
         buttons.setLayoutDirection(LAYOUT_DIRECTION_LTR); // Como los de cualquier reproductor.
-        play = new RoundButton(context, PillView.Action.PLAY_PAUSE, 52, listener::onAction);
-        buttons.addView(new RoundButton(context, PillView.Action.PREVIOUS, 38, listener::onAction));
+        play = new RoundButton(context, PillView.Action.PLAY_PAUSE, 52, this::act);
+        buttons.addView(new RoundButton(context, PillView.Action.PREVIOUS, 38, this::act));
         buttons.addView(play);
-        buttons.addView(new RoundButton(context, PillView.Action.NEXT, 38, listener::onAction));
+        buttons.addView(new RoundButton(context, PillView.Action.NEXT, 38, this::act));
         LayoutParams buttonsParams = new LayoutParams(
                 LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
         buttonsParams.gravity = Gravity.CENTER_HORIZONTAL;
@@ -208,6 +246,13 @@ public final class PlayerCard extends LinearLayout {
         lyrics = new LyricsView(context, listener::onSeek);
         addView(lyrics, new LayoutParams(LayoutParams.MATCH_PARENT, 0));
         setSettings(Bundle.EMPTY);
+    }
+
+    private void act(PillView.Action action) {
+        if (action != PillView.Action.PLAY_PAUSE) {
+            heading = action == PillView.Action.PREVIOUS ? -1 : 1;
+        }
+        listener.onAction(action);
     }
 
     void setDrag(Drag drag) {
@@ -274,63 +319,112 @@ public final class PlayerCard extends LinearLayout {
      * Se llama antes de dibujar cada fotograma, así que si no cambia nada no puede pedir otro.
      *
      * @param progress 0 con la forma de la píldora, 1 a pantalla completa
-     * @param from sitio de la píldora, en coordenadas de esta vista
      */
-    void setShape(float progress, RectF from, PillView pill) {
+    void setShape(float progress, PillView pill) {
         if (fingerprint != null) {
             look.set(fingerprint.getX(), fingerprint.getY(), fingerprint.getAlpha(), 0f);
             if (!look.equals(fingerprintLook) || fingerprint.isDirty()) invalidate();
             fingerprintLook.set(look);
         }
-        if (!stale && progress == this.progress && from.equals(pillShape)) return;
+        RectF from = pill.capsuleInParent();
+        if (!stale && progress == this.progress && (progress == 1f || from.equals(pillShape))) return;
         stale = false;
         this.progress = progress;
         pillShape.set(from);
-        shape.set(lerp(from.left, 0, progress), lerp(from.top, 0, progress),
-                lerp(from.right, getWidth(), progress), lerp(from.bottom, getHeight(), progress));
+        // Se ensancha enseguida y luego sube: así lo de dentro cabe cuanto antes.
+        float wide = 1f - (1f - progress) * (1f - progress);
+        shape.set(lerp(from.left, 0, wide), lerp(from.top, 0, progress),
+                lerp(from.right, getWidth(), wide), lerp(from.bottom, getHeight(), progress));
         // Las esquinas no se cierran hasta llegar a las de la pantalla.
         corner = progress == 1f ? 0f : lerp(pill.radius(),
-                screenCorner > 0 ? screenCorner : dp(CORNER_DP), progress);
+                screenCorner > 0 ? screenCorner : dp(CORNER_DP), Math.min(1f, 2f * progress));
 
-        // La carátula viaja desde la de la píldora; lo demás aparece cuando ya hay sitio.
+        float below = placeCover(pill, wide);
+        float scale = getWidth() == 0 ? 1f : shape.width() / getWidth();
+        arrive(names, NAMES_AT, scale, below);
+        arrive(line, LINE_AT, scale, below);
+        arrive(times, TIMES_AT, scale, below);
+        arrive(buttons, BUTTONS_AT, scale, below);
+        // La letra va al final de la pantalla, no detrás de la carátula.
+        arrive(lyrics, LYRICS_AT, scale, lyrics.getTop());
+        float named = naming.get();
+        float leaving = naming.target() == 0f ? -1f : 1f;
+        names.setAlpha(names.getAlpha() * Blob.clamp(named));
+        names.setTranslationX(names.getTranslationX()
+                + heading * leaving * (1f - named) * dp(NAMES_DP));
+        missing.merge(names, 1f - Blob.clamp(named), Float::max);
+        invalidate();
+    }
+
+    /**
+     * La carátula viaja desde la de la píldora.
+     *
+     * @return dónde acaba ahora, contando lo que mide de serie y no lo que encoge en pausa
+     */
+    private float placeCover(PillView pill, float wide) {
+        RectF from = pillShape;
         RectF icon = pill.iconBounds();
         RectF square = coverSquare();
         float grown = lerp(PAUSED, 1f, awake.get());
         RectF open = new RectF(square);
         open.inset((1f - grown) / 2f * square.width(), (1f - grown) / 2f * square.height());
-        float shown = Math.max(0f, (progress - 0.4f) / 0.6f);
         float openCorner = Prefs.PILL_CORNERS.percent(settings) * dp(COVER_CORNER_DP);
+        float size = square.width();
         cover.setPivotX(0f);
         cover.setPivotY(0f);
-        if (icon == null || square.isEmpty()) {
-            coverCorner = openCorner;
-            cover.setScaleX(grown);
-            cover.setScaleY(grown);
-            cover.setTranslationX(open.left - grown * square.left);
-            cover.setTranslationY(open.top - grown * square.top);
-            cover.setAlpha(shown);
-        } else {
-            float scale = lerp(icon.width() / square.width(), grown, progress);
-            cover.setScaleX(scale);
-            cover.setScaleY(scale);
-            cover.setTranslationX(lerp(from.left + icon.left,
-                    cover.getLeft() + open.left, progress)
-                    - cover.getLeft() - scale * square.left);
-            cover.setTranslationY(lerp(from.top + icon.top,
-                    cover.getTop() + open.top, progress)
-                    - cover.getTop() - scale * square.top);
-            coverCorner = lerp(pill.iconCorner(), openCorner, progress) / scale;
-            cover.setAlpha(1f);
-        }
+        boolean flies = icon != null && !square.isEmpty();
+        // Sin carátula en la píldora, crece desde lo alto del panel.
+        RectF start = flies ? new RectF(icon) : new RectF(from.width() / 2f - 0.25f * size, 0f,
+                from.width() / 2f + 0.25f * size, 0.5f * size);
+        start.offset(from.left, from.top);
+        float scale = size <= 0f ? 1f : lerp(start.width() / size, grown, progress);
+        cover.setScaleX(scale);
+        cover.setScaleY(scale);
+        cover.setTranslationX(lerp(start.left, cover.getLeft() + open.left, wide)
+                - cover.getLeft() - scale * square.left);
+        cover.setTranslationY(lerp(start.top, cover.getTop() + open.top, progress)
+                - cover.getTop() - scale * square.top);
+        coverCorner = flies ? lerp(pill.iconCorner(), openCorner, progress) / scale : openCorner;
+        cover.setAlpha(flies ? 1f : Blob.clamp((progress - 0.25f) / 0.5f));
         if (aside.get() != 0f) {
             cover.setTranslationX(cover.getTranslationX() + aside.get());
             cover.setAlpha(cover.getAlpha()
                     * Math.max(0f, 1f - Math.abs(aside.get()) / Math.max(1, cover.getWidth())));
         }
         cover.invalidate();
-        for (View view : new View[] {line, times, buttons, lyrics}) view.setAlpha(shown);
-        names.setAlpha(shown * naming.get());
-        invalidate();
+        return lerp(start.bottom, cover.getTop() + square.bottom, progress);
+    }
+
+    /**
+     * @param from en qué punto del recorrido empieza a llegar
+     * @param scale lo que mide el panel ahora, respecto a lo que medirá
+     * @param below dónde está ahora lo que tiene encima: guarda con ello la distancia que tendrá
+     */
+    private void arrive(View view, float from, float scale, float below) {
+        float now = Blob.clamp((progress - from) / ARRIVES_IN);
+        now = now * now * (3f - 2f * now);
+        float base = view == lyrics ? view.getTop() : cover.getTop() + coverSquare().bottom;
+        view.setPivotX(0f);
+        view.setPivotY(0f);
+        view.setScaleX(scale);
+        view.setScaleY(scale);
+        view.setTranslationX(shape.left + scale * view.getLeft() - view.getLeft());
+        view.setTranslationY(below + scale * (view.getTop() - base) - view.getTop()
+                + (1f - now) * dp(RISE_DP));
+        view.setAlpha(now);
+        missing.put(view, 1f - now);
+    }
+
+    @Override
+    protected boolean drawChild(Canvas canvas, View child, long time) {
+        float fogged = missing.getOrDefault(child, 0f);
+        if (fogged <= 0f || child.getAlpha() == 0f) return super.drawChild(canvas, child, time);
+        where.set(0f, 0f, child.getWidth() * child.getScaleX(), child.getHeight() * child.getScaleY());
+        where.offset(child.getX(), child.getY());
+        boolean[] more = new boolean[1];
+        hazes.computeIfAbsent(child, v -> new Haze("reproductor")).spill(canvas, where,
+                fogged * dp(HAZE_DP), inside -> more[0] = super.drawChild(inside, child, time));
+        return more[0];
     }
 
     private static float lerp(float from, float to, float progress) {
@@ -341,20 +435,41 @@ public final class PlayerCard extends LinearLayout {
     protected void onDraw(Canvas canvas) {
         int upper = Tone.mix(oldTint[0], tint[0], tinting.get());
         int lower = Tone.mix(oldTint[1], tint[1], tinting.get());
+        int accent = Tone.mix(oldTint[2], tint[2], tinting.get());
         float opacity = Prefs.PLAYER_DIM.percent(settings);
         if (Prefs.PLAYER_TINT.get(settings)) {
             // Sin saber qué hay detrás, se supone lo peor.
             int behind = scenery == null ? Color.WHITE : scenery.brightest;
-            opacity = Math.min(1f, Math.max(
-                    Tone.opacityFor(foreground, SOFT, upper, behind, opacity),
-                    Tone.opacityFor(foreground, SOFT, lower, behind, opacity)));
+            for (int color : new int[] {upper, lower, accent}) {
+                opacity = Math.max(opacity,
+                        Tone.opacityFor(foreground, SOFT, color, behind, opacity));
+            }
+            opacity = Math.min(1f, opacity);
         }
         // A pantalla completa ni la sombra ni el borde tienen dónde verse.
         float apart = Math.min(1f, 2f * (1f - progress));
         surface.shadow(canvas, shape, corner, apart);
         backdrop.draw(canvas, shape, corner, dp(Prefs.PLAYER_BLUR.get(settings)), upper, lower,
-                opacity, progress);
+                accent, flows() ? flow() : -1f, opacity, progress);
         surface.edge(canvas, shape, corner, apart);
+    }
+
+    private boolean flows() {
+        return Prefs.PLAYER_FLOW.get(settings) && Prefs.PLAYER_TINT.get(settings);
+    }
+
+    /** Los colores del fondo van y vienen mientras suena; en pausa se paran poco a poco, con la carátula. */
+    private float flow() {
+        long now = SystemClock.uptimeMillis();
+        float speed = Blob.clamp(awake.get());
+        flow += Math.min(2 * FLOW_MS, now - flowedAt) / 1000f * speed;
+        flowedAt = now;
+        removeCallbacks(drift);
+        boolean colorful = tint[0] != tint[2] || tint[0] != tint[1];
+        if (speed > 0f && colorful && isShown() && ValueAnimator.areAnimatorsEnabled()) {
+            postDelayed(drift, FLOW_MS);
+        }
+        return flow;
     }
 
     void setScenery(Scenery scenery) {
@@ -371,10 +486,12 @@ public final class PlayerCard extends LinearLayout {
     private void tint() {
         Palette palette = Prefs.PLAYER_TINT.get(settings) ? artwork.palette : Palette.NONE;
         int[] next = {Tone.darken(palette.main(), UPPER_LUMINANCE),
-                Tone.darken(palette.second(), LOWER_LUMINANCE)};
+                Tone.darken(palette.second(), LOWER_LUMINANCE),
+                Tone.darken(palette.second(), UPPER_LUMINANCE)};
         if (Arrays.equals(next, tint)) return;
         oldTint = new int[] {Tone.mix(oldTint[0], tint[0], tinting.get()),
-                Tone.mix(oldTint[1], tint[1], tinting.get())};
+                Tone.mix(oldTint[1], tint[1], tinting.get()),
+                Tone.mix(oldTint[2], tint[2], tinting.get())};
         tint = next;
         tinting.set(0f);
         if (isShown()) tinting.springTo(1f, TINT_MS); else tinting.set(1f);
@@ -398,6 +515,10 @@ public final class PlayerCard extends LinearLayout {
 
     public void setSettings(Bundle settings) {
         this.settings = settings;
+        motion = Prefs.MOTION.get(settings);
+        for (int i = 0; i < buttons.getChildCount(); i++) {
+            ((RoundButton) buttons.getChildAt(i)).setMotion(motion);
+        }
         surface.setSettings(settings);
         lyrics.setSettings(settings);
         setHapticFeedbackEnabled(Prefs.HAPTICS.get(settings));
@@ -509,6 +630,7 @@ public final class PlayerCard extends LinearLayout {
             return;
         }
         turning = way;
+        heading = -way;
         changed = arrived = false;
         aside.springTo(way * cover.getWidth(), speed, TURN_MS);
         removeCallbacks(comeBack);
@@ -566,7 +688,12 @@ public final class PlayerCard extends LinearLayout {
             if (track != null) name();
             naming.set(1f);
         }
-        if (isVisible) tick(); else removeCallbacks(tick);
+        if (isVisible) {
+            tick();
+        } else {
+            removeCallbacks(tick);
+            removeCallbacks(drift);
+        }
     }
 
     @Override

@@ -33,12 +33,19 @@ public class ToneTest {
             settings.putInt(Prefs.PILL_OPACITY.key(), random.nextInt(21) * 5);
             int base = i % 3 == 0 ? Color.BLACK : i % 3 == 1 ? Color.WHITE : any(random);
             int behind = i % 5 == 0 ? Color.WHITE : any(random);
-            Ink ink = Ink.on(settings, base, behind, 0f);
+            Ink ink = Ink.on(settings, base, behind, 0f, 1f);
             float contrast = Tone.contrast(ink.text(), Tone.mix(behind, base, ink.opacity()));
             assertTrue(contrast + " con " + Integer.toHexString(base) + " sobre "
                     + Integer.toHexString(behind), contrast >= Tone.READABLE - 0.05f);
             assertTrue("no baja lo elegido",
                     ink.opacity() >= Prefs.PILL_OPACITY.percent(settings) - 0.001f);
+
+            // Lo secundario también, salvo sobre los tonos medios en que no hay color que baste.
+            Ink softer = Ink.on(settings, base, behind, 0f, PillView.SOFT);
+            int under = Tone.mix(behind, base, softer.opacity());
+            float faint = Tone.contrast(Tone.mix(under, softer.text(), PillView.SOFT), under);
+            assertTrue(faint + " lo secundario, con " + Integer.toHexString(base) + " sobre "
+                    + Integer.toHexString(behind), faint >= 3f);
         }
     }
 
@@ -46,11 +53,11 @@ public class ToneTest {
     public void respectsWhatTheUserChose() {
         Bundle settings = new Bundle();
         assertEquals("ya se lee: no se toca", 0.35f,
-                Ink.on(settings, Color.BLACK, 0xFF204040, 0f).opacity(), 0.001f);
+                Ink.on(settings, Color.BLACK, 0xFF204040, 0f, 1f).opacity(), 0.001f);
         assertEquals("sin saber qué hay detrás, tampoco", 0.35f,
-                Ink.on(settings, Color.BLACK, 0, 0f).opacity(), 0.001f);
+                Ink.on(settings, Color.BLACK, 0, 0f, 1f).opacity(), 0.001f);
         settings.putString(Prefs.PILL_TEXT_COLOR.key(), PillView.TextColor.WHITE.name());
-        Ink ink = Ink.on(settings, Color.WHITE, Color.WHITE, 0f);
+        Ink ink = Ink.on(settings, Color.WHITE, Color.WHITE, 0f, 1f);
         assertEquals(Color.WHITE, ink.text());
         assertEquals(0.35f, ink.opacity(), 0.001f);
     }

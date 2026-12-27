@@ -14,6 +14,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.RenderNode;
 import android.graphics.drawable.Drawable;
+import android.os.SystemClock;
 import android.view.View;
 import android.view.WindowManager;
 
@@ -44,7 +45,9 @@ public class BackdropTest {
         RectF full = new RectF(0, 0, 400, 800);
         Rect last = new Rect();
         for (int i = 0; i < 6; i++) {
+            SystemClock.sleep(500);
             Rect now = draw(backdrop, blur, full, 1f);
+            assertEquals("pero no en cada fotograma", now, draw(backdrop, blur, full, 1f));
             assertNotEquals("la vuelve a mandar en el dibujo " + i, last, now);
             assertEquals("cubre la pantalla y no deja borde", new Rect(0, 0, 400, 800),
                     new Rect(now.left, now.top, Math.min(400, now.right), now.bottom));
@@ -60,7 +63,8 @@ public class BackdropTest {
     }
 
     private static Rect draw(Backdrop backdrop, Drawable blur, RectF shape, float progress) {
-        backdrop.draw(new Accelerated(), shape, 0f, 60, Color.RED, Color.BLACK, 0.5f, progress);
+        backdrop.draw(new Accelerated(), shape, 0f, 60, Color.RED, Color.BLACK,
+                Color.BLUE, -1f, 0.5f, progress);
         return blur.copyBounds();
     }
 

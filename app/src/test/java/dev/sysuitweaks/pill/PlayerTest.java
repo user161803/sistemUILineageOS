@@ -483,6 +483,78 @@ public class PlayerTest {
         assertTrue("a la carátula le queda sitio: " + cover.getHeight(), cover.getHeight() > WIDTH / 3);
     }
 
+    /** Todo cuelga de la carátula, y nada asoma por debajo de ella ni fuera del panel mientras llega. */
+    @Test
+    public void opensInOnePiece() throws Exception {
+        Bitmap all = Bitmap.createBitmap(8 * WIDTH / 2, HEIGHT / 2, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(all);
+        canvas.scale(0.5f, 0.5f);
+        pill.setTrack(track("Mañana en la playa", SurfaceTest.art(1), true, 80_000));
+        sheet.setTrack(track("Mañana en la playa", SurfaceTest.art(1), true, 80_000));
+        sheet.setLyrics(song());
+        run(600);
+        View names = field(card, "names");
+        View cover = field(card, "cover");
+        sheet.setOpen(true);
+        float before = 0f;
+        for (int i = 0; i < 8; i++) {
+            run(3 * FRAME_MS);
+            snap(canvas, i);
+            float now = glide(sheet, "progress");
+            assertTrue(now > before);
+            before = now;
+            if (names.getAlpha() == 0f) continue;
+            float bottom = cover.getY() + cover.getHeight() * cover.getScaleY();
+            assertTrue("debajo de la carátula", names.getY() > bottom - cover.getHeight() * 0.35f);
+            assertTrue("más abajo que de la mitad", names.getAlpha() >= times().getAlpha());
+        }
+        SurfaceTest.save(all, "motion_player_opening");
+        run(900);
+        for (View view : new View[] {names, times(), cover, field(card, "buttons")}) {
+            assertEquals(1f, view.getAlpha(), 0f);
+            assertEquals(1f, view.getScaleX(), 0.0001f);
+            assertEquals(0f, view.getTranslationY(), 0.01f);
+        }
+    }
+
+    private View times() {
+        return field(card, "times");
+    }
+
+    /** Los colores del fondo van y vienen solo mientras suena, y se pueden dejar quietos. */
+    @Test
+    public void theBackgroundDriftsWhilePlaying() throws Exception {
+        Bitmap all = Bitmap.createBitmap(4 * WIDTH / 2, HEIGHT / 2, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(all);
+        canvas.scale(0.5f, 0.5f);
+        for (int art : new int[] {0, 1, 3}) {
+            open(track("Canción", SurfaceTest.art(art), true, 80_000));
+            run(600);
+            for (int i = 0; i < 4; i++) {
+                ReflectionHelpers.setField(card, "flow", 5f * i);
+                card.invalidate();
+                snap(canvas, i);
+            }
+            SurfaceTest.save(all, "motion_player_flow_" + art);
+        }
+        sheet.setTrack(track("Canción", SurfaceTest.art(1), true, 80_000));
+        run(600);
+        float before = this.<Float>field(card, "flow");
+        for (int i = 0; i < 10; i++) {
+            run(32);
+            card.draw(new Canvas(Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)));
+        }
+        float after = this.<Float>field(card, "flow");
+        assertTrue(before + " → " + after, after > before + 0.2f);
+        sheet.setTrack(track("Canción", SurfaceTest.art(1), false, 80_000));
+        run(1500);
+        card.draw(new Canvas(Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)));
+        after = this.<Float>field(card, "flow");
+        run(300);
+        card.draw(new Canvas(Bitmap.createBitmap(10, 10, Bitmap.Config.ARGB_8888)));
+        assertEquals("en pausa, quietos", after, this.<Float>field(card, "flow"), 0.001f);
+    }
+
     /** Una lámina para mirarla: sonando, con el dedo en la barra, a medio pausar y en pausa. */
     @Test
     public void sheetOfStates() throws Exception {

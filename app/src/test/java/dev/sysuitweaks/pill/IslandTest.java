@@ -1184,6 +1184,35 @@ public class IslandTest {
         SurfaceTest.save(path, "island_outline");
     }
 
+    /** Buscando, y las dos formas de acabar, fotograma a fotograma. */
+    @Test
+    public void renderFace() throws Exception {
+        int steps = 14;
+        int strip = Math.round(HOLE.bottom + 24);
+        Paint black = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Bitmap sheet = Bitmap.createBitmap(WIDTH, steps * strip, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(sheet);
+        canvas.drawBitmap(SurfaceTest.wallpaper(0), null, new RectF(0, 0, WIDTH, steps * strip), null);
+        for (int end = 0; end < 2; end++) {
+            show();
+            island.setItems(List.of(Happening.face(Happening.Look.LOOKING)));
+            for (int i = 0; i < steps; i++) {
+                if (i == 7) {
+                    island.setItems(List.of(Happening.face(end == 0 ? Happening.Look.KNOWN
+                            : Happening.Look.UNKNOWN)));
+                }
+                run(i < 7 ? 144 : 5 * FRAME_MS);
+                canvas.save();
+                canvas.translate((end == 0 ? -1 : 1) * WIDTH / 4f, i * strip);
+                canvas.drawOval(HOLE, black);
+                canvas.clipRect(0, 0, WIDTH, strip);
+                canvas.drawBitmap(draw(), 0, 0, null);
+                canvas.restore();
+            }
+        }
+        SurfaceTest.save(sheet, "island_face");
+    }
+
     @Test
     public void renderStates() throws Exception {
         Happening[][] states = {{music(true)}, {timer(272_000), music(true)}, {call()},

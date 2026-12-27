@@ -288,25 +288,32 @@ final class Controls {
         row.setOnClickListener(v -> onTap.run());
     }
 
-    /** El valor se elige en una lista aparte. */
-    void choice(LinearLayout parent, int label, String[] names, int selected,
-            IntConsumer onChange) {
+    /** Un valor que se cambia en otro sitio. */
+    TextView value(LinearLayout parent, CharSequence label, CharSequence now, Runnable onTap) {
         LinearLayout row = row(parent);
         row.setPadding(dp(EDGE_DP), dp(16), dp(EDGE_DP), dp(16));
         TextView title = text(TITLE, STRONG);
         title.setText(label);
         TextView value = text(DETAIL, SOFT);
-        value.setText(names[selected]);
+        value.setText(now);
         row.addView(title);
         row.addView(value);
+        row.setOnClickListener(v -> onTap.run());
+        return value;
+    }
+
+    /** El valor se elige en una lista aparte. */
+    void choice(LinearLayout parent, CharSequence label, String[] names, int selected,
+            IntConsumer onChange) {
         int[] now = {selected};
-        row.setOnClickListener(v -> new MaterialAlertDialogBuilder(context)
+        TextView[] value = new TextView[1];
+        value[0] = value(parent, label, names[selected], () -> new MaterialAlertDialogBuilder(context)
                 .setTitle(label)
                 .setSingleChoiceItems(names, now[0], (dialog, which) -> {
                     dialog.dismiss();
                     if (which == now[0]) return;
                     now[0] = which;
-                    value.setText(names[which]);
+                    value[0].setText(names[which]);
                     onChange.accept(which);
                 })
                 .show());

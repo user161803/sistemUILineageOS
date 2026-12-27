@@ -19,6 +19,7 @@ import dev.sysuitweaks.pill.IslandView;
 import dev.sysuitweaks.pill.Linger;
 import dev.sysuitweaks.pill.Material;
 import dev.sysuitweaks.pill.PillView;
+import dev.sysuitweaks.pill.VolumeView;
 
 /**
  * Todos los ajustes: clave, valor por defecto, límites y en qué pantalla salen. Lo usan la app
@@ -189,6 +190,8 @@ public final class Prefs {
             new IntPref("player_lyrics_size", R.string.player_lyrics_size, 20, 14, 30, 2);
     public static final BoolPref PLAYER_TINT =
             new BoolPref("player_tint", R.string.player_tint, true);
+    public static final BoolPref PLAYER_FLOW =
+            new BoolPref("player_flow", R.string.player_flow, true);
     public static final IntPref PLAYER_BLUR =
             new IntPref("player_blur", R.string.player_blur, 30, 0, 100, 5);
     public static final IntPref PLAYER_DIM =
@@ -253,6 +256,11 @@ public final class Prefs {
             new BoolPref("island_torch", R.string.island_torch, true);
     public static final BoolPref ISLAND_NOTICES =
             new BoolPref("island_notices", R.string.island_notices, true);
+    /** Lo que allí no se ve en otro sitio: la linterna y los avisos pasajeros. */
+    public static final BoolPref ISLAND_LOCKED =
+            new BoolPref("island_locked", R.string.island_locked, true);
+    public static final BoolPref ISLAND_FACE =
+            new BoolPref("island_face", R.string.island_face, true);
     public static final BoolPref ISLAND_CHIPS =
             new BoolPref("island_chips", R.string.island_chips, true);
     public static final BoolPref ISLAND_BRACKETS =
@@ -278,6 +286,21 @@ public final class Prefs {
     /** Lo que sobresale de la cámara por arriba y por abajo. */
     public static final IntPref ISLAND_SIZE =
             new IntPref("island_size", R.string.island_size, 3, 0, 8, 1);
+    public static final BoolPref VOLUME_ENABLED =
+            new BoolPref("volume_enabled", R.string.volume_enabled, false);
+    public static final BoolPref VOLUME_LOCKED =
+            new BoolPref("volume_locked", R.string.volume_locked, true);
+    public static final EnumPref<VolumeView.Side> VOLUME_SIDE = new EnumPref<>(
+            "volume_side", R.string.volume_side, R.array.volume_side_names, VolumeView.Side.RIGHT);
+    /** Por donde caen los botones de un Pixel 9a. */
+    public static final IntPref VOLUME_HEIGHT =
+            new IntPref("volume_height", R.string.volume_height, 44, 15, 85, 1);
+    public static final EnumPref<VolumeView.Fill> VOLUME_COLOR = new EnumPref<>(
+            "volume_color", R.string.volume_color, R.array.volume_color_names,
+            VolumeView.Fill.WHITE);
+    public static final IntPref VOLUME_LENGTH =
+            new IntPref("volume_length", R.string.volume_length, 164, 130, 200, 2);
+
     public static final EnumPref<IslandView.Tint> ISLAND_TINT = new EnumPref<>(
             "island_tint", R.string.island_tint, R.array.island_tint_names,
             IslandView.Tint.CONTENT);
@@ -289,14 +312,24 @@ public final class Prefs {
             PILL_CORNERS, PILL_BORDER, PILL_TEXT_COLOR, PILL_PROGRESS, PLAYER_TINT, PLAYER_BLUR,
             PLAYER_DIM, ISLAND_TINT, ISLAND_OUTLINE);
 
-    /** @param values lo que tiene distinto; lo demás de {@link #LOOK}, como de serie */
-    public record Look(int name, Map<Setting, Object> values) {
+    /**
+     * @param key con la que se guarda; no puede cambiar
+     * @param values lo que tiene distinto; lo demás de {@link #LOOK}, como de serie
+     */
+    public record Look(String key, int name, Map<Setting, Object> values) {
         public boolean isOn(Bundle b) {
             return LOOK.stream().allMatch(setting -> value(setting).equals(valueOf(setting, b)));
         }
 
         public void put(SharedPreferences.Editor edit) {
             for (Setting setting : LOOK) Prefs.put(edit, setting, value(setting));
+        }
+
+        /** Todo lo que cambia, también lo que lleva como de serie. */
+        Bundle all() {
+            Bundle all = new Bundle();
+            for (Setting setting : LOOK) Prefs.put(all, setting, value(setting));
+            return all;
         }
 
         private Object value(Setting setting) {
@@ -306,13 +339,13 @@ public final class Prefs {
     }
 
     public static final List<Look> LOOKS = List.of(
-            new Look(R.string.look_sober, Map.of()),
-            new Look(R.string.look_glass, Map.of(PILL_MATERIAL, Material.GLASS, PILL_OPACITY, 15,
+            new Look("subtle", R.string.look_sober, Map.of()),
+            new Look("glass", R.string.look_glass, Map.of(PILL_MATERIAL, Material.GLASS, PILL_OPACITY, 15,
                     PLAYER_BLUR, 20, PLAYER_DIM, 35, MOTION, Motion.SPRINGY)),
-            new Look(R.string.look_vivid, Map.of(PILL_BACKGROUND, PillView.Background.ART,
+            new Look("vivid", R.string.look_vivid, Map.of(PILL_BACKGROUND, PillView.Background.ART,
                     PILL_OPACITY, 60, PLAYER_BLUR, 45, PLAYER_DIM, 40, PILL_PROGRESS, true,
                     MOTION, Motion.SPRINGY, ISLAND_OUTLINE, true)),
-            new Look(R.string.look_minimal, Map.of(PILL_MATERIAL, Material.PLAIN,
+            new Look("minimal", R.string.look_minimal, Map.of(PILL_MATERIAL, Material.PLAIN,
                     PILL_OPACITY, 60, PLAYER_TINT, false, PLAYER_DIM, 70, MOTION, Motion.CRISP,
                     ISLAND_TINT, IslandView.Tint.BLACK)));
 
@@ -321,6 +354,12 @@ public final class Prefs {
         if (setting instanceof IntPref pref) return pref.get(b);
         if (setting instanceof BoolPref pref) return pref.get(b);
         return ((EnumPref<?>) setting).get(b);
+    }
+
+    static void put(Bundle b, Setting setting, Object value) {
+        if (value instanceof Integer number) b.putInt(setting.key(), number);
+        if (value instanceof Boolean on) b.putInt(setting.key(), on ? 1 : 0);
+        if (value instanceof Enum<?> option) b.putString(setting.key(), option.name());
     }
 
     static void put(SharedPreferences.Editor edit, Setting setting, Object value) {
@@ -390,6 +429,8 @@ public final class Prefs {
                     new Row(PILL_LONG_PRESS, false, PILL_ENABLED::get),
                     new Row(PILL_SWIPE, false, PILL_ENABLED::get),
                     new Row(PLAYER_TINT, false, Prefs::opensControls),
+                    new Row(PLAYER_FLOW, false,
+                            b -> opensControls(b) && PLAYER_TINT.get(b)),
                     new Row(PLAYER_LYRICS, false, Prefs::opensControls),
                     new Row(PILL_LINGER, false, PILL_ENABLED::get),
                     new Row(PILL_AOD, false, PILL_ENABLED::get),
@@ -422,6 +463,9 @@ public final class Prefs {
                     new Row(ISLAND_CHARGING, false, ISLAND_ENABLED::get),
                     new Row(ISLAND_TORCH, false, ISLAND_ENABLED::get),
                     new Row(ISLAND_NOTICES, false, ISLAND_ENABLED::get),
+                    new Row(ISLAND_LOCKED, false, ISLAND_ENABLED::get),
+                    new Row(ISLAND_FACE, false,
+                            b -> ISLAND_ENABLED.get(b) && ISLAND_LOCKED.get(b)),
                     new Row(ISLAND_LINGER, false,
                             b -> ISLAND_ENABLED.get(b) && ISLAND_MUSIC.get(b)),
                     new Row(ISLAND_TINT, false, ISLAND_ENABLED::get),
@@ -436,6 +480,13 @@ public final class Prefs {
                     new Row(ISLAND_CHIPS, true,
                             b -> ISLAND_ENABLED.get(b) && ISLAND_NOTES.get(b)),
                     new Row(ISLAND_BRACKETS, true, ISLAND_ENABLED::get))),
+            new Section("volume", R.string.volume_title, null, List.of(
+                    new Row(VOLUME_ENABLED, false, b -> true),
+                    new Row(VOLUME_LOCKED, false, VOLUME_ENABLED::get),
+                    new Row(VOLUME_SIDE, false, VOLUME_ENABLED::get),
+                    new Row(VOLUME_HEIGHT, false, VOLUME_ENABLED::get),
+                    new Row(VOLUME_COLOR, false, VOLUME_ENABLED::get),
+                    new Row(VOLUME_LENGTH, true, VOLUME_ENABLED::get))),
             // Lo que comparten todas.
             new Section("style", R.string.style, null, List.of(
                     new Row(MOTION, false, b -> true),

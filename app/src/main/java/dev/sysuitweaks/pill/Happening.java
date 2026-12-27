@@ -28,6 +28,8 @@ public record Happening(Kind kind, String key, String app, String title, String 
         RINGING(0xFF30D158),
         /** Una notificación que acaba de llegar. */
         NOTE(0xFFFFFFFF),
+        /** El reconocimiento facial; solo en el bloqueo. */
+        FACE(0xFFFFFFFF),
         /** Pasajeros: por eso van delante de lo que dura. */
         CHARGING(0xFF30D158), NOTICE(0xFFFFFFFF),
         CALL(0xFF30D158), TIMER(0xFFFF9F0A), RECORDING(0xFFFF453A), MUSIC(0xFFFFFFFF),
@@ -46,7 +48,25 @@ public record Happening(Kind kind, String key, String app, String title, String 
 
         /** Si se va solo enseguida: ni se queda de segunda ni se elige deslizando. */
         boolean isBrief() {
-            return this == NOTE || this == CHARGING || this == NOTICE;
+            return this == NOTE || this == FACE || this == CHARGING || this == NOTICE;
+        }
+
+        /** Si tiene tarjeta. */
+        boolean opens() {
+            return this != FACE;
+        }
+    }
+
+    /** Cómo va el reconocimiento facial. */
+    public enum Look {
+        LOOKING(-1f, "Looking for you"), KNOWN(1f, "Recognized"), UNKNOWN(0f, "Not recognized");
+
+        private final float progress;
+        private final String text;
+
+        Look(float progress, String text) {
+            this.progress = progress;
+            this.text = text;
         }
     }
 
@@ -117,6 +137,16 @@ public record Happening(Kind kind, String key, String app, String title, String 
     public static Happening torch(float level, Drawable icon, Runnable off) {
         return new Happening(Kind.TORCH, "torch", "", "Flashlight", "On", icon, null, level,
                 null, List.of(new Deed("Turn off", null, false, false, null, off)), null);
+    }
+
+    public static Happening face(Look look) {
+        return new Happening(Kind.FACE, "face", "", "Face Unlock", look.text, null, null,
+                look.progress, null, List.of(), null);
+    }
+
+    /** Solo si es {@link Kind#FACE}. */
+    Look look() {
+        return progress < 0f ? Look.LOOKING : progress > 0f ? Look.KNOWN : Look.UNKNOWN;
     }
 
     boolean isSameAs(Happening other) {

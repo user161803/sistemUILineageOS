@@ -39,6 +39,11 @@ public final class SettingsProvider extends ContentProvider {
     public static final String IMAGE = "image";
     /** Con {@link #METHOD_GET}, SystemUI cuenta qué apps han mandado notificaciones hace poco. */
     public static final String RECENT_APPS = "recent_apps";
+    /** Y qué modos de Android hay, por si se les quiere poner un estilo; ver {@link Moments}. */
+    public static final String MODES = "modes";
+    public static final String MODE_ID = "id";
+    public static final String MODE_NAME = "name";
+    public static final String MODE_ON = "on";
     /** Si está, la app espera el fondo de pantalla. */
     public static final String WALLPAPER_REQUEST = "wallpaper_request";
     private static final String SYSTEMUI = "com.android.systemui";
@@ -65,6 +70,7 @@ public final class SettingsProvider extends ContentProvider {
     static IntConsumer onSystemUiRead;
     /** Paquetes, de más a menos reciente. Solo en memoria. */
     static volatile List<String> recentApps = List.of();
+    static volatile List<Moments.Mode> modes = List.of();
     /** Solo en memoria, mientras la app esté abierta; null si no ha llegado. */
     static Bitmap wallpaper;
     /** Se llama en el hilo principal al llegar {@link #wallpaper}. */
@@ -89,13 +95,26 @@ public final class SettingsProvider extends ContentProvider {
         if (!METHOD_GET.equals(method)) return null;
         if (SYSTEMUI.equals(getCallingPackage())) {
             int version = arg == null ? 0 : Integer.parseInt(arg);
-            List<String> recent = extras == null ? null : extras.getStringArrayList(RECENT_APPS);
-            if (recent != null) recentApps = List.copyOf(recent);
+            if (extras != null) listen(extras);
             new Handler(Looper.getMainLooper()).post(() -> {
                 if (onSystemUiRead != null) onSystemUiRead.accept(version);
             });
         }
-        return Prefs.toBundle(prefs(getContext()));
+        Bundle settings = Prefs.toBundle(prefs(getContext()));
+        Moments.addValues(getContext(), settings);
+        return settings;
+    }
+
+    /** Lo que cuenta SystemUI al leer los ajustes. */
+    private static void listen(Bundle told) {
+        List<String> recent = told.getStringArrayList(RECENT_APPS);
+        if (recent != null) recentApps = List.copyOf(recent);
+        List<Bundle> found = told.getParcelableArrayList(MODES, Bundle.class);
+        if (found != null) {
+            modes = found.stream().map(mode -> new Moments.Mode(
+                    mode.getString(MODE_ID), mode.getString(MODE_NAME), mode.getBoolean(MODE_ON)))
+                    .toList();
+        }
     }
 
     private Bundle entry(String method, Bundle extras) {

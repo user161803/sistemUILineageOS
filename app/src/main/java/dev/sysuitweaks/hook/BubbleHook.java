@@ -62,6 +62,8 @@ final class BubbleHook {
     private static final float CLOCK_SMALL = 0.2f;
     /** Lo que tarda SystemUI en terminar de recolocar el bloqueo tras cambiar el reloj. */
     private static final int CLOCK_MS = 900;
+    /** Lo que deja SystemUI a cada lado de una notificación. */
+    private static final int ROW_MARGIN_DP = 16;
     /** Lo que encoge una notificación al irse por abajo. */
     private static final float SINK = 0.08f;
     private static final int NONE = Integer.MIN_VALUE;
@@ -77,6 +79,8 @@ final class BubbleHook {
         invalidate();
     }, 1f);
     private final Glide shown = Glide.fraction(invalidate);
+    /** Si está fuera, y no recogida. */
+    private boolean out;
     /** 0 en el hueco de la píldora, 1 encima. */
     private final Glide lift = Glide.fraction(invalidate);
     private final Matrix matrix = new Matrix();
@@ -262,6 +266,8 @@ final class BubbleHook {
         pulse = new Pulse(bubble);
         bubble.setId(View.generateViewId());
         bubble.setVisibility(View.GONE);
+        bubble.appear(false, true);
+        out = false;
         root.addView(bubble);
         if (clock == null && panel != null) {
             PillHook.optional("keep the large clock with notifications", () -> {
@@ -465,32 +471,38 @@ final class BubbleHook {
         if (visible) bubble.setVisibility(View.VISIBLE);
         boolean asleep = frame.doze() == 1f;
         PillHook.fade(shown, visible ? 1f : 0f, asleep);
+        if (visible != out) {
+            out = visible;
+            bubble.appear(visible, asleep);
+        }
         if (shown.get() == 0f && !visible) bubble.setVisibility(View.GONE);
         // La primera vez aparece ya en su sitio.
         float target = frame.pillShown() > 0f && frame.pill().getVisibility() == View.VISIBLE
                 || frame.warning() ? 1f : 0f;
-        PillHook.fade(lift, target, asleep || shown.get() == 0f);
+        PillHook.lift(lift, target, Prefs.MOTION.get(settings), asleep || shown.get() == 0f);
 
         PillView pill = frame.pill();
         float above = pill.heightPx() / 2f + dp(GAP_DP) + bubble.heightPx() / 2f;
         bubble.setTranslationX(pill.getTranslationX());
-        // Va pegada a la primera notificación, que la sustituye.
+        // Va pegada a la primera notificación, y se ensancha hasta convertirse en ella.
         float fade = 1.5f * bubble.heightPx();
         float up = Math.min(fade, list.get());
+        float merged = up / fade;
+        bubble.setMerge(merged * merged * (3f - 2f * merged), root.getWidth() - 2 * dp(ROW_MARGIN_DP));
         bubble.setTranslationY(pill.getTranslationY() - lift.get() * above - up);
         float ambient = Prefs.BUBBLE_AOD.get(settings) ? frame.doze() : 0f;
         bubble.setAmbient(ambient);
         bubble.setArtColor(frame.pillShown() > 0f ? pill.artColor() : Color.BLACK);
         bubble.look();
-        bubble.setTransitionAlpha(shown.get() * Math.max(frame.follow(), ambient)
-                * (1f - up / fade) * Math.max(0f, 1f - 3f * shade)
+        bubble.setTransitionAlpha(Math.min(1f, 1.6f * shown.get())
+                * Math.max(frame.follow(), ambient) * Math.min(1f, 1.8f * (1f - merged)) * Math.max(0f, 1f - 3f * shade)
                 * frame.behind());
         float wide = root.getWidth() - 4 * dp(GAP_DP);
         View start = frame.start();
         View end = frame.end();
         float room = start == null || end == null || end.getLeft() <= start.getRight() ? wide
                 : end.getLeft() - start.getRight() - 2 * dp(GAP_DP);
-        bubble.setMaxWidth(room + (wide - room) * lift.get());
+        bubble.setMaxWidth(room + (wide - room) * Math.min(1f, lift.get()));
     }
 
     /** Mide el hueco de la lista sin que se mueva lo que ya se ve. */
@@ -823,7 +835,8 @@ final class BubbleHook {
     }
 
     boolean isMoving() {
-        return dragging || list.isMoving() || shown.isMoving() || lift.isMoving();
+        return dragging || list.isMoving() || shown.isMoving() || lift.isMoving()
+                || bubble != null && bubble.isMoving();
     }
 
     private void invalidate() {

@@ -3,7 +3,9 @@ package dev.sysuitweaks;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
+import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
@@ -40,11 +42,13 @@ import dev.sysuitweaks.anim.RippleEffect;
 import dev.sysuitweaks.pill.BubbleView;
 import dev.sysuitweaks.pill.Happening;
 import dev.sysuitweaks.pill.IslandView;
+import dev.sysuitweaks.pill.Loudness;
 import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.PlayerCard;
 import dev.sysuitweaks.pill.PlayerSheet;
 import dev.sysuitweaks.pill.Scenery;
 import dev.sysuitweaks.pill.Track;
+import dev.sysuitweaks.pill.VolumeView;
 
 /** Móvil en miniatura que reproduce los efectos con el mismo código que usa SystemUI. */
 public final class PreviewView extends FrameLayout {
@@ -74,6 +78,8 @@ public final class PreviewView extends FrameLayout {
     private final FrameLayout shortcuts;
     private final View[] sides = new View[2];
     private final PillView pill;
+    /** Lo que se veía la última vez que nacieron la píldora y la burbuja. */
+    private String born = "";
     private final BubbleView bubble;
     private final List<Drawable> samples = List.of(dot(0xFF25D366), dot(0xFF4285F4),
             dot(0xFFEA4335), dot(0xFFFBBC04), dot(0xFF8E24AA), dot(0xFF00ACC1), dot(0xFFFF7043),
@@ -84,6 +90,7 @@ public final class PreviewView extends FrameLayout {
     private final Runnable announce = this::announce;
     private final View camera = shape(0xFF000000, dp(CAMERA_DP / 2));
     private final IslandView island;
+    private final VolumeView volume;
     private final Runnable openIsland;
     private final Runnable closeIsland;
     private final Runnable charge;
@@ -150,6 +157,16 @@ public final class PreviewView extends FrameLayout {
             @Override
             public void onScreenChange() {}
         });
+        volume = new VolumeView(context, new VolumeView.Listener() {
+            @Override
+            public void onLevel(Loudness what, int level) {}
+
+            @Override
+            public void onRinger(int mode) {}
+
+            @Override
+            public void onSpace(Region touchable) {}
+        });
         openIsland = () -> island.setOpen(true);
         closeIsland = () -> island.setOpen(false);
         charge = () -> island.setItems(List.of(Happening.charging(0.83f, ""), music()));
@@ -178,6 +195,7 @@ public final class PreviewView extends FrameLayout {
         stop();
         if (section.key().equals("style")) tour(settings, slowdown);
         else if (section.key().equals("island")) showIsland(settings, slowdown);
+        else if (section.key().equals("volume")) showVolume(settings, slowdown);
         else if (section.style() == null) showPill(section, settings, slowdown);
         else if (section.style() == Prefs.EXIT_STYLE) playExit(settings, slowdown);
         else if (section.style() == Prefs.RIPPLE_STYLE) playRipple(settings, slowdown);
@@ -231,6 +249,15 @@ public final class PreviewView extends FrameLayout {
         track = sampleTrack();
         pill.setTrack(track);
         showBubble(settings, pill.getVisibility() == VISIBLE);
+        // Nacen al llegar a su sección o al encenderlas, no con cada ajuste que se toca.
+        String now = section.key() + pill.getVisibility() + bubble.getVisibility();
+        if (!now.equals(born)) {
+            born = now;
+            pill.appear(false, true);
+            pill.appear(true, false);
+            bubble.appear(false, true);
+            bubble.appear(true, false);
+        }
         sheet.setSettings(settings);
         sheet.setSlowdown(slowdown);
         sheet.setTrack(track);
@@ -268,7 +295,10 @@ public final class PreviewView extends FrameLayout {
         island.setSlowdown(slowdown);
     }
 
-    /** Aparece, se abre, se cierra y avisa de la carga; con lo que esté activado. */
+    /**
+     * Aparece, se abre, se cierra y avisa de la carga; y luego, en el bloqueo, busca la cara y enseña la
+     * linterna. Con lo que esté activado.
+     */
     private void showIsland(Bundle settings, int slowdown) {
         unlocked(settings, slowdown);
         if (!Prefs.ISLAND_ENABLED.get(settings)) return;
@@ -282,6 +312,58 @@ public final class PreviewView extends FrameLayout {
         if (Prefs.ISLAND_CHARGING.get(settings)) {
             postDelayed(charge, music ? 3500 + 1500L * slowdown : 300);
         }
+        if (!Prefs.ISLAND_LOCKED.get(settings)) return;
+        long unlocked = (music ? 3700 + 1500L * slowdown : 0)
+                + (Prefs.ISLAND_CHARGING.get(settings) ? 1800 : 0);
+        later(unlocked, () -> island.setItems(List.of()));
+        later(unlocked + 500L * slowdown, () -> lockWithIsland(settings, slowdown));
+    }
+
+    private void lockWithIsland(Bundle settings, int slowdown) {
+        home.setAlpha(0f);
+        clock.setVisibility(VISIBLE);
+        for (View side : sides) side.setVisibility(VISIBLE);
+        Happening light = Happening.torch(0.6f, icon("ic_qs_flashlight"), () -> { });
+        List<Happening> lasts = Prefs.ISLAND_TORCH.get(settings) ? List.of(light) : List.of();
+        if (!Prefs.ISLAND_FACE.get(settings)) {
+            later(300, () -> island.setItems(lasts));
+            return;
+        }
+        later(300, () -> island.setItems(List.of(Happening.face(Happening.Look.LOOKING))));
+        later(1700, () -> island.setItems(List.of(Happening.face(Happening.Look.KNOWN))));
+        later(2900 + 300L * slowdown, () -> island.setItems(lasts));
+    }
+
+    /** Como si se pulsara tres veces el botón de subir; después se tira de él. */
+    private void showVolume(Bundle settings, int slowdown) {
+        unlocked(settings, slowdown);
+        if (!Prefs.VOLUME_ENABLED.get(settings)) return;
+        VolumeView.Side side = Prefs.VOLUME_SIDE.get(settings);
+        LayoutParams params = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | (side == VolumeView.Side.RIGHT ? Gravity.RIGHT : Gravity.LEFT));
+        params.topMargin = VolumeView.top(getContext(), settings, dp(SHORTCUTS_HEIGHT_DP),
+                Prefs.VOLUME_HEIGHT.percent(settings));
+        volume.setSettings(settings);
+        volume.setSlowdown(slowdown);
+        volume.setSide(side);
+        volume.setLayoutParams(params);
+        for (int i = 0; i < 3; i++) {
+            Loudness media = new Loudness(3, "Media", null, 9 + 3 * i, 0, 25);
+            Loudness.Mix mix = new Loudness.Mix(media, List.of(media,
+                    new Loudness(2, "Ring", icon("ic_audio_ring_notif"), 5, 0, 7),
+                    new Loudness(5, "Notifications", icon("ic_audio_notification"), 3, 0, 7),
+                    new Loudness(4, "Alarms", icon("ic_audio_alarm"), 6, 1, 7)), 2);
+            later(500 + 400L * i * slowdown, () -> volume.show(mix));
+        }
+        later(500 + 1700L * slowdown, () -> volume.setOpen(true));
+        later(500 + 3900L * slowdown, volume::hide);
+    }
+
+    /** Uno de Android; en SystemUI son los suyos. Null si no está. */
+    @SuppressLint("DiscouragedApi")
+    private Drawable icon(String name) {
+        int id = Resources.getSystem().getIdentifier(name, "drawable", "android");
+        return id == 0 ? null : getContext().getDrawable(id).mutate();
     }
 
     private Happening music() {
@@ -335,6 +417,7 @@ public final class PreviewView extends FrameLayout {
         screen.addView(camera, hole);
         screen.addView(island, new LayoutParams(
                 LayoutParams.MATCH_PARENT, dp(IslandView.HEIGHT_DP)));
+        screen.addView(volume);
         screen.setPivotX(0f);
         screen.setPivotY(0f);
         screen.setScaleX(SHORTCUTS_SCALE * zoom);
@@ -396,6 +479,7 @@ public final class PreviewView extends FrameLayout {
         bubble.look();
         sheet.follow(1f, pill, null);
         pill.setTransitionAlpha(sheet.pillAlpha());
+        pill.setVeil(1f - sheet.pillAlpha());
         for (View side : sides) side.setTransitionAlpha(sheet.behindAlpha());
         bubble.setTransitionAlpha(sheet.behindAlpha());
         clock.setTransitionAlpha(sheet.behindAlpha());
@@ -425,6 +509,7 @@ public final class PreviewView extends FrameLayout {
         removeCallbacks(closeIsland);
         removeCallbacks(charge);
         island.setItems(List.of());
+        volume.vanish();
         camera.setVisibility(INVISIBLE);
         for (View side : sides) side.setVisibility(VISIBLE);
     }

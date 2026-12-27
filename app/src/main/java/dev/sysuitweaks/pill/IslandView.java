@@ -6,7 +6,6 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.content.res.Configuration;
-import android.graphics.Camera;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -17,8 +16,6 @@ import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.RectF;
 import android.graphics.Region;
-import android.graphics.RenderEffect;
-import android.graphics.RenderNode;
 import android.graphics.Shader;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -46,7 +43,6 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 
 import dev.sysuitweaks.AppRule;
 import dev.sysuitweaks.Prefs;
@@ -157,13 +153,6 @@ public final class IslandView extends FrameLayout {
     private static final int HAZE_OUT_MS = 343;
     private static final int MIST_DP = 15;
     private static final int MIST_MS = 207;
-    /** Al cambiar de canción la carátula da dos vueltas, se pasa un poco y vuelve. */
-    private static final int FLIP_MS = 390;
-    private static final int UNFLIP_MS = 293;
-    private static final float FLIP_BOUNCE = 0.56f;
-    private static final int TURNS = 720;
-    private static final int TOO_FAR = 18;
-    private static final TimeInterpolator FLIPPING = new PathInterpolator(0.22f, 0.9f, 0.3f, 1f);
     /** Media vuelta del latido del punto de grabar. */
     private static final int THROB_MS = 650;
     /** Lo que sobresale de serie de la cámara por arriba y por abajo. */
@@ -227,13 +216,13 @@ public final class IslandView extends FrameLayout {
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint outline = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF inner = new RectF();
-    private final Camera camera = new Camera();
-    private final RenderNode hazed = new RenderNode("island");
-    private final RenderNode misted = new RenderNode("tarjeta");
+    private final Haze hazed = new Haze("island");
+    private final Haze misted = new Haze("tarjeta");
     private final Finger finger = new Finger();
     private final Pulse pulse = new Pulse(this);
     private final Artwork artwork = new Artwork(this, this::recolor);
     private final Equalizer equalizer = new Equalizer(this, BEAT_MS);
+    private final FaceScan scan = new FaceScan(this, this::changed);
 
     private final Handle handle;
     private final LinearLayout body;
@@ -298,8 +287,8 @@ public final class IslandView extends FrameLayout {
     /** Lo desenfocado que está lo de dentro de la isla y de la tarjeta. */
     private final Glide haze = Glide.fraction(this::changed);
     private final Glide mist = Glide.fraction(this::changed);
-    /** Los grados que lleva girados la carátula. */
-    private final Glide flip = new Glide(this::flipped, 1f);
+    private final Coin coin = new Coin(this::changed);
+    private final Glide flip = coin.glide;
     /** Lo ladeado que está el icono de un aviso, en grados. */
     private final Glide shake = new Glide(this::changed, 0.1f);
     private final Glide[] all = {
@@ -389,7 +378,6 @@ public final class IslandView extends FrameLayout {
         addButton(new RoundButton(context, PillView.Action.PREVIOUS, 32, listener::onAction));
         addButton(play);
         addButton(new RoundButton(context, PillView.Action.NEXT, 32, listener::onAction));
-        for (int i = 0; i < buttons.getChildCount(); i++) ((RoundButton) buttons.getChildAt(i)).lively();
         level = new LevelBar(context, listener::onLevel);
         deeds = new LinearLayout(context);
 
@@ -601,9 +589,11 @@ public final class IslandView extends FrameLayout {
             shake.set(0f);
             shake.kick(SHAKE_PER_SECOND / pace, SHAKE_MS * pace, motion.damping(SHAKE_BOUNCE));
         }
+        if (wanted && next.kind() == Happening.Kind.FACE) {
+            scan.show(next.look(), other || !isOut(), pace);
+        }
         if (isOpen && isShown() && isOtherSong(main, next)) {
-            flip.set(0f);
-            flip.easeTo(TURNS + TOO_FAR, FLIP_MS * pace, FLIPPING);
+            coin.flip(motion, pace);
         }
         main = next;
         if (falls) {
@@ -729,15 +719,6 @@ public final class IslandView extends FrameLayout {
     }
 
     /** Tras pasarse de las dos vueltas, vuelve atrás; y dos vueltas son ninguna. */
-    private void flipped() {
-        if (!flip.isMoving() && flip.get() > TURNS) {
-            flip.bounceTo(TURNS, UNFLIP_MS * pace, motion.damping(FLIP_BOUNCE));
-        } else if (!flip.isMoving() && flip.get() == TURNS) {
-            flip.set(0f);
-        }
-        changed();
-    }
-
     public void setOpen(boolean open) {
         if (open && !wanted() || isOpen == open) return;
         setOpenQuietly(open);
@@ -1080,8 +1061,9 @@ public final class IslandView extends FrameLayout {
         public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
             super.onInitializeAccessibilityNodeInfo(info);
             if (main == null || !wanted()) return;
-            Spoken.button(info);
             info.setContentDescription(describe(main)); // El reloj sigue corriendo.
+            if (!main.kind().opens()) return;
+            Spoken.button(info);
             info.setClickable(true);
             if (isOpen) {
                 if (leads(main)) Spoken.says(info, AccessibilityNodeInfo.ACTION_CLICK, "Open the app");
@@ -1153,7 +1135,7 @@ public final class IslandView extends FrameLayout {
     }
 
     private void act(Prefs.EnumPref<Gesture> gesture, Happening what) {
-        if (!wanted()) return;
+        if (!wanted() || !what.kind().opens()) return;
         Gesture meant = meant(gesture, what);
         if (meant == Gesture.NOTHING) return;
         performHapticFeedback(gesture == Prefs.ISLAND_HOLD ? HapticFeedbackConstants.LONG_PRESS
@@ -1209,6 +1191,7 @@ public final class IslandView extends FrameLayout {
 
     private int color(Happening item) {
         if (item.kind() == Happening.Kind.MUSIC) return artwork.palette.main();
+        if (item.kind() == Happening.Kind.FACE) return scan.color();
         return chosen(item) != 0 ? chosen(item) : item.color();
     }
 
@@ -1260,7 +1243,7 @@ public final class IslandView extends FrameLayout {
         if (!both && apart.get() <= 0f) second = null;
         boolean moving = false;
         for (Glide glide : all) moving |= glide.isMoving();
-        hurry(moving);
+        hurry(moving || scan.isMoving());
         invalidate();
         rest();
     }
@@ -1369,7 +1352,7 @@ public final class IslandView extends FrameLayout {
         float alpha = clamp(2f * grown.get() - 0.6f) * clamp(1f - (isOpen ? 3f : 1.8f) * open.get());
         if (alpha <= 0f) return;
         int save = clipTo(canvas, compact, corner);
-        blurred(canvas, hazed, compact, dp(HAZE_DP) * haze.get(), inside -> {
+        hazed.draw(canvas, compact, dp(HAZE_DP) * haze.get(), inside -> {
             float swapped = leaving == null ? 1f : clamp(swap.get());
             float far = way * dp(TRADE_DP);
             if (leaving != null) {
@@ -1409,7 +1392,7 @@ public final class IslandView extends FrameLayout {
         body.setAlpha(shown);
         if (shown > 0f) {
             int save = clipTo(canvas, shape, corner);
-            blurred(canvas, misted, shape, dp(MIST_DP) * mist.get(), inside -> {
+            misted.draw(canvas, shape, dp(MIST_DP) * mist.get(), inside -> {
                 inside.save();
                 float scale = shape.width() / Math.max(1f, opened.width()) * (0.94f + 0.06f * shown);
                 inside.translate(shape.centerX(), shape.top);
@@ -1431,27 +1414,6 @@ public final class IslandView extends FrameLayout {
         int save = canvas.save();
         canvas.clipPath(clip);
         return save;
-    }
-
-    /** Dibuja lo que sea desenfocado; sin tarjeta gráfica, tal cual. */
-    private static void blurred(Canvas canvas, RenderNode node, RectF where, float radius,
-            Consumer<Canvas> what) {
-        if (radius < 1f || !canvas.isHardwareAccelerated()) {
-            what.accept(canvas);
-            return;
-        }
-        int left = (int) Math.floor(where.left);
-        int top = (int) Math.floor(where.top);
-        node.setPosition(left, top, (int) Math.ceil(where.right), (int) Math.ceil(where.bottom));
-        node.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.DECAL));
-        Canvas inside = node.beginRecording();
-        try {
-            inside.translate(-left, -top);
-            what.accept(inside);
-        } finally {
-            node.endRecording();
-        }
-        canvas.drawRenderNode(node);
     }
 
     /** La segunda sale de dentro de la isla y se queda en un círculo a su derecha. */
@@ -1545,10 +1507,19 @@ public final class IslandView extends FrameLayout {
         }
         float right = compact.right - dp(INSET_DP);
         glyph.set(right - size, y - size / 2f, right, y + size / 2f);
-        if (item.track() != null) drawBeat(canvas, item, alpha);
-        else if (item.progress() >= 0f) drawRing(canvas, item, alpha, 0f);
-        else drawDot(canvas, color(item), glyph.centerX(), y, size / 5f,
+        if (item.track() != null) {
+            drawBeat(canvas, item, alpha);
+        } else if (item.kind() == Happening.Kind.FACE) {
+            canvas.save();
+            canvas.translate(glyph.left, glyph.top);
+            scan.drawMark(canvas, size, alpha, wanted());
+            canvas.restore();
+        } else if (item.progress() >= 0f) {
+            drawRing(canvas, item, alpha, 0f);
+        } else {
+            drawDot(canvas, color(item), glyph.centerX(), y, size / 5f,
                     item.kind() == Happening.Kind.RINGING, alpha);
+        }
     }
 
     /** Lo que la tarjeta lleva dibujado a los lados del texto. */
@@ -1559,7 +1530,7 @@ public final class IslandView extends FrameLayout {
         float y = opened.top + dp(PADDING_DP) + dp(ROW_DP) / 2f;
         glyph.set(left, y - size / 2f, left + size, y + size / 2f);
         canvas.save();
-        if (music && flip.get() != 0f) turn(canvas, flip.get());
+        if (music) coin.turn(canvas, glyph.centerX(), glyph.centerY(), density());
         drawLeft(canvas, card, music ? roundness * dp(ART_CORNER_DP) : size / 2f, alpha);
         canvas.restore();
         float right = opened.right - dp(PADDING_DP);
@@ -1574,18 +1545,6 @@ public final class IslandView extends FrameLayout {
         float width = dp(music ? 28 : ICON_DP);
         glyph.set(right - width, y - width / 2f, right, y + width / 2f);
         if (music) drawBeat(canvas, card, alpha); else drawRing(canvas, card, alpha, 1f);
-    }
-
-    /** Gira lo que se dibuje en {@link #glyph} como una moneda. */
-    private void turn(Canvas canvas, float degrees) {
-        camera.save();
-        camera.setLocation(0f, 0f, -8f * density());
-        camera.rotateY(degrees);
-        camera.getMatrix(matrix);
-        camera.restore();
-        matrix.preTranslate(-glyph.centerX(), -glyph.centerY());
-        matrix.postTranslate(glyph.centerX(), glyph.centerY());
-        canvas.concat(matrix);
     }
 
     private void drawSide(Canvas canvas, Happening item, String side, float right, float y, int size,
@@ -1663,6 +1622,7 @@ public final class IslandView extends FrameLayout {
                 drawDot(canvas, color, size / 2f, size / 2f, size / 4f, true, alpha);
             }
             case PROGRESS, NOTE -> drawIcon(canvas, item, 0f, size, alpha);
+            case FACE -> scan.drawFace(canvas, size, alpha, wanted());
             default -> {
                 paint.setColor(PillView.withAlpha(color, 0.25f * alpha));
                 canvas.drawCircle(size / 2f, size / 2f, size / 2f, paint);
@@ -1867,7 +1827,7 @@ public final class IslandView extends FrameLayout {
     }
 
     private void expand(Happening what) {
-        if (!wanted()) return;
+        if (!wanted() || !what.kind().opens()) return;
         if (!what.isSameAs(main)) {
             chosen = what.key();
             arrange(true);

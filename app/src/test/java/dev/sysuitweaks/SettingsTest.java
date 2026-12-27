@@ -493,6 +493,7 @@ public class SettingsTest {
                 .putString(Prefs.EXIT_STYLE.key(), "CUSTOM")
                 .putString(Prefs.RIPPLE_COLOR.key(), "CUSTOM")
                 .putInt(Prefs.ISLAND_ENABLED.key(), 1)
+                .putInt(Prefs.VOLUME_ENABLED.key(), 1)
                 .putInt(Prefs.PILL_ENABLED.key(), 1).apply();
         for (Prefs.Section one : Prefs.SECTIONS) {
             SectionActivity shown = section(one.key(), true);
@@ -530,6 +531,22 @@ public class SettingsTest {
                 save(preview, "island_preview_open");
                 idle(3300);
                 save(preview, "island_preview_charging");
+                continue;
+            }
+            if (section.key().equals("volume")) {
+                Bundle b = new Bundle();
+                b.putInt(Prefs.VOLUME_ENABLED.key(), 1);
+                preview.play(section, b, 1);
+                idle(1700);
+                save(preview, "volume_preview");
+                idle(1600);
+                save(preview, "volume_preview_open");
+                b.putString(Prefs.VOLUME_SIDE.key(), "LEFT");
+                b.putInt(Prefs.VOLUME_HEIGHT.key(), 70);
+                b.putString(Prefs.VOLUME_COLOR.key(), "ACCENT");
+                preview.play(section, b, 1);
+                idle(1700);
+                save(preview, "volume_preview_left");
                 continue;
             }
             if (section.key().equals("style")) {
@@ -621,7 +638,7 @@ public class SettingsTest {
                     .create().get();
             assertEquals(context.getString(section.title()), opened.getTitle().toString());
         }
-        assertEquals(5, entries);
+        assertEquals(6, entries);
     }
 
     /** Los Ajustes de Android ven cómo está cada parte y pueden encenderla; las demás apps no. */

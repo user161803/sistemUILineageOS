@@ -2,7 +2,7 @@
 
 Xposed module that customizes SystemUI on **LineageOS 24 (Android 17)**. It changes the unlock
 animations, adds a pill with what's playing and a bubble with your notifications to the lock screen, and
-puts an island around the camera while the phone is unlocked:
+puts an island around the camera:
 
 | Part | Styles | Settings |
 |---|---|---|
@@ -27,6 +27,10 @@ player, unlock and island.
 You can save your own styles and share them as a file. A style keeps how everything looks and moves, including
 the unlock effects and the sizes, but not what each part shows, its gestures or whether it's on. Values in an
 imported file go through the same limits as the controls, and anything that isn't part of a style is ignored.
+
+**Automatic style**, in the same page, puts another style on at night (between two hours, or while the dark theme
+is on) or with one of Android's modes, such as Sleeping or Do Not Disturb, and brings yours back afterwards. A
+mode wins over the night, and has to be enabled in Android to be listed. It changes how things look, never whether they're on. The phone isn't woken up for it.
 
 With automatic text color, backgrounds get darker if the wallpaper is too bright. With a live wallpaper there is
 no way to know what is behind them, so they look plain, with the edge and the shadow.
@@ -56,6 +60,9 @@ Off by default. It sits between the two lock screen shortcuts and shows what the
 with media controls); it can also hide the large player. It doesn't recognize music around you, as «Now
 Playing» does on Pixels. When paused it stays for 10 minutes, or as long as you choose.
 
+It comes in as a drop and stretches to fit the song, swells under your finger, and flips the cover when the
+song changes. While paused, the cover dims and shows the resume icon.
+
 Tap it to pause or resume. Swipe it up, or touch and hold it, and it grows into a full-screen player, with
 the large cover, the progress bar and the buttons over the blurred wallpaper. The swipe can be turned off
 and the other two gestures can be changed; blur, dimming and duration are in the advanced options.
@@ -64,7 +71,7 @@ The player follows your finger and can be caught halfway. Swipe down or tap the 
 the cover sideways to change songs.
 
 The player background takes the colors of the cover, darkened as much as needed to keep the text readable.
-It can be left black.
+While it plays, those colors drift slowly. They can be kept still, or the background left black.
 
 Below the fingerprint icon, the player shows synced lyrics when there are any. The module's app looks them
 up on [LRCLIB](https://lrclib.net), sending it the title, the artist and the duration, and only while the
@@ -78,8 +85,8 @@ Fingerprint, face and security messages push it aside for a moment.
 
 Off by default. It gathers the lock screen notifications in a bubble above the pill, with the app icons and
 how many more there are, and keeps the clock large. Without music, it moves down to the pill's spot. When a
-notification arrives, the bubble widens for a moment to say who it's from. If its content is hidden on the
-lock screen, it's hidden there too.
+notification arrives, its icon joins the others and the bubble widens for a moment to say who it's from. If
+its content is hidden on the lock screen, it's hidden there too.
 
 Tap it or swipe it up and the list rises like a curtain, the clock shrinks, and you can keep scrolling to
 the last one. Drag down or tap outside to close it. While it's open, the fingerprint icon is hidden and the
@@ -123,12 +130,48 @@ It's a window of SystemUI itself: no permissions, no service, no permanent notif
 it moves come from Droidbubble, part of [droidtools](https://github.com/Velocity081/droidtools): same timings
 and bounces; the code is our own.
 
+### On the lock screen
+
+The island is there too, but only with what the lock screen doesn't already show: the flashlight, with its
+brightness and a button to turn it off, and those brief changes to Bluetooth, the ringer, Do Not Disturb or
+airplane mode. Music, notifications and charging have their own place there, so they aren't repeated.
+
+If the phone has Face Unlock, the island also shows it working: a face that looks around while Android looks for
+you, and then a green check or a red shake of the head. It only appears if the search takes a moment, so
+unlocking with your finger doesn't make it flicker, and it just goes away if nobody is there. It only reads how
+Android's own search is going; it doesn't change it or see the camera.
+
+It's a view inside the lock screen's own window, above the PIN too. It hides with the screen off, on the
+always-on display and while the panel or Quick Settings come down. When you unlock with the flashlight on, the
+usual island is already underneath, so nothing moves. Both the lock screen and Face Unlock can be turned off on
+their own.
+
+## Volume
+
+The volume buttons make the edge of the screen flow inwards, right next to them, like a thick black liquid with
+a glass tube inside that fills up to the level. It wobbles when the level changes and stretches when there's
+nothing left to turn up or down.
+
+Slide along it to change the level. Pull it away from the edge, or tap it, and it flows further to let out the
+rest: ring, notifications, alarms, the call you're in and the ringer mode. Push it back to the edge, or touch
+anywhere else, to put it away.
+
+It looks the same on the lock screen (that can be turned off), over the notification panel and in full screen,
+because it's in a window above all of them. You choose the side, how far down it is, its length and its color.
+With the phone sideways the buttons are no longer on that edge, so it's centered, and away from the camera.
+
+Android's panel still shows up with TalkBack or with a pinned app, and the warnings about listening too loud
+are always Android's. SystemUI asks for its panel from a single place,
+`VolumeDialogControllerImpl.C.onShowRequested()`, and that's where the module answers instead. If anything
+fails, the panel comes back on that same press.
+
 ## Settings
 
 Everything is under **Interface** in Android Settings, between Display and Wallpaper. The parts are also where
 you'd look for them, with their own switch and showing whether they're on:
 
 - **Notifications**: the island.
+- **Sound**: the volume.
 - **Lock screen**: the music pill, the notification bubble and the unlock animation.
 
 Settings search finds them too. The app icon opens the same page, and it works without Android Settings.
@@ -204,6 +247,12 @@ through R8: after changing something in the settings app, open it on a phone or 
 Declare it once in `Prefs.java` (key, limits and when it's shown); the app creates the control and SystemUI
 receives it with no other changes. If it's about how something looks, add it to `APPEARANCE` too, so that saved
 styles keep it.
+
+## Automatic styles
+
+The app keeps which style goes with each moment and sends its values along with the settings; SystemUI puts them
+on top while it lasts (`Moments`, `MomentWatcher`). The modes come from `NotificationManager.getZenModeConfig()`,
+which only the system can read. If that ever changes, the night still works.
 
 ## Adding or fixing hooks
 

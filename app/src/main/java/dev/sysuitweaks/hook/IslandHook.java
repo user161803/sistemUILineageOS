@@ -43,8 +43,10 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
@@ -57,9 +59,9 @@ import dev.sysuitweaks.pill.PillView;
 import dev.sysuitweaks.pill.Track;
 
 /**
- * Pone una isla alrededor de la cámara con el móvil desbloqueado. Va en una ventana propia, por encima
- * de la barra de estado y por debajo del panel de notificaciones; como es de SystemUI, no necesita ni
- * permisos ni un servicio en marcha.
+ * Pone una isla alrededor de la cámara. Con el móvil desbloqueado va en una ventana propia, por encima de
+ * la barra de estado y por debajo del panel de notificaciones; como es de SystemUI, no necesita ni
+ * permisos ni un servicio en marcha. De la del bloqueo se encarga {@link LockIsland}.
  */
 final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
     private static final String STATUS_BAR = "com.android.systemui.statusbar.";
@@ -114,20 +116,32 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
     private Happening ringing;
     private Happening arrived;
     private Happening waiting;
+    /** Cómo va el reconocimiento facial, o null. */
+    private Happening face;
     private Torch torch;
     private Notices notices;
+    private final FaceUnlock faces = new FaceUnlock(handler, this::onMain, next -> {
+        face = next;
+        show();
+    }, () -> this.lock.isThere());
+    private final LockIsland lock = new LockIsland(new LockIsland.Listener() {
+        @Override
+        public void onDeed(Happening what, Happening.Deed deed) {
+            guard(() -> perform(what, deed));
+        }
+
+        @Override
+        public void onLevel(float level) {
+            guard(() -> light(level));
+        }
+    });
     /** La app que tiene el usuario delante. */
     private String front = "";
     private boolean barVisible = true;
     private boolean locked;
     private boolean asleep;
     private Region touchable = new Region();
-    private View spacer;
-    /** Lo que ocupa la isla en la barra de estado. */
-    private int width;
-    /** Lo que mide el hueco de la cámara sin la isla, y lo último que le puso ella. */
-    private int ownWidth;
-    private int setWidth = -1;
+    private final Gap gap = new Gap(() -> statusBar);
     private boolean broken;
 
     void install(ClassLoader loader) {
@@ -160,6 +174,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
                 boolean showing = XposedHelpers.getBooleanField(param.thisObject, "mShowing");
                 onMain(() -> {
                     locked = showing;
+                    if (!showing) faces.leave();
                     show();
                 });
             }
@@ -173,6 +188,13 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
             optional("notifications dropping from the island", () -> catchBanners(loader));
         });
         optional("remove repeated chips", () -> dropChips(loader));
+        optional("the lock screen", () -> {
+            lock.install(loader);
+            optional("face recognition", () -> {
+                faces.install(loader);
+                optional("Android's face scanning ring out of its way", () -> faces.hideRing(loader));
+            });
+        });
     }
 
     private static void optional(String name, Runnable hook) {
@@ -184,7 +206,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
     }
 
     /** Por el número de parámetros: sus tipos son internos de Android. */
-    private static void hook(ClassLoader loader, String type, String method, int parameters,
+    static void hook(ClassLoader loader, String type, String method, int parameters,
             XC_MethodHook hook) {
         for (Method found : XposedHelpers.findClass(type, loader).getDeclaredMethods()) {
             if (!found.getName().equals(method) || found.getParameterCount() != parameters) continue;
@@ -291,7 +313,8 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         // De esta app no quiere que le interrumpan: ni la isla ni Android. En el panel está igual.
         if (!isWanted(sbn.getPackageName()) && !LiveNotes.insists(sbn.getNotification())) return true;
         if (broken || island == null || !Looper.getMainLooper().isCurrentThread()
-                || !Prefs.ISLAND_BANNERS.get(settings) || camera().isEmpty()) return false;
+                || !Prefs.ISLAND_BANNERS.get(settings)
+                || camera(statusBar.getDisplay()).isEmpty()) return false;
         // Con el panel abierto ya se ve en la lista.
         Object banners = XposedHelpers.getObjectField(coordinator, "mHeadsUpManager");
         if (XposedHelpers.getBooleanField(banners, "mIsShadeOrQsExpanded")) return false;
@@ -466,6 +489,9 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         }
         if (island == null) add();
         island.setSettings(settings);
+        boolean there = Prefs.ISLAND_LOCKED.get(settings);
+        lock.setSettings(settings, there);
+        faces.setWanted(there && Prefs.ISLAND_FACE.get(settings));
         watch();
         nowPlaying.setLinger(Prefs.ISLAND_LINGER.get(settings));
         show();
@@ -495,9 +521,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
 
             @Override
             public void onLevel(float level) {
-                guard(() -> {
-                    if (torch != null) torch.setLevel(level);
-                });
+                guard(() -> light(level));
             }
 
             @Override
@@ -550,6 +574,10 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
             show();
         }));
         nowPlaying.start();
+    }
+
+    private void light(float level) {
+        if (torch != null) torch.setLevel(level);
     }
 
     /** Escucha solo lo que se vaya a enseñar. */
@@ -644,9 +672,9 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         // Lo primero la ventana: si algo de lo demás falla, que no se quede puesta.
         context.getSystemService(WindowManager.class).removeViewImmediate(old);
         statusBar.getViewTreeObserver().removeOnPreDrawListener(this);
-        width = 0;
-        space();
-        spacer = null;
+        lock.setSettings(settings, false);
+        faces.setWanted(false);
+        gap.set(0);
         context.unregisterReceiver(events);
         unlight();
         quiet();
@@ -676,7 +704,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
             }
         }
         items.sort(order(items));
-        RectF camera = camera();
+        RectF camera = camera(statusBar.getDisplay());
         if (!camera.isEmpty()) island.setHole(camera);
         // Con el móvil tumbado no hay isla: que los enseñe Android.
         hidesChips = !camera.isEmpty() && Prefs.ISLAND_NOTES.get(settings)
@@ -685,6 +713,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
         boolean calls = ringing != null || arrived != null;
         island.setTucked(locked || asleep || !barVisible && !calls || camera.isEmpty());
         island.setItems(items);
+        lock.show(Stream.of(face, notice, lit).filter(Objects::nonNull).toList());
     }
 
     /** De más a menos importante, según lo elegido. Lo pasajero y las llamadas van siempre delante. */
@@ -705,10 +734,9 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
     }
 
     /** @return el agujero de la cámara, o vacío si no está arriba, p. ej. con el móvil tumbado */
-    private RectF camera() {
+    static RectF camera(Display display) {
         RectF found = new RectF();
-        DisplayCutout cutout = statusBar.getDisplay() == null ? null
-                : statusBar.getDisplay().getCutout();
+        DisplayCutout cutout = display == null ? null : display.getCutout();
         if (cutout == null) return found;
         Rect top = cutout.getBoundingRectTop();
         if (top.isEmpty()) return found;
@@ -722,8 +750,7 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
     private void claim(Region region, int width) {
         touchable = region;
         touch();
-        this.width = width;
-        space();
+        gap.set(width);
     }
 
     /** Fuera de la isla los toques son de lo que haya debajo. */
@@ -734,26 +761,8 @@ final class IslandHook implements ViewTreeObserver.OnPreDrawListener {
 
     @Override
     public boolean onPreDraw() {
-        guard(this::space);
+        guard(gap::keep);
         return true;
-    }
-
-    /**
-     * Agranda el hueco que la barra de estado deja para la cámara, y así el reloj y los iconos se
-     * apartan solos. SystemUI lo vuelve a medir de vez en cuando, así que hay que repetirlo.
-     */
-    private void space() {
-        if (spacer == null || !spacer.isAttachedToWindow()) {
-            spacer = statusBar.findViewById(PillHook.id(statusBar, "cutout_space_view"));
-            setWidth = -1;
-        }
-        if (spacer == null) return;
-        ViewGroup.LayoutParams params = spacer.getLayoutParams();
-        if (params.width != setWidth) ownWidth = params.width;
-        setWidth = Math.max(ownWidth, width);
-        if (params.width == setWidth) return;
-        params.width = setWidth;
-        spacer.setLayoutParams(params);
     }
 
     private void perform(Happening what, Happening.Deed deed) {

@@ -8,10 +8,17 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.PathMeasure;
+import android.graphics.Picture;
 import android.graphics.RectF;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextPaint;
 import android.text.TextUtils;
+import android.text.style.CharacterStyle;
+import android.text.style.UpdateAppearance;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -22,10 +29,14 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import dev.sysuitweaks.Prefs;
+import dev.sysuitweaks.anim.Motion;
 
 /**
  * Píldora translúcida con lo que suena. La usan SystemUI y la vista previa, así que no puede
  * depender de recursos de la app: dentro de SystemUI no existen.
+ *
+ * <p>Se mueve como la isla: nace como una gota y se estira, y lo que cambia dentro llega desenfocado y
+ * se aclara. La vista mide siempre lo que hace falta; la cápsula que se dibuja es la que va y viene.
  */
 public final class PillView extends LinearLayout {
     public enum Background { DARK, LIGHT, ACCENT, ART }
@@ -58,10 +69,35 @@ public final class PillView extends LinearLayout {
     /** Por debajo de esto la píldora se está yendo y no debe recibir toques. */
     private static final float TOUCHABLE_ALPHA = 0.9f;
 
+    /** Lo más que se pasa de ancho al rebotar: a los lados están los accesos rápidos. */
+    private static final int SPARE_DP = 5;
+    private static final int REST_MS = 1800;
+    private static final int HAZE_DP = 10;
+    /** El cambio de canción: lo de antes se va hacia un lado y lo nuevo llega del otro. */
+    private static final int SWAP_MS = 420;
+    private static final int SWAP_DP = 14;
+    /** En pausa la carátula encoge y se apaga, y encima sale lo que hará al tocarla. */
+    private static final float PAUSED = 0.88f;
+    private static final float DIMMED = 0.5f;
+    private static final int PAUSE_MS = 420;
+    /** Con un cambio mayor el progreso no salta, se desliza. */
+    private static final float JUMP = 0.02f;
+    private static final int JUMP_MS = 500;
+    private static final float RING_DP = 1.75f;
+    /** Lo que se ve del artista, para que mande el título. */
+    static final float SOFT = 0.8f;
+
     private final Surface surface = new Surface(this);
     private final RectF shape = new RectF();
     private final Path clip = new Path();
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path contour = new Path();
+    private final Path walked = new Path();
+    private final PathMeasure length = new PathMeasure();
+    private final RectF where = new RectF();
+    private final Haze oldWords = new Haze("palabras de antes");
+    private final Haze newWords = new Haze("palabras");
     private final IconView icon;
     private final TextView text;
     private Bundle settings = Bundle.EMPTY;
@@ -77,11 +113,32 @@ public final class PillView extends LinearLayout {
     private boolean pulling;
     /** Ya se ha mantenido pulsada: que el dedo tiemble no es tirar de ella. */
     private boolean held;
+    private Motion motion = Motion.NATURAL;
+    private final Blob blob = new Blob(this, this::arrange);
+    /** 0 con lo que ponía antes, 1 con lo de ahora. */
+    private final Glide swap = Glide.fraction(this::arrange);
+    /** 1 mientras suena, 0 en pausa. */
+    private final Glide awake = Glide.fraction(this::arrange);
+    /** Lo que le falta al progreso por recorrer hasta donde debería estar. */
+    private final Glide late = new Glide(this::invalidate, 1f / 1000);
+    private final Coin coin = new Coin(this::arrange);
+    private final Glide[] all = {swap, awake, late, coin.glide};
+    /** Lo que ponía antes, tal y como se veía, mientras se va. */
+    private Picture old;
+    private float oldLeft;
+    /** Si el texto está a punto de empezar a desplazarse. Solo lo hace si está seleccionado. */
+    private boolean rolls;
+    private final Runnable roll = this::roll;
+    /** 0..1, lo desenfocado que está porque el reproductor le pasa por encima. */
+    private float veil;
 
     public PillView(Context context) {
         super(context);
         setGravity(Gravity.CENTER_VERTICAL);
         setWillNotDraw(false);
+        // Al rebotar es más ancha que la vista, y lo de dentro va con ella. Ya recorta la cápsula.
+        setClipToPadding(false);
+        setClipChildren(false);
 
         icon = new IconView(context);
         icon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -91,12 +148,20 @@ public final class PillView extends LinearLayout {
         text.setEllipsize(TextUtils.TruncateAt.MARQUEE);
         text.setMarqueeRepeatLimit(-1);
         text.setIncludeFontPadding(false);
+        // Los largos se desvanecen por los lados en vez de cortarse.
+        text.setHorizontalFadingEdgeEnabled(true);
+        text.setFadingEdgeLength(dp(12));
         addView(text, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        blob.start();
+        swap.set(1f);
+        awake.set(1f);
         setSettings(Bundle.EMPTY);
     }
 
     public void setSettings(Bundle settings) {
         this.settings = settings;
+        motion = Prefs.MOTION.get(settings);
+        blob.setMotion(motion);
         int height = heightPx();
         int inset = dp(6);
         icon.kind = Prefs.PILL_ICON.get(settings);
@@ -126,6 +191,36 @@ public final class PillView extends LinearLayout {
         if (surface.look(shape)) colors();
     }
 
+    /**
+     * La hace nacer o recogerse. No la quita: de eso, y de su opacidad, se encarga quien la coloca.
+     *
+     * @param atOnce sin que se vea el camino
+     */
+    public void appear(boolean visible, boolean atOnce) {
+        blob.appear(visible, atOnce || !moves());
+    }
+
+    /** @param veil 0..1, lo que la tapa ya el reproductor */
+    public void setVeil(float veil) {
+        if (this.veil == veil) return;
+        this.veil = veil;
+        arrange();
+    }
+
+    public boolean isMoving() {
+        for (Glide glide : all) {
+            if (glide.isMoving()) return true;
+        }
+        return blob.isMoving();
+    }
+
+    /** Todo a su sitio de una vez. */
+    private void settle() {
+        blob.settle();
+        coin.glide.set(0f);
+        for (Glide glide : all) glide.set(glide.target());
+    }
+
     /** El color que más destaca de la carátula. */
     public int artColor() {
         return icon.artwork.palette.main();
@@ -138,8 +233,19 @@ public final class PillView extends LinearLayout {
     /** @param track null deja lo último que se mostró, para poder desvanecerlo */
     public void setTrack(Track track) {
         if (track == null) return;
+        follow(this.track, track);
         this.track = track;
         update();
+    }
+
+    /** El progreso se desliza hasta donde esté la nueva. */
+    private void follow(Track before, Track now) {
+        long clock = SystemClock.elapsedRealtime();
+        float from = before == null ? -1f : before.progress(clock);
+        float to = now.progress(clock);
+        if (from < 0f || to < 0f || !seen() || Math.abs(to - from) < JUMP) return;
+        late.set(late.get() + from - to);
+        late.springTo(0f, JUMP_MS * motion.pace());
     }
 
     /**
@@ -150,8 +256,9 @@ public final class PillView extends LinearLayout {
         if (this.ambient == ambient && this.asleep == asleep) return;
         this.ambient = ambient;
         this.asleep = asleep;
+        if (!moves()) settle();
         colors();
-        text.setSelected(scrolls()); // Solo se desplaza si está seleccionado.
+        scroll();
         invalidate();
         icon.invalidate();
     }
@@ -163,6 +270,7 @@ public final class PillView extends LinearLayout {
     @Override
     public boolean performLongClick() {
         held = true;
+        blob.release();
         return super.performLongClick();
     }
 
@@ -171,6 +279,7 @@ public final class PillView extends LinearLayout {
     public boolean onTouchEvent(MotionEvent event) {
         if (pull == null) return super.onTouchEvent(event);
         finger.track(event);
+        squeeze(event.getActionMasked());
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN -> {
                 held = pulling = false;
@@ -184,6 +293,7 @@ public final class PillView extends LinearLayout {
                 float side = Math.abs(finger.right());
                 if (watching && !pulling && !held && up > slop && up > side) {
                     pulling = true;
+                    blob.release();
                     finger.restart();
                     pull.onGrab();
                     MotionEvent cancel = MotionEvent.obtain(event);
@@ -212,6 +322,14 @@ public final class PillView extends LinearLayout {
         return super.onTouchEvent(event);
     }
 
+    private void squeeze(int action) {
+        if (action == MotionEvent.ACTION_DOWN) {
+            blob.press(Prefs.PILL_LONG_PRESS.get(settings) == Action.EXPAND);
+        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            blob.release();
+        }
+    }
+
     public void setMaxWidth(int maxWidth) {
         if (this.maxWidth == maxWidth) return;
         this.maxWidth = maxWidth;
@@ -234,19 +352,80 @@ public final class PillView extends LinearLayout {
                 case ARTIST -> artist.isEmpty() ? title : artist;
             };
             // Volver a poner el mismo texto reiniciaría su desplazamiento.
-            if (!value.contentEquals(text.getText())) text.setText(value);
+            if (!value.contentEquals(text.getText())) say(value, title);
             setContentDescription(value);
             setStateDescription(track.playing() ? "Playing" : "Paused");
             icon.artwork.set(track.art(), !moves());
+            float playing = track.playing() ? 1f : 0f;
+            if (seen()) {
+                awake.bounceTo(playing, PAUSE_MS * motion.pace(), motion.damping(Glide.THROWN));
+            } else {
+                awake.set(playing);
+            }
         }
-        text.setSelected(scrolls());
+        scroll();
         colors();
         invalidate();
         icon.invalidate();
     }
 
+    /** Si se vería el cambio. */
+    private boolean seen() {
+        return moves() && isShown() && ValueAnimator.areAnimatorsEnabled();
+    }
+
+    /** Lo que ponía se va desenfocándose hacia un lado mientras lo nuevo llega del otro. */
+    private void say(String value, String title) {
+        if (seen() && text.getWidth() > 0 && text.length() > 0) {
+            old = new Picture();
+            text.draw(old.beginRecording(text.getWidth(), text.getHeight()));
+            old.endRecording();
+            oldLeft = text.getLeft();
+            swap.set(0f);
+            swap.springTo(1f, SWAP_MS * motion.pace());
+            coin.flip(motion, motion.pace());
+        } else {
+            old = null;
+            swap.set(1f);
+        }
+        SpannableStringBuilder words = new SpannableStringBuilder(value);
+        if (value.length() > title.length() && value.startsWith(title) && !title.isEmpty()) {
+            words.setSpan(new Softer(), title.length(), value.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        // La espera vuelve a empezar.
+        removeCallbacks(roll);
+        rolls = false;
+        text.setSelected(false);
+        text.setText(words);
+    }
+
+    /** Si no cabe, el texto se desplaza; pero antes se queda quieto un momento, para poder leerlo. */
+    private void scroll() {
+        if (!scrolls()) {
+            removeCallbacks(roll);
+            rolls = false;
+            text.setSelected(false);
+        } else if (!text.isSelected() && !rolls) {
+            rolls = postDelayed(roll, REST_MS);
+        }
+    }
+
+    /** Un poco más transparente que el resto, sea cual sea el color. */
+    private static final class Softer extends CharacterStyle implements UpdateAppearance {
+        @Override
+        public void updateDrawState(TextPaint paint) {
+            paint.setAlpha(Math.round(SOFT * paint.getAlpha()));
+        }
+    }
+
     private boolean moves() {
         return ambient == 0f && !asleep;
+    }
+
+    private void roll() {
+        rolls = false;
+        text.setSelected(scrolls());
     }
 
     private boolean scrolls() {
@@ -287,17 +466,64 @@ public final class PillView extends LinearLayout {
     }
 
     private void colors() {
-        Ink ink = Ink.on(settings, base(), surface.behind(), ambient);
+        boolean both = Prefs.PILL_CONTENT.get(settings) == Content.TITLE_ARTIST;
+        Ink ink = Ink.on(settings, base(), surface.behind(), ambient, both ? SOFT : 1f);
         opacity = ink.opacity();
         foreground = ink.text();
         text.setTextColor(withAlpha(foreground, 1f - 0.3f * ambient));
         invalidate();
     }
 
+    /** Coloca lo de dentro según vaya la cápsula. */
+    private void arrange() {
+        if (!swap.isMoving() && swap.get() == 1f) old = null;
+        capsule();
+        boolean mirrored = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+        float start = mirrored ? shape.right - getWidth() : shape.left;
+        icon.setTranslationX(start);
+        icon.invalidate();
+        float arrived = arrived();
+        text.setTranslationX(start + (1f - arrived) * dp(SWAP_DP));
+        text.setAlpha(blob.room() * Blob.clamp(1.6f * arrived - 0.6f));
+        invalidate();
+    }
+
+    private float arrived() {
+        return old == null ? 1f : Blob.clamp(swap.get());
+    }
+
+    /** La cápsula de este fotograma, sin contar lo que la hincha el dedo. */
+    private void capsule() {
+        // Por mucho que rebote o se hinche, no toca lo que tiene a los lados.
+        float wide = Math.min(blob.width(getHeight()),
+                Math.max(getWidth(), maxWidth + 2f * dp(SPARE_DP)) / Math.max(1f, blob.scale()));
+        shape.set((getWidth() - wide) / 2f, 0f, (getWidth() + wide) / 2f, getHeight());
+    }
+
+    @Override
+    protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        blob.setWidth(right - left, !seen());
+        arrange();
+    }
+
+    @Override
+    public void draw(Canvas canvas) {
+        float scale = blob.scale();
+        int save = canvas.save();
+        canvas.scale(scale, scale, getWidth() / 2f, getHeight() / 2f);
+        super.draw(canvas);
+        canvas.restoreToCount(save);
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
-        shape.set(0f, 0f, getWidth(), getHeight());
+        capsule();
         surface.draw(canvas, shape, radius(), base(), opacity, 1f - ambient);
+        float lit = blob.glow() * (1f - ambient);
+        if (lit <= 0f) return;
+        paint.setColor(withAlpha(Color.WHITE, lit));
+        canvas.drawRoundRect(shape, radius(), radius(), paint);
     }
 
     /** Si no, al desvanecerse se cortaría la sombra, que se sale de la vista. */
@@ -320,19 +546,90 @@ public final class PillView extends LinearLayout {
 
     @Override
     protected void dispatchDraw(Canvas canvas) {
-        super.dispatchDraw(canvas);
-        if (track == null || ambient > 0f || !Prefs.PILL_PROGRESS.get(settings)) return;
-        float progress = track.progress(SystemClock.elapsedRealtime());
-        if (progress < 0f) return;
-        paint.setColor(withAlpha(foreground, 0.8f));
+        capsule();
         clip.rewind();
-        shape.set(0f, 0f, getWidth(), getHeight());
         clip.addRoundRect(shape, radius(), radius(), Path.Direction.CW);
         int save = canvas.save();
         canvas.clipPath(clip);
-        canvas.drawRect(0, getHeight() - dp(2), getWidth() * progress, getHeight(), paint);
+        if (old != null) drawOld(canvas);
+        super.dispatchDraw(canvas);
         canvas.restoreToCount(save);
+        drawProgress(canvas);
+    }
+
+    @Override
+    protected boolean drawChild(Canvas canvas, View child, long time) {
+        float fog = Math.max(veil, child == text ? Math.max(blob.haze(), 1f - arrived())
+                : 0.6f * blob.haze());
+        if (child != text && veil == 0f) return super.drawChild(canvas, child, time);
+        where.set(child.getLeft(), child.getTop(), child.getRight(), child.getBottom());
+        where.offset(child.getTranslationX(), 0f);
+        boolean[] more = new boolean[1];
+        (child == text ? newWords : icon.haze).spill(canvas, where, Blob.clamp(fog) * dp(HAZE_DP),
+                inside -> more[0] = super.drawChild(inside, child, time));
+        return more[0];
+    }
+
+    private void drawOld(Canvas canvas) {
+        float gone = Blob.clamp(swap.get());
+        float alpha = Blob.clamp(1f - 1.8f * gone) * blob.room();
+        if (alpha <= 0f) return;
+        float x = shape.left + oldLeft - gone * dp(SWAP_DP);
+        float y = (getHeight() - old.getHeight()) / 2f;
+        where.set(x, y, x + old.getWidth(), y + old.getHeight());
+        oldWords.spill(canvas, where, gone * dp(HAZE_DP), inside -> {
+            int save = inside.saveLayerAlpha(x, y, x + old.getWidth(), y + old.getHeight(),
+                    Math.round(255 * alpha));
+            inside.translate(x, y);
+            inside.drawPicture(old);
+            inside.restoreToCount(save);
+        });
+    }
+
+    /** Un aro fino alrededor de la carátula o, si no hay, un trazo por el borde de abajo. */
+    private void drawProgress(Canvas canvas) {
+        if (track == null || ambient > 0f || !Prefs.PILL_PROGRESS.get(settings)) return;
+        float progress = track.progress(SystemClock.elapsedRealtime());
+        float shown = blob.room() * (1f - veil);
+        if (progress < 0f || shown <= 0f) return;
+        float stroke = RING_DP * getResources().getDisplayMetrics().density;
+        contour.rewind();
+        if (icon.getVisibility() == GONE) underline(stroke); else ring(stroke);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeWidth(stroke);
+        paint.setColor(withAlpha(foreground, 0.2f * shown));
+        canvas.drawPath(contour, paint);
+        length.setPath(contour, false);
+        walked.rewind();
+        length.getSegment(0f, length.getLength() * Blob.clamp(progress + late.get()), walked, true);
+        paint.setColor(withAlpha(foreground, 0.95f * shown));
+        canvas.drawPath(walked, paint);
+        paint.setStyle(Paint.Style.FILL);
         if (track.playing() && moves()) postInvalidateDelayed(1000);
+    }
+
+    /** Desde arriba en el centro, como un reloj. */
+    private void ring(float stroke) {
+        where.set(icon.getLeft(), icon.getTop(), icon.getRight(), icon.getBottom());
+        where.offset(icon.getTranslationX(), 0f);
+        float gap = 1.4f * stroke;
+        where.inset(-gap, -gap);
+        float round = 2f * Math.min(iconCorner() + gap, where.width() / 2f);
+        contour.moveTo(where.centerX(), where.top);
+        contour.arcTo(where.right - round, where.top, where.right, where.top + round, -90f, 90f, false);
+        contour.arcTo(where.right - round, where.bottom - round, where.right, where.bottom, 0f, 90f,
+                false);
+        contour.arcTo(where.left, where.bottom - round, where.left + round, where.bottom, 90f, 90f,
+                false);
+        contour.arcTo(where.left, where.top, where.left + round, where.top + round, 180f, 90f, false);
+        contour.lineTo(where.centerX(), where.top);
+    }
+
+    private void underline(float stroke) {
+        float from = Math.max(radius(), dp(14));
+        contour.moveTo(shape.left + from, shape.bottom - 2f * stroke);
+        contour.lineTo(shape.right - from, shape.bottom - 2f * stroke);
     }
 
     /** Al ocultarse se deja de dibujar y se corta la animación: aquí se retoma. */
@@ -360,15 +657,27 @@ public final class PillView extends LinearLayout {
         setSettings(settings);
     }
 
-    /** Dónde se ve, con sus desplazamientos. */
+    /** Su sitio, con sus desplazamientos. */
     public RectF boundsInParent() {
         return new RectF(getX(), getY(), getX() + getWidth(), getY() + getHeight());
     }
 
-    /** Sitio de la carátula dentro de la píldora, o null si no lleva. */
+    /** La cápsula tal y como se ve en este momento, en las mismas coordenadas. */
+    RectF capsuleInParent() {
+        capsule();
+        RectF bounds = new RectF(shape);
+        blob.swell(bounds);
+        bounds.offset(getX(), getY());
+        return bounds;
+    }
+
+    /** Sitio de la carátula dentro de la cápsula, o null si no lleva. */
     RectF iconBounds() {
-        return icon.getVisibility() == GONE ? null : new RectF(
-                icon.getLeft(), icon.getTop(), icon.getRight(), icon.getBottom());
+        if (icon.getVisibility() == GONE) return null;
+        capsule();
+        RectF bounds = new RectF(icon.getLeft(), icon.getTop(), icon.getRight(), icon.getBottom());
+        bounds.offset(icon.getTranslationX() - shape.left, 0f);
+        return bounds;
     }
 
     /** Redondeo de la carátula, para que deje un borde parejo. */
@@ -403,6 +712,8 @@ public final class PillView extends LinearLayout {
         Icon kind = Icon.ART;
         final Artwork artwork = new Artwork(this, PillView.this::colors);
         private final Equalizer equalizer = new Equalizer(this, 33);
+        private final Path toggle = new Path();
+        final Haze haze = new Haze("icono");
 
         IconView(Context context) {
             super(context);
@@ -411,15 +722,36 @@ public final class PillView extends LinearLayout {
         @Override
         protected void onDraw(Canvas canvas) {
             float size = getWidth();
-            paint.setColor(withAlpha(foreground, 1f - 0.3f * ambient));
-            if (kind == Icon.EQUALIZER) {
-                equalizer.draw(canvas, size, paint,
-                        track != null && track.playing() && moves());
-            } else if (kind == Icon.ART) {
+            float shown = 1f - 0.3f * ambient;
+            float playing = Blob.clamp(awake.get());
+            boolean toggles = Prefs.PILL_TAP.get(settings) == Action.PLAY_PAUSE;
+            int save = canvas.save();
+            if (kind == Icon.ART) {
+                coin.turn(canvas, size / 2f, size / 2f, getResources().getDisplayMetrics().density);
+                float scale = PAUSED + (1f - PAUSED) * awake.get();
+                canvas.scale(scale, scale, size / 2f, size / 2f);
+                // Sin carátula lo que hay es una nota: deja sitio, en vez de quedar debajo.
+                float note = 1f - (1f - playing) * (1f - artwork.filled());
+                paint.setColor(withAlpha(foreground, shown * (toggles ? note : 1f)));
                 artwork.draw(canvas, size, iconCorner(), size, paint);
+                paint.setColor(withAlpha(Color.BLACK, DIMMED * (1f - playing) * artwork.filled()));
+                canvas.drawRoundRect(0f, 0f, size, size, iconCorner(), iconCorner(), paint);
             } else {
-                Artwork.drawNote(canvas, size, paint);
+                paint.setColor(withAlpha(foreground, shown * (toggles ? playing : 1f)));
+                if (kind == Icon.EQUALIZER) {
+                    equalizer.draw(canvas, size, paint,
+                            track != null && track.playing() && moves());
+                } else {
+                    Artwork.drawNote(canvas, size, paint);
+                }
             }
+            canvas.restoreToCount(save);
+            if (!toggles || playing == 1f) return;
+            float lit = kind == Icon.ART && artwork.filled() > 0.5f ? 1f : 0f;
+            pen.setColor(withAlpha(lit == 1f ? Color.WHITE : foreground, shown * (1f - playing)));
+            float side = 0.72f * size;
+            canvas.translate((size - side) / 2f, (size - side) / 2f);
+            RoundButton.drawToggle(canvas, side, 1f - playing, toggle, pen);
         }
     }
 }

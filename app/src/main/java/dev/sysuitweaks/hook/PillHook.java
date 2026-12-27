@@ -1,5 +1,6 @@
 package dev.sysuitweaks.hook;
 
+import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
@@ -17,6 +18,7 @@ import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import dev.sysuitweaks.AppRule;
 import dev.sysuitweaks.Prefs;
+import dev.sysuitweaks.anim.Motion;
 import dev.sysuitweaks.pill.BubbleView;
 import dev.sysuitweaks.pill.Glide;
 import dev.sysuitweaks.pill.Linger;
@@ -46,6 +48,13 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
             "com.android.systemui.keyguard.KeyguardIndicationRotateTextViewController";
     private static final int STATE_KEYGUARD = 1;
     private static final int FADE_MS = 250;
+    /** Al irse primero se recoge, y eso tiene que verse. */
+    private static final int LEAVE_MS = 300;
+    private static final float LEAVES_LATE = 1.6f;
+    private static final int LIFT_MS = 460;
+    private static final float LIFT_BOUNCE = 0.74f;
+    /** Lo que encoge el bloqueo al quedarse detrás del reproductor. */
+    private static final float RECEDES = 0.06f;
     private static final int GAP_DP = 8;
     /** ConstraintLayout.LayoutParams.PARENT_ID */
     private static final int PARENT_ID = 0;
@@ -77,6 +86,10 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     private Object indications;
     private Object statusBar;
     private boolean wanted;
+    /** Si está fuera, y no recogida a la espera de que se encienda la pantalla. */
+    private boolean out;
+    private final Matrix matrix = new Matrix();
+    private float depth;
     /** 0..1: aparición y desaparición propias. */
     private final Glide shown = Glide.fraction(() -> {
         if (pill == null) return;
@@ -291,6 +304,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
 
     private void add() {
         pill = new PillView(root.getContext());
+        pill.appear(false, true);
         pill.setId(pillId); // ConstraintLayout exige que todos sus hijos tengan id.
         pill.setVisibility(View.GONE);
         pill.setOnClickListener(v -> perform(Prefs.PILL_TAP.get(settings)));
@@ -440,7 +454,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         sheet = null;
         notifications.remove();
         bubble = null;
-        behind(1f);
+        behind(1f, 0f);
         if (fingerprint != null) fingerprint.setTransitionAlpha(1f);
         if (indicationArea != null) indicationArea.setClipBounds(null);
         if (pill != null) {
@@ -451,7 +465,7 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         pill = null;
         track = null;
         start = end = indicationArea = fingerprint = shared = null;
-        wanted = false;
+        wanted = out = false;
         shown.set(0f);
     }
 
@@ -482,15 +496,22 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         float ambient = Prefs.PILL_AOD.get(settings) ? doze : 0f;
         pill.setAmbient(ambient, doze == 1f);
         shiftWithIndication();
+        boolean shows = wanted && (doze < 0.5f || Prefs.PILL_AOD.get(settings));
+        if (shows != out) {
+            out = shows;
+            pill.appear(shows, doze == 1f);
+        }
         pill.look();
         // Solo con el reproductor abierto: buscarla es contarle a alguien lo que suena.
         lyrics.follow(sheet.isOpen() && Prefs.PLAYER_LYRICS.get(settings) ? track : null);
         sheet.follow(doze > 0f ? 0f : follow * root.getAlpha(), pill, fingerprint);
-        pill.setTransitionAlpha(shown.get() * Math.max(follow, ambient) * sheet.pillAlpha());
+        pill.setTransitionAlpha(Math.min(1f, LEAVES_LATE * shown.get())
+                * Math.max(follow, ambient) * sheet.pillAlpha());
+        pill.setVeil(1f - sheet.pillAlpha());
         pill.setScaleX(sheet.pillScale());
         pill.setScaleY(sheet.pillScale());
-        hurry(sheet.isMoving() || notifications.isMoving() || shown.isMoving());
-        behind(sheet.behindAlpha());
+        hurry(sheet.isMoving() || notifications.isMoving() || shown.isMoving() || pill.isMoving());
+        behind(sheet.behindAlpha(), sheet.depth());
         notifications.follow(new BubbleHook.Frame(follow, doze, pill, wanted ? 1f : 0f,
                 hasWarning(), start, end, fingerprint, behind));
         if (bubble != null && fingerprint != null) {
@@ -518,19 +539,29 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
     }
 
     /**
-     * Desvanece el bloqueo detrás del reproductor, salvo la huella. Se usa "transitionAlpha" porque
-     * "alpha" es de SystemUI y dice si se ve el bloqueo.
+     * Desvanece y aleja el bloqueo detrás del reproductor, salvo la huella. Se usan "transitionAlpha" y
+     * "animationMatrix" porque lo demás es de SystemUI, y "alpha" dice si se ve el bloqueo.
+     *
+     * @param depth 0..1, lo lejos que está
      */
-    private void behind(float alpha) {
-        if (behind == alpha) return;
+    private void behind(float alpha, float depth) {
+        if (behind == alpha && this.depth == depth) return;
         behind = alpha;
+        this.depth = depth;
         for (int i = 0; i < root.getChildCount(); i++) {
             View child = root.getChildAt(i);
-            if (child != pill && child != bubble && child != fingerprint) {
-                child.setTransitionAlpha(alpha);
-            }
+            if (child != pill && child != bubble && child != fingerprint) recede(child);
         }
-        if (shared != null) shared.setTransitionAlpha(alpha);
+        if (shared != null) recede(shared);
+    }
+
+    private void recede(View view) {
+        view.setTransitionAlpha(behind);
+        float scale = 1f - RECEDES * depth;
+        // Se aplica desde la esquina de la vista: todo se aleja hacia el centro de la pantalla.
+        matrix.setScale(scale, scale, root.getWidth() / 2f - view.getLeft(),
+                root.getHeight() / 2f - view.getTop());
+        view.setAnimationMatrix(depth == 0f ? null : matrix);
     }
 
     private void findNeighbours() {
@@ -569,11 +600,18 @@ final class PillHook implements ViewTreeObserver.OnPreDrawListener {
         wanted = visible;
         if (visible) pill.setVisibility(View.VISIBLE);
         fade(shown, visible ? 1f : 0f, dozeAmount() == 1f);
+        root.invalidate();
     }
 
     /** @param atOnce p. ej. con la pantalla siempre activa: el móvil se duerme y se quedaría a medias */
     static void fade(Glide glide, float target, boolean atOnce) {
-        if (atOnce) glide.set(target); else glide.springTo(target, FADE_MS);
+        if (atOnce) glide.set(target); else glide.springTo(target, target == 0f ? LEAVE_MS : FADE_MS);
+    }
+
+    /** Lo mismo con un rebote, para lo que se mueve de sitio. */
+    static void lift(Glide glide, float target, Motion motion, boolean atOnce) {
+        if (atOnce) glide.set(target);
+        else glide.bounceTo(target, LIFT_MS * motion.pace(), motion.damping(LIFT_BOUNCE));
     }
 
     private Glide shown() {

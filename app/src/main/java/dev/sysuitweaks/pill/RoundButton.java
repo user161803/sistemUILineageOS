@@ -11,6 +11,8 @@ import android.view.accessibility.AccessibilityNodeInfo;
 
 import java.util.function.Consumer;
 
+import dev.sysuitweaks.anim.Motion;
+
 /** Botón de un reproductor: se encoge al pulsarlo, y el de reanudar se transforma en el de pausar. */
 @SuppressLint("ViewConstructor")
 final class RoundButton extends View {
@@ -26,17 +28,18 @@ final class RoundButton extends View {
             {10.4f, 9.5f, 14f, 12f, 14f, 12f, 10.4f, 14.5f},
             {16.9f, 6.8f, 17.3f, 6.8f, 17.3f, 17.2f, 16.9f, 17.2f}};
     private static final int MORPH_MS = 350;
-    private static final int PRESS_MS = 180;
-    private static final int RELEASE_MS = 400;
-
-    /** En la isla: se hunde de golpe y rebota al soltarlo. */
-    private static final int LIVELY_PRESS_MS = 65;
-    private static final int LIVELY_RELEASE_MS = 275;
-    private static final float LIVELY_BOUNCE = 0.45f;
+    /** Se hunde de golpe y rebota al soltarlo. */
+    private static final int PRESS_MS = 65;
+    private static final int RELEASE_MS = 275;
+    private static final float BOUNCE = 0.45f;
+    /** El de pasar de canción sale disparado hacia su lado y vuelve; en unidades del dibujo. */
+    private static final float SHOT_PER_SECOND = 90f;
+    private static final int SHOT_MS = 380;
+    private static final float SHOT_BOUNCE = 0.6f;
 
     private final PillView.Action action;
+    private Motion motion = Motion.NATURAL;
     private final float size;
-    private boolean lively;
     /** Con las esquinas redondas. */
     private final Paint pen = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint halo = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -44,6 +47,7 @@ final class RoundButton extends View {
     private final Glide press = Glide.fraction(this::invalidate);
     /** 0 el de pausar, 1 el de reanudar. */
     private final Glide morph = Glide.fraction(this::invalidate);
+    private final Glide shot = new Glide(this::invalidate, 1f / 20);
 
     /** @param sizeDp lado del dibujo; el botón ocupa lo que le den */
     RoundButton(Context context, PillView.Action action, int sizeDp,
@@ -51,21 +55,30 @@ final class RoundButton extends View {
         super(context);
         this.action = action;
         size = sizeDp * getResources().getDisplayMetrics().density;
-        pen.setStyle(Paint.Style.FILL_AND_STROKE);
-        pen.setStrokeJoin(Paint.Join.ROUND);
-        pen.setStrokeWidth(1.6f);
+        round(pen);
         pen.setColor(Color.WHITE);
         setContentDescription(switch (action) {
             case PREVIOUS -> "Previous";
             case NEXT -> "Next";
             default -> "Pause";
         });
-        setOnClickListener(v -> onClick.accept(action));
+        setOnClickListener(v -> {
+            if (action != PillView.Action.PLAY_PAUSE) {
+                shot.kick(SHOT_PER_SECOND / motion.pace(), SHOT_MS * motion.pace(),
+                        motion.damping(SHOT_BOUNCE));
+            }
+            onClick.accept(action);
+        });
     }
 
-    RoundButton lively() {
-        lively = true;
-        return this;
+    private static void round(Paint pen) {
+        pen.setStyle(Paint.Style.FILL_AND_STROKE);
+        pen.setStrokeJoin(Paint.Join.ROUND);
+        pen.setStrokeWidth(1.6f);
+    }
+
+    void setMotion(Motion motion) {
+        this.motion = motion;
     }
 
     void setPlaying(boolean playing) {
@@ -78,12 +91,7 @@ final class RoundButton extends View {
     public void setPressed(boolean pressed) {
         if (pressed == isPressed()) return;
         super.setPressed(pressed);
-        if (lively) {
-            if (pressed) press.springTo(1f, LIVELY_PRESS_MS);
-            else press.bounceTo(0f, LIVELY_RELEASE_MS, LIVELY_BOUNCE);
-        } else {
-            if (pressed) press.springTo(1f, PRESS_MS); else press.throwTo(0f, 0f, RELEASE_MS);
-        }
+        if (pressed) press.springTo(1f, PRESS_MS); else press.bounceTo(0f, RELEASE_MS, motion.damping(BOUNCE));
     }
 
     @Override
@@ -102,17 +110,32 @@ final class RoundButton extends View {
         float unit = size / 24f * (1f - 0.14f * pressed);
         canvas.translate(x, y);
         canvas.scale(action == PillView.Action.PREVIOUS ? -unit : unit, unit);
-        canvas.translate(-12f, -12f);
+        canvas.translate(shot.get() - 12f, -12f);
         path.rewind();
         if (action == PillView.Action.PLAY_PAUSE) {
-            for (int i = 0; i < PAUSE.length; i++) add(PAUSE[i], PLAY[i], morph.get());
+            toggle(path, morph.get());
         } else {
-            for (float[] part : SKIP) add(part, part, 0f);
+            for (float[] part : SKIP) add(path, part, part, 0f);
         }
         canvas.drawPath(path, pen);
     }
 
-    private void add(float[] from, float[] to, float now) {
+    /** Solo el dibujo, en el centro de un cuadrado de ese lado: 0 el de pausar, 1 el de reanudar. */
+    static void drawToggle(Canvas canvas, float size, float morph, Path path, Paint pen) {
+        round(pen);
+        canvas.save();
+        canvas.scale(size / 24f, size / 24f);
+        path.rewind();
+        toggle(path, morph);
+        canvas.drawPath(path, pen);
+        canvas.restore();
+    }
+
+    private static void toggle(Path path, float morph) {
+        for (int i = 0; i < PAUSE.length; i++) add(path, PAUSE[i], PLAY[i], morph);
+    }
+
+    private static void add(Path path, float[] from, float[] to, float now) {
         for (int i = 0; i < from.length; i += 2) {
             float x = from[i] + (to[i] - from[i]) * now;
             float y = from[i + 1] + (to[i + 1] - from[i + 1]) * now;
