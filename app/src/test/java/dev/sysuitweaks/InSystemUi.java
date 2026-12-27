@@ -39,12 +39,17 @@ abstract class InSystemUi {
     Activity activity;
 
     final void load() {
+        load("com.android.systemui", Activity.class);
+    }
+
+    /** @param process la app en la que se mete el módulo */
+    final void load(String process, Class<? extends Activity> screen) {
         ShadowChoreographer.setPaused(true);
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
         XposedBridge.reset();
-        activity = Robolectric.buildActivity(Activity.class).setup().get();
+        activity = Robolectric.buildActivity(screen).setup().get();
         XC_LoadPackage.LoadPackageParam lpp = new XC_LoadPackage.LoadPackageParam();
-        lpp.packageName = lpp.processName = "com.android.systemui";
+        lpp.packageName = lpp.processName = process;
         lpp.classLoader = getClass().getClassLoader();
         new Main().handleLoadPackage(lpp);
         ShadowContentProvider app = Shadow.extract(activity.getContentResolver()

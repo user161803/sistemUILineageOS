@@ -39,6 +39,7 @@ import dev.sysuitweaks.hook.Breaker.Exit;
 @Config(sdk = 35)
 public class BreakerTest {
     private static final String SYSTEMUI = "com.android.systemui";
+    private static final String LAUNCHER = "com.android.launcher3";
 
     private final Context context = RuntimeEnvironment.getApplication();
     private ApplicationInfo systemUi;
@@ -96,8 +97,36 @@ public class BreakerTest {
         assertFalse(new Breaker(systemUi).isOpen());
         XposedBridge.LOG.clear();
         load();
-        assertEquals(13, XposedBridge.LOG.stream().filter(l -> l.contains(": active: ")).count());
+        assertEquals(14, XposedBridge.LOG.stream().filter(l -> l.contains(": active: ")).count());
         await(() -> !SettingsProviderAccess.paused());
+    }
+
+    /** Si el que se cierra es el launcher, SystemUI sigue como si nada, y al revés. */
+    @Test
+    public void eachProcessHasItsOwnCount() throws Exception {
+        ApplicationInfo launcher = new ApplicationInfo(context.getApplicationInfo());
+        launcher.packageName = LAUNCHER;
+        launcher.deviceProtectedDataDir = Files.createTempDirectory("launcher").toString();
+        for (int i = 3; i > 0; i--) crash(LAUNCHER, ApplicationExitInfo.REASON_CRASH, 10_000L * i);
+        load();
+        assertEquals(14, XposedBridge.LOG.stream().filter(l -> l.contains(": active: ")).count());
+        // Aquí comparten la app, que solo puede creer que la llama uno.
+        await(() -> XposedBridge.LOG.stream().anyMatch(l -> l.contains("settings read")));
+        XposedBridge.LOG.clear();
+        ShadowContentProvider app = Shadow.extract(context.getContentResolver()
+                .acquireContentProviderClient(SettingsProvider.URI).getLocalContentProvider());
+        app.setCallingPackage(LAUNCHER);
+        load(launcher);
+        assertTrue(XposedBridge.LOG.toString(),
+                XposedBridge.LOG.stream().noneMatch(l -> l.contains(": active: ")));
+        await(SettingsProviderAccess::homePaused);
+        assertFalse(SettingsProviderAccess.paused());
+        // Su botón es otro.
+        ShadowProcess.clearKilledProcesses();
+        SettingsProviderAccess.askHomeRestart(context, "ahora");
+        await(() -> ShadowProcess.wasKilled(android.os.Process.myPid()));
+        crash(LAUNCHER, ApplicationExitInfo.REASON_SIGNALED, 0);
+        assertFalse(new Breaker(launcher).isOpen());
     }
 
     @Test
@@ -109,10 +138,14 @@ public class BreakerTest {
     }
 
     private void load() throws Exception {
+        load(systemUi);
+    }
+
+    private void load(ApplicationInfo app) throws Exception {
         XC_LoadPackage.LoadPackageParam lpp = new XC_LoadPackage.LoadPackageParam();
-        lpp.packageName = lpp.processName = SYSTEMUI;
+        lpp.packageName = lpp.processName = app.packageName;
         lpp.classLoader = getClass().getClassLoader();
-        lpp.appInfo = systemUi;
+        lpp.appInfo = app;
         new Main().handleLoadPackage(lpp);
     }
 

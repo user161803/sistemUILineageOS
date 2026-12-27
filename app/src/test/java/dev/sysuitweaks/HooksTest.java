@@ -67,7 +67,7 @@ public class HooksTest {
         lpp.packageName = lpp.processName = "com.android.systemui";
         lpp.classLoader = getClass().getClassLoader();
         new Main().handleLoadPackage(lpp);
-        assertEquals("los trece hooks deben instalarse", 13,
+        assertEquals("los catorce hooks deben instalarse", 14,
                 XposedBridge.LOG.stream().filter(l -> l.contains(": active: ")).count());
         awaitSettings("ZOOM, RINGS, CASCADE");
 
@@ -102,7 +102,7 @@ public class HooksTest {
 
         set(SettingsProvider.RESTART_REQUEST, "uno", "GLOW");
         idle(50);
-        awaitLog("restarting SystemUI");
+        awaitLog("as the app asked");
         assertTrue(ShadowProcess.wasKilled(pid));
 
         // Un SystemUI recién arrancado encuentra la petición ya hecha: no debe entrar en bucle.

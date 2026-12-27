@@ -11,8 +11,11 @@ import android.graphics.Shader;
 public final class Scenery {
     private static final int WIDTH = 135;
     private static final int BLUR = 2;
-    /** Android amplía el fondo hasta un 10 %; en el bloqueo se queda en esto. */
+    /** Con tres ya parece un desenfoque de verdad. */
+    private static final int PASSES = 3;
+    /** Android amplía el fondo hasta un 10 %, que es como está en inicio; en el bloqueo se queda en esto. */
     private static final float ZOOM = 1.03f;
+    private static final float HOME_ZOOM = 1.1f;
 
     private final Bitmap small;
     private final int[] pixels;
@@ -28,12 +31,21 @@ public final class Scenery {
         return new Scenery(wallpaper, width, height, ZOOM);
     }
 
+    /** @param blurred el de otra, que en el launcher llega ya hecho; ver {@link #blurred} */
+    public static Scenery atHome(Bitmap blurred, int width, int height) {
+        return new Scenery(blurred, width, height, HOME_ZOOM, 0);
+    }
+
     Scenery(Bitmap wallpaper, int width, int height, float zoom) {
+        this(wallpaper, width, height, zoom, PASSES);
+    }
+
+    private Scenery(Bitmap wallpaper, int width, int height, float zoom, int passes) {
         int w = WIDTH;
         int h = Math.max(1, Math.round((float) w * wallpaper.getHeight() / wallpaper.getWidth()));
         pixels = new int[w * h];
         Bitmap.createScaledBitmap(wallpaper, w, h, true).getPixels(pixels, 0, w, 0, 0, w, h);
-        for (int i = 0; i < 3; i++) { // Tres pasadas ya parecen un desenfoque de verdad.
+        for (int i = 0; i < passes; i++) {
             blur(w, h, 1, w);
             blur(h, w, w, 1);
         }

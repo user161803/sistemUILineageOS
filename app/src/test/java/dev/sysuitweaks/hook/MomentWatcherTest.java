@@ -104,7 +104,7 @@ public class MomentWatcherTest {
         prefs.edit().putInt(Prefs.PILL_OPACITY.key(), 80).putString("auto:night", "look:glass")
                 .putInt(Moments.NIGHT_FROM.key(), (minute + 1430) % 1440)
                 .putInt(Moments.NIGHT_TO.key(), (minute + 60) % 1440).commit();
-        RemoteSettings settings = new RemoteSettings(null);
+        RemoteSettings settings = new SystemUiSettings(null);
         int[] told = new int[1];
         settings.listeners.add(() -> told[0]++);
         settings.start();

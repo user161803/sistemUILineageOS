@@ -19,20 +19,10 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.Looper;
-import android.os.SystemClock;
-import android.view.MotionEvent;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.RadioButton;
-import android.widget.TextView;
-
-import com.google.android.material.slider.Slider;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -62,14 +52,13 @@ import dev.sysuitweaks.anim.Curve;
 import dev.sysuitweaks.anim.ExitEffect;
 import dev.sysuitweaks.anim.Motion;
 import dev.sysuitweaks.anim.Pose;
-import dev.sysuitweaks.anim.RippleEffect;
-import dev.sysuitweaks.pill.MainColor;
 import dev.sysuitweaks.pill.IslandView;
+
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 35, qualifiers = "w411dp-h891dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-public class SettingsTest {
+public class SettingsTest extends InSettings {
     @Test
     public void namesMatchEnums() {
         var res = Robolectric.buildActivity(SettingsActivity.class).get().getResources();
@@ -205,6 +194,43 @@ public class SettingsTest {
         assertFalse(texts(page).contains(page.getString(R.string.paused)));
     }
 
+    /** El launcher hay que marcarlo aparte; de eso solo se habla donde hace falta. */
+    @Test
+    public void saysWhenTheLauncherIsMissing() {
+        SectionActivity page = section("folders", true);
+        SettingsProvider.onSystemUiRead.accept(BuildConfig.VERSION_CODE);
+        assertFalse("puede que tarde", texts(page).contains(page.getString(R.string.home_inactive)));
+        idle(3000);
+        assertTrue(texts(page).contains(page.getString(R.string.home_inactive)));
+        assertTrue(texts(page).contains(page.getString(R.string.home_restart)));
+        SettingsProvider.homePaused = true;
+        try {
+            SettingsProvider.onHomeRead.accept(BuildConfig.VERSION_CODE);
+            assertTrue(texts(page).contains(page.getString(R.string.home_paused)));
+        } finally {
+            SettingsProvider.homePaused = false;
+        }
+        SettingsProvider.onHomeRead.accept(BuildConfig.VERSION_CODE - 1);
+        assertTrue(texts(page).contains(page.getString(R.string.home_outdated)));
+        SettingsProvider.onHomeRead.accept(BuildConfig.VERSION_CODE);
+        assertFalse(texts(page).contains(page.getString(R.string.home_outdated)));
+
+        // Al reiniciarlo, contesta el módulo que ya está allí.
+        SettingsProvider.onHomeRead.accept(BuildConfig.VERSION_CODE - 1);
+        ArrayList<View> found = new ArrayList<>();
+        page.getWindow().getDecorView().findViewsWithText(
+                found, page.getString(R.string.home_restart), View.FIND_VIEWS_WITH_TEXT);
+        found.get(0).performClick();
+        assertTrue(texts(page).contains(page.getString(R.string.home_restarting)));
+        assertNotNull(SettingsProvider.prefs(page)
+                .getString(SettingsProvider.HOME_RESTART_REQUEST, null));
+
+        SectionActivity other = section("volume", true);
+        SettingsProvider.onSystemUiRead.accept(BuildConfig.VERSION_CODE);
+        idle(3000);
+        assertFalse(texts(other).contains(other.getString(R.string.home_inactive)));
+    }
+
     /** Uno guardado antes de que hubiera color principal no lo toca, y se sigue reconociendo. */
     @Test
     public void anOldStyle_leavesNewSettingsAlone() throws Exception {
@@ -305,83 +331,6 @@ public class SettingsTest {
         Pose pose = new Pose();
         new ExitEffect.Params(b).pose(0.4f, false, 1080, 2400, pose);
         return pose.scale;
-    }
-
-    /** Un valor que otra versión guardó entre dos pasos no puede cerrar la app. */
-    @Test
-    public void oddValuesDoNotBreakTheSliders() {
-        SettingsActivity activity = Robolectric.buildActivity(SettingsActivity.class).get();
-        SettingsProvider.prefs(activity).edit().putInt(Prefs.PILL_ENABLED.key(), 1)
-                .putInt(Prefs.PILL_OPACITY.key(), 37).putInt(Prefs.PILL_HEIGHT.key(), 9999).commit();
-        SectionActivity shown = section("pill", true);
-        idle(50);
-        View window = shown.getWindow().getDecorView();
-        window.draw(new Canvas(Bitmap.createBitmap(
-                window.getWidth(), window.getHeight(), Bitmap.Config.ARGB_8888)));
-    }
-
-    /** Con el dedo, como se usan: al soltarlos la página puede tener que cambiar lo que enseña. */
-    @Test
-    public void everySliderCanBeDragged() {
-        // Si no, el texto que pasa de lado en la vista previa no acabaría nunca.
-        ShadowChoreographer.setPaused(true);
-        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
-        Context context = RuntimeEnvironment.getApplication();
-        SettingsProvider.prefs(context).edit().putInt(Prefs.PILL_ENABLED.key(), 1)
-                .putInt(Prefs.BUBBLE_ENABLED.key(), 1).putInt(Prefs.ISLAND_ENABLED.key(), 1)
-                .putString(Prefs.EXIT_STYLE.key(), "CUSTOM")
-                .putString(Prefs.MAIN_COLOR.key(), "CUSTOM")
-                .putString(Prefs.RIPPLE_COLOR.key(), "CUSTOM").commit();
-        for (Prefs.Section one : Prefs.SECTIONS) {
-            SectionActivity page = section(one.key(), true);
-            // Si no, a los dos segundos sale un aviso arriba y se corre todo.
-            SettingsProvider.onSystemUiRead.accept(BuildConfig.VERSION_CODE);
-            idle(50);
-            int sliders = views(page, Slider.class).size();
-            for (int i = 0; i < sliders; i++) {
-                Slider slider = views(page, Slider.class).get(i);
-                float value = slider.getValue();
-                drag(page, slider);
-                String at = one.key() + ": " + slider.getContentDescription();
-                assertNotEquals(at, value, slider.getValue(), 0f);
-                assertTrue(at + " sigue en su sitio", slider.isAttachedToWindow());
-                assertEquals(at, sliders, views(page, Slider.class).size());
-                assertEquals(at, 1, Collections.frequency(texts(page),
-                        String.valueOf(slider.getContentDescription())));
-            }
-        }
-    }
-
-    private static void drag(Activity page, View view) {
-        view.requestRectangleOnScreen(new Rect(0, 0, view.getWidth(), view.getHeight()), true);
-        idle(50);
-        int[] at = new int[2];
-        view.getLocationInWindow(at);
-        float y = at[1] + view.getHeight() / 2f;
-        View window = page.getWindow().getDecorView();
-        long began = SystemClock.uptimeMillis();
-        for (int i = 0; i <= 8; i++) {
-            int action = i == 0 ? MotionEvent.ACTION_DOWN
-                    : i == 8 ? MotionEvent.ACTION_UP : MotionEvent.ACTION_MOVE;
-            MotionEvent event = MotionEvent.obtain(began, SystemClock.uptimeMillis(), action,
-                    at[0] + view.getWidth() * (0.2f + 0.08f * Math.min(i, 7)), y, 0);
-            window.dispatchTouchEvent(event);
-            event.recycle();
-            if (i < 8) idle(16);
-        }
-        idle(400);
-    }
-
-    private static <T extends View> List<T> views(Activity page, Class<T> type) {
-        List<T> found = new ArrayList<>();
-        views(page.getWindow().getDecorView(), type, found);
-        return found;
-    }
-
-    private static <T extends View> void views(View view, Class<T> type, List<T> into) {
-        if (type.isInstance(view)) into.add(type.cast(view));
-        if (!(view instanceof ViewGroup group)) return;
-        for (int i = 0; i < group.getChildCount(); i++) views(group.getChildAt(i), type, into);
     }
 
     @Test
@@ -533,256 +482,6 @@ public class SettingsTest {
         SettingsProvider.wallpaper = null;
     }
 
-    /** Deja capturas en app/build/previews para revisar los efectos a ojo. */
-    @Test
-    public void renderPreviews() throws Exception {
-        // Sin esto cada fotograma adelanta el reloj y la animación acaba al instante.
-        ShadowChoreographer.setPaused(true);
-        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16));
-        SettingsActivity activity = Robolectric.buildActivity(SettingsActivity.class)
-                .setup().get();
-        idle(100);
-        SettingsProvider.prefs(activity).edit()
-                .putString(Prefs.EXIT_STYLE.key(), "CUSTOM")
-                .putString(Prefs.RIPPLE_COLOR.key(), "CUSTOM")
-                .putInt(Prefs.ISLAND_ENABLED.key(), 1)
-                .putInt(Prefs.VOLUME_ENABLED.key(), 1)
-                .putInt(Prefs.PANEL_ENABLED.key(), 1)
-                .putInt(Prefs.PILL_ENABLED.key(), 1).apply();
-        for (Prefs.Section one : Prefs.SECTIONS) {
-            SectionActivity shown = section(one.key(), true);
-            SettingsProvider.onSystemUiRead.accept(
-                    one.key().equals("ripple") ? 3 : BuildConfig.VERSION_CODE);
-            idle(400);
-            save(shown.getWindow().getDecorView(), "settings_" + one.key());
-        }
-        SettingsActivity home = Robolectric.buildActivity(SettingsActivity.class).setup().get();
-        SettingsProvider.onSystemUiRead.accept(BuildConfig.VERSION_CODE);
-        idle(400);
-        save(home.getWindow().getDecorView(), "settings_home");
-
-        // De noche y con el fondo de pantalla del móvil.
-        RuntimeEnvironment.setQualifiers("+night");
-        SettingsProvider.wallpaper = wallpaper();
-        SectionActivity night = section("pill", false);
-        SettingsProvider.onSystemUiRead.accept(BuildConfig.VERSION_CODE);
-        idle(400);
-        save(night.getWindow().getDecorView(), "settings_night");
-        SettingsProvider.wallpaper = null;
-        RuntimeEnvironment.setQualifiers("+notnight");
-
-        PreviewView preview = new PreviewView(activity, 1f);
-        activity.setContentView(preview, new android.view.ViewGroup.LayoutParams(380, 580));
-        idle(50);
-        for (Prefs.Section section : Prefs.SECTIONS) {
-            if (section.key().equals("island")) {
-                Bundle b = new Bundle();
-                b.putInt(Prefs.ISLAND_ENABLED.key(), 1);
-                preview.play(section, b, 1);
-                idle(900);
-                save(preview, "island_preview");
-                idle(1500);
-                save(preview, "island_preview_open");
-                idle(3300);
-                save(preview, "island_preview_charging");
-                continue;
-            }
-            if (section.key().equals("status")) {
-                Bundle b = new Bundle();
-                preview.play(section, b, 1);
-                idle(400);
-                save(preview, "status_preview_off");
-                b.putInt(Prefs.STATUS_ENABLED.key(), 1);
-                b.putInt(Prefs.ISLAND_ENABLED.key(), 1);
-                b.putString(Prefs.STATUS_COLOR.key(), MainColor.Use.MAIN.name());
-                preview.play(section, b, 1);
-                idle(1040);
-                save(preview, "status_preview_minute");
-                idle(1300);
-                save(preview, "status_preview_plugged");
-                idle(4200);
-                save(preview, "status_preview_island");
-                continue;
-            }
-            if (section.key().equals("controls")) {
-                Bundle b = new Bundle();
-                View tiles = views(activity, ControlsPreview.class).get(0);
-                preview.play(section, b, 1);
-                idle(1500);
-                assertEquals("apagado no se ve", View.INVISIBLE, tiles.getVisibility());
-                b.putInt(Prefs.CONTROLS_ENABLED.key(), 1);
-                b.putString(Prefs.CONTROLS_COLOR.key(), MainColor.Use.MAIN.name());
-                preview.play(section, b, 1);
-                idle(420);
-                save(preview, "controls_preview_opening");
-                idle(900);
-                save(preview, "controls_preview");
-                idle(3600);
-                save(preview, "controls_preview_song");
-                b = new Bundle(b);
-                b.putInt(Prefs.CONTROLS_TILES.key(), 0);
-                b.putInt(Prefs.CONTROLS_LIGHT.key(), 0);
-                b.putInt(Prefs.CONTROLS_SONG.key(), 0);
-                preview.play(section, b, 1);
-                idle(1800);
-                save(preview, "controls_preview_stock");
-                b = new Bundle();
-                b.putInt(Prefs.CONTROLS_ENABLED.key(), 1);
-                b.putInt(Prefs.OUTLINE.key(), 1);
-                preview.play(section, b, 1);
-                idle(3000);
-                save(preview, "controls_preview_outline");
-                continue;
-            }
-            if (section.key().equals("shortcuts")) {
-                Bundle b = new Bundle();
-                preview.play(section, b, 1);
-                idle(1500);
-                save(preview, "shortcuts_preview_off");
-                b.putInt(Prefs.SHORTCUTS_ENABLED.key(), 1);
-                b.putInt(Prefs.PILL_ENABLED.key(), 1);
-                preview.play(section, b, 1);
-                idle(900 + 250);
-                save(preview, "shortcuts_preview_hold");
-                idle(1000);
-                save(preview, "shortcuts_preview_on");
-                continue;
-            }
-            if (section.key().equals("back")) {
-                Bundle b = new Bundle();
-                preview.play(section, b, 1);
-                idle(1500);
-                save(preview, "back_preview_off");
-                b.putInt(Prefs.BACK_ENABLED.key(), 1);
-                preview.play(section, b, 1);
-                idle(900);
-                save(preview, "back_preview_left");
-                idle(2400);
-                save(preview, "back_preview_ready");
-                idle(1500);
-                save(preview, "back_preview_gone");
-                continue;
-            }
-            if (section.key().equals("power")) {
-                Bundle b = new Bundle();
-                View menu = views(activity, PowerPreview.class).get(0);
-                preview.play(section, b, 1);
-                idle(1500);
-                assertEquals("apagado no sale", View.INVISIBLE, menu.getVisibility());
-                b.putInt(Prefs.POWER_ENABLED.key(), 1);
-                preview.play(section, b, 1);
-                idle(300 + 110);
-                save(preview, "power_preview_neck");
-                idle(1300);
-                assertEquals(View.VISIBLE, menu.getVisibility());
-                save(preview, "power_preview_open");
-                idle(500);
-                save(preview, "power_preview_press");
-                idle(2500);
-                assertEquals("y se va", View.INVISIBLE, menu.getVisibility());
-                // Se puede cambiar de ajuste a medias, y también sin desenfoque.
-                b.putInt(Prefs.POWER_BLUR.key(), 0);
-                preview.play(section, b, 1);
-                idle(400);
-                preview.play(section, b, 1);
-                idle(1500);
-                save(preview, "power_preview_clear");
-                continue;
-            }
-            if (section.key().equals("panel")) {
-                Bundle b = new Bundle();
-                View cards = views(activity, PanelPreview.class).get(0);
-                assertEquals("cerrado no se ve", View.INVISIBLE, cards.getVisibility());
-                preview.play(section, b, 1);
-                idle(1500);
-                assertEquals("y apagado tampoco", View.INVISIBLE, cards.getVisibility());
-                b.putInt(Prefs.PANEL_ENABLED.key(), 1);
-                preview.play(section, b, 1);
-                idle(480);
-                save(preview, "panel_preview_opening");
-                idle(900);
-                save(preview, "panel_preview");
-                idle(700);
-                save(preview, "panel_preview_new");
-                b = new Bundle(b);
-                b.putInt(Prefs.PANEL_SPLIT.key(), 0);
-                b.putInt(Prefs.OUTLINE.key(), 1);
-                preview.play(section, b, 1);
-                idle(2600);
-                save(preview, "panel_preview_joined");
-                continue;
-            }
-            if (section.key().equals("volume")) {
-                Bundle b = new Bundle();
-                b.putInt(Prefs.VOLUME_ENABLED.key(), 1);
-                preview.play(section, b, 1);
-                idle(1700);
-                save(preview, "volume_preview");
-                idle(1600);
-                save(preview, "volume_preview_open");
-                b.putString(Prefs.VOLUME_SIDE.key(), "LEFT");
-                b.putInt(Prefs.VOLUME_HEIGHT.key(), 70);
-                b.putString(Prefs.VOLUME_COLOR.key(), "ACCENT");
-                preview.play(section, b, 1);
-                idle(1700);
-                save(preview, "volume_preview_left");
-                continue;
-            }
-            if (section.key().equals("style")) {
-                for (Prefs.Look look : Prefs.LOOKS) {
-                    var edit = activity.getSharedPreferences("aspecto", 0).edit();
-                    look.put(edit);
-                    edit.commit();
-                    preview.play(section, Prefs.toBundle(
-                            activity.getSharedPreferences("aspecto", 0)), 1);
-                    idle(500);
-                    save(preview, "look_" + activity.getString(look.name()));
-                }
-                preview.play(section, new Bundle(), 1);
-                idle(400);
-                save(preview, "style_lock");
-                idle(1200);
-                save(preview, "style_player");
-                idle(2250);
-                save(preview, "style_unlock");
-                idle(1000);
-                save(preview, "style_island");
-                idle(1300);
-                save(preview, "style_card");
-                continue;
-            }
-            if (section.style() == null) {
-                Bundle b = new Bundle();
-                b.putInt(Prefs.PILL_ENABLED.key(), 1);
-                preview.play(section, b, 1);
-                idle(300);
-                save(preview, "pill_closed");
-                idle(1000);
-                save(preview, "pill_open");
-                idle(2000);
-                save(preview, "pill_closed_again");
-                continue;
-            }
-            for (Enum<?> style : section.style().values()) {
-                Bundle b = new Bundle();
-                b.putString(section.style().key(), style.name());
-                if (style == RippleEffect.CONFETTI || style == RippleEffect.SPIRAL) {
-                    b.putString(Prefs.RIPPLE_COLOR.key(), "RAINBOW");
-                }
-                preview.play(section, b, 1);
-                idle(section.style() == Prefs.BOUNCER_STYLE ? 350 + 130 : 200);
-                save(preview, section.style().key().split("_")[0] + "_" + style.name());
-            }
-        }
-    }
-
-    private static SectionActivity section(String key, boolean advanced) {
-        Bundle state = new Bundle();
-        state.putBoolean("advanced", advanced);
-        return Robolectric.buildActivity(SectionActivity.class,
-                new Intent().putExtra(SectionActivity.SECTION, key)).setup(state).get();
-    }
-
     /** Las entradas del manifiesto llevan todo lo que piden los Ajustes de Android. */
     @Test
     public void entriesInAndroidSettings_openTheirSection() throws Exception {
@@ -879,47 +578,5 @@ public class SettingsTest {
         SettingsProvider.prefs(home.get()).edit().putInt(Prefs.PILL_ENABLED.key(), 1).commit();
         home.restart().start().resume();
         assertEquals(1, Collections.frequency(texts(home.get()), "On"));
-    }
-
-    private static List<String> texts(Activity activity) {
-        List<String> all = new ArrayList<>();
-        collect(activity.getWindow().getDecorView(), all);
-        return all;
-    }
-
-    private static void collect(View view, List<String> into) {
-        if (view instanceof TextView text) into.add(text.getText().toString());
-        if (!(view instanceof ViewGroup group)) return;
-        for (int i = 0; i < group.getChildCount(); i++) collect(group.getChildAt(i), into);
-    }
-
-    private static Bitmap wallpaper() {
-        Bitmap image = Bitmap.createBitmap(540, 1200, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(image);
-        canvas.drawColor(0xFF7A3B2E);
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        for (int i = 0; i < 12; i++) {
-            paint.setColor(i % 2 == 0 ? 0xFFF2B25C : 0xFF2E4A7A);
-            canvas.drawCircle(i * 137 % 540, i * 263 % 1200, 60 + i * 7, paint);
-        }
-        return image;
-    }
-
-    private static void idle(long millis) {
-        // Fotograma a fotograma, como una pantalla real.
-        for (long t = 0; t < millis; t += 16) {
-            Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16));
-        }
-    }
-
-    private static void save(View view, String name) throws Exception {
-        Bitmap bitmap = Bitmap.createBitmap(
-                view.getWidth(), view.getHeight(), Bitmap.Config.ARGB_8888);
-        view.draw(new Canvas(bitmap));
-        File dir = new File("build/previews");
-        dir.mkdirs();
-        try (FileOutputStream out = new FileOutputStream(new File(dir, name + ".png"))) {
-            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
-        }
     }
 }

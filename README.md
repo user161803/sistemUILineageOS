@@ -1,9 +1,9 @@
 # SysUI Tweaks
 
-Xposed module that customizes SystemUI on **LineageOS 24 (Android 17)**. It changes the unlock
+Xposed module that customizes SystemUI and the launcher on **LineageOS 24 (Android 17)**. It changes the unlock
 animations, adds a pill with what's playing and a bubble with your notifications to the lock screen, puts an
 island around the camera, and gives the lock screen shortcuts, the status bar, the quick settings, the
-notification panel, the volume, the back gesture and the power menu the same look:
+notification panel, the volume, the back gesture, the power menu and the home screen folders the same look:
 
 | Part | Styles | Settings |
 |---|---|---|
@@ -18,20 +18,21 @@ The **Custom** exit style combines size, movement, rotation, 3D tilt and blur. E
 
 Everything shares one style: material, color, roundness and motion. Pick a ready-made one (Subtle, Glass, Vivid,
 Minimal or One color) and fine-tune it, in **Style** or in each part. The preview walks through all of them: lock
-screen, player, unlock, island with the status bar, quick settings, panel, volume, back gesture and power menu.
+screen, player, unlock, island with the status bar, quick settings, panel, volume, back gesture, power menu and
+folders.
 
 - **Main color**: from the wallpaper, from the cover of what's playing, or your own. The pill, the island, the
   volume, the status bar, the quick settings and the fingerprint effect follow it when their color is set to *Main color*, and each
   can have a different one instead. With nothing playing, the cover gives way to the wallpaper. Picking a ready-made style
   changes which parts follow it, never the color itself.
-- **Material**, for the pill, the bubble, the shortcuts, the player, the notifications and the power menu: frosted (shows the wallpaper
+- **Material**, for the pill, the bubble, the shortcuts, the player, the notifications, the power menu and the folders: frosted (shows the wallpaper
   blurred, with a lit edge and some shadow), plain, or glass, which also bends the background at the edges and
   is experimental. Notifications don't bend it: with glass they look frosted.
 - **Colored outline**: a line in the color of what they show, around the island, the pill, the bubble, the
   notifications and the rest: the cover, the app that sent the notification, the timer… It follows the color chosen for the
   island, and an app's own color wins. It dims while the music is paused and goes away on the always-on display.
 - **Motion**: natural, calm (slower, no bounces), springy or crisp. It sets how the island, the pill, the
-  bubble, the player, the status bar, the notifications and the lock screen move. Durations and curves you've
+  bubble, the player, the status bar, the notifications, the folders and the lock screen move. Durations and curves you've
   chosen yourself stay as they are.
 
 You can save your own styles and share them as a file. A style keeps how everything looks and moves, including
@@ -286,6 +287,24 @@ The actions, their order and what each one does are Android's, and emergency kee
 powering off and restarting match. Opened from the quick settings, it grows out of that button, as always. With
 animations removed it just appears, and if anything fails Android's menu shows in its place.
 
+## Folders
+
+Off by default, under **Home screen**. They belong to the launcher, so it has to be enabled in Vector too (see
+[Install](#install)); the app says so if it's missing.
+
+- **Closed**: the pill's material and outline, in the icon shape chosen in Android.
+- **Open**: it comes out of its icon like a drop, with the side that travels the farthest going first, and settles
+  into a card with the roundness of the style. When you close it, it goes back into the icon. The names inside are
+  written in whichever color can be read on it.
+- **What's behind** gets blurred, unless Android has window blur off. It can be turned off here too.
+
+What's inside, where it goes, the drag and drop and the name are the launcher's. Only LineageOS' own launcher
+(`com.android.launcher3`) is supported. It can't read the wallpaper or what's playing, so SystemUI leaves a tiny
+blurred copy, the color of the cover and the current automatic style in the app, and only the launcher is given
+them. If anything fails, Android's folders come back.
+
+It works next to Pixel Launcher Enhanced as long as its own folder background is off; otherwise both are drawn.
+
 ## Settings
 
 Everything is under **Interface** in Android Settings, between Display and Wallpaper. The parts are also where
@@ -334,8 +353,8 @@ respects Android's touch feedback setting.
 
 1. You need root and [Vector](https://github.com/JingMatrix/Vector) 2.1 or later (the successor to LSPosed;
    earlier versions don't support Android 17).
-2. Install the APK and enable the module in Vector for **System UI**, and for **Settings** if you want the
-   entries in Android Settings.
+2. Install the APK and enable the module in Vector for **System UI**, for **Settings** if you want the
+   entries in Android Settings, and for the launcher (`com.android.launcher3`) if you want the **Home screen** part.
 3. Restart the phone. From then on, settings apply on the next unlock.
 
 In the Vector log, each part writes `SysuiTweaks: active: …` or `NOT available on this version: …`, and each
@@ -351,11 +370,13 @@ key, so Android asks you to uninstall it first. The SHA-256 of the certificate, 
 ```
 
 After updating the module there's no need to restart the phone: open the app and tap **Restart SystemUI**.
-The module does it itself; if it isn't loaded or is older than 0.3.0, the app asks for root.
+The module does it itself, and restarts the launcher too; if it isn't loaded or is older than 0.3.0, the app asks
+for root.
 
 If SystemUI crashes three times in a row within five minutes, the module turns itself off, whether or not it was
 to blame, and the app says so and lets you turn it back on (`Breaker`). Installing another version turns it back
-on too. Restarting SystemUI on purpose doesn't count. If that isn't enough, disable the module in Vector or boot
+on too. The launcher is counted apart: if that's what crashes, only the home screen part turns itself off.
+Restarting them on purpose doesn't count. If that isn't enough, disable the module in Vector or boot
 into Magisk/KernelSU safe mode.
 
 ## When the original animation is kept
@@ -399,7 +420,8 @@ which only the system can read. If that ever changes, the night still works.
 
 LineageOS builds SystemUI with R8, which removes or inlines many methods: **something being in the source code
 doesn't mean it's on the phone**. For example, `startUnlockedRipple()` and `isKeyguardGoingAway()` aren't in
-the build. Always check the names with `dexdump` on `/system_ext/priv-app/SystemUI/SystemUI.apk`.
+the build. Always check the names with `dexdump` on `/system_ext/priv-app/SystemUI/SystemUI.apk`, and on the
+launcher's APK for what's in `Main.atHome`.
 
 The current ones are checked against `lineage-24.0-20261223-nightly-akita`; the full player and the bubble,
 against `lineage-24.0-20261215-nightly-tegu`. The test doubles in `app/src/test/java/com/android` mimic those

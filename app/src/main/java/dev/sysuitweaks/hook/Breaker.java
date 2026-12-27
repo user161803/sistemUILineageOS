@@ -15,6 +15,7 @@ import dev.sysuitweaks.BuildConfig;
 /**
  * Si SystemUI se cierra una y otra vez, aparta el módulo: puede que sea por él, y así el móvil se puede
  * usar. Sigue apartado, también tras reiniciar, hasta que se pida en la app o se instale otra versión.
+ * Con el launcher, igual, y cada uno lleva su cuenta.
  */
 final class Breaker {
     /** Android empieza a tomar medidas por su cuenta con alguno más. */
@@ -28,9 +29,10 @@ final class Breaker {
     private final File mark;
     private final String app;
 
-    Breaker(ApplicationInfo systemUi) {
-        app = systemUi.packageName;
-        mark = new File(systemUi.deviceProtectedDataDir, "sysuitweaks_paused");
+    /** @param process el que no puede quedarse sin abrir, que es el principal de esa app */
+    Breaker(ApplicationInfo process) {
+        app = process.packageName;
+        mark = new File(process.deviceProtectedDataDir, "sysuitweaks_paused");
     }
 
     /** @return si no hay que tocar nada; se llama una vez, al arrancar */
@@ -65,9 +67,9 @@ final class Breaker {
         return last.stream().allMatch(Exit::crash) && now - last.get(CRASHES - 1).at() < WITHIN_MS;
     }
 
-    /** Cómo han acabado los SystemUI anteriores. Reiniciarlo a propósito no cuenta como un fallo. */
+    /** Cómo han acabado los anteriores. Reiniciarlo a propósito no cuenta como un fallo. */
     private List<Exit> exits() {
-        // La Application de SystemUI todavía no existe.
+        // La Application del proceso todavía no existe.
         Context context = (Context) XposedHelpers.callMethod(XposedHelpers.callStaticMethod(
                 XposedHelpers.findClass(
                         "android.app.ActivityThread", Context.class.getClassLoader()),

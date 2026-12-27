@@ -84,6 +84,11 @@ public final class SectionActivity extends PageActivity {
     }
 
     @Override
+    boolean needsHome() {
+        return Prefs.isHome(section);
+    }
+
+    @Override
     View stage(boolean sideways) {
         return preview(sideways);
     }

@@ -10,12 +10,17 @@ import de.robv.android.xposed.IXposedHookLoadPackage;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
 import de.robv.android.xposed.callbacks.XC_LoadPackage.LoadPackageParam;
+import dev.sysuitweaks.pill.Scenery;
 
 public final class Main implements IXposedHookLoadPackage {
     private static final String SYSTEMUI = "com.android.systemui";
     private static final String SETTINGS = "com.android.settings";
+    private static final String LAUNCHER = "com.android.launcher3";
 
+    /** Los de este proceso: cada uno tiene su copia de todo esto. */
     private static RemoteSettings settings;
+    /** Solo en el launcher. */
+    private static HomeSettings home;
     private static CoverColor cover;
     private static final List<IntConsumer> ISLAND = new ArrayList<>();
 
@@ -25,6 +30,7 @@ public final class Main implements IXposedHookLoadPackage {
             install("entries in Android Settings",
                     () -> new SettingsHook().install(lpp.classLoader));
         }
+        if (LAUNCHER.equals(lpp.packageName) && LAUNCHER.equals(lpp.processName)) atHome(lpp);
         if (!SYSTEMUI.equals(lpp.packageName) || !SYSTEMUI.equals(lpp.processName)) return;
         // SystemUI se vuelve a cargar a sí mismo con otro ClassLoader, donde no están sus clases.
         if (!hasClass(lpp.classLoader, "com.android.systemui.shade.NotificationShadeWindowView")) {
@@ -32,7 +38,8 @@ public final class Main implements IXposedHookLoadPackage {
         }
         Breaker breaker = new Breaker(lpp.appInfo);
         boolean paused = breaker.isOpen();
-        settings = new RemoteSettings(paused ? breaker : null);
+        SystemUiSettings mine = new SystemUiSettings(paused ? breaker : null);
+        settings = mine;
         settings.start();
         if (paused) {
             log("SystemUI kept crashing, so the module is off until you turn it back on in the app");
@@ -55,6 +62,21 @@ public final class Main implements IXposedHookLoadPackage {
         install("back gesture", () -> new BackHook().install(lpp.classLoader));
         install("power menu", () -> new PowerHook().install(lpp.classLoader));
         install("rules for each app", () -> new AppsHook().install(lpp.classLoader));
+        install("link with the launcher", () -> new HomeLink(mine).start());
+    }
+
+    /** El launcher va por su cuenta: si es él quien se cierra una y otra vez, solo se aparta lo suyo. */
+    private static void atHome(LoadPackageParam lpp) {
+        Breaker breaker = new Breaker(lpp.appInfo);
+        boolean paused = breaker.isOpen();
+        home = new HomeSettings(paused ? breaker : null);
+        settings = home;
+        settings.start();
+        if (paused) {
+            log("the launcher kept crashing, so the module is off there until you turn it back on in the app");
+            return;
+        }
+        install("folders", () -> new FolderHook().install(lpp.classLoader));
     }
 
     private static boolean hasClass(ClassLoader loader, String name) {
@@ -75,9 +97,14 @@ public final class Main implements IXposedHookLoadPackage {
         }
     }
 
-    /** Preferencias al día, para que los cambios se apliquen sin reiniciar SystemUI. */
+    /** Preferencias al día, para que los cambios se apliquen sin reiniciar nada. */
     static Bundle prefs() {
         return settings.get();
+    }
+
+    /** En el launcher, el fondo de inicio; null si no se sabe cómo es. Hilo principal. */
+    static Scenery scenery() {
+        return home.scenery();
     }
 
     /** Avisa en el hilo principal cada vez que llegan ajustes. */

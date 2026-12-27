@@ -30,11 +30,20 @@ public final class MainColor {
      */
     public static boolean setCover(Bitmap art) {
         Bitmap readable = Palette.readable(art);
-        int next = readable == null ? 0
-                : Palette.of(Palette.pixels(readable)).main() | 0xFF000000;
-        if (next == cover) return false;
-        cover = next;
+        return setCover(readable == null ? 0
+                : Palette.of(Palette.pixels(readable)).main() | 0xFF000000);
+    }
+
+    /** @param color el que ya se ha sacado en otro proceso; ver {@link #cover} */
+    public static boolean setCover(int color) {
+        if (color == cover) return false;
+        cover = color;
         return true;
+    }
+
+    /** El de la carátula de lo que suena, o 0. */
+    public static int cover() {
+        return cover;
     }
 
     /** @param wallpaper el que saca Android del fondo de pantalla, en el tono que se quiera */

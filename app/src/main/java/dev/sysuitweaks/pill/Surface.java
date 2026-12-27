@@ -84,6 +84,8 @@ final class Surface {
     private final RectF inner = new RectF();
     private final RectF onScreen = new RectF();
     private final int[] origin = new int[2];
+    /** Si ese sitio lo han dicho desde fuera. */
+    private boolean pinned;
     private Material material = Material.FROSTED;
     private boolean border;
     private Scenery scenery;
@@ -108,6 +110,22 @@ final class Surface {
         frost = null;
     }
 
+    /** Dónde empieza la vista en la pantalla, para quien lo sepa mejor que ella. */
+    void pin(int x, int y) {
+        pinned = true;
+        origin[0] = x;
+        origin[1] = y;
+    }
+
+    /** Otra vez donde diga la vista. */
+    void unpin() {
+        pinned = false;
+    }
+
+    private void locate() {
+        if (!pinned) view.getLocationOnScreen(origin);
+    }
+
     /**
      * Mira qué tiene detrás ahora mismo.
      *
@@ -116,7 +134,7 @@ final class Surface {
     boolean look(RectF shape) {
         int now = 0;
         if (scenery != null && material != Material.PLAIN) {
-            view.getLocationOnScreen(origin);
+            locate();
             onScreen.set(shape);
             onScreen.offset(origin[0], origin[1]);
             now = scenery.at(onScreen);
@@ -138,25 +156,45 @@ final class Surface {
     void draw(Canvas canvas, RectF shape, float corner, int color, float opacity, float strength) {
         if (strength <= 0f) return;
         shadow(canvas, shape, corner, strength);
+        fill(canvas, null, shape, corner, color, opacity, strength);
+        edge(canvas, shape, corner, strength);
+    }
+
+    /**
+     * Lo de dentro, sin sombra ni borde.
+     *
+     * @param path si no es un rectángulo redondeado; entonces lo otro es lo que ocupa y, más o menos, sus esquinas
+     */
+    void fill(Canvas canvas, Path path, RectF shape, float corner, int color, float opacity,
+            float strength) {
         if (material == Material.PLAIN || scenery == null) {
             paint.setColor(PillView.withAlpha(color, opacity * strength));
-            canvas.drawRoundRect(shape, corner, corner, paint);
-        } else {
-            view.getLocationOnScreen(origin);
-            // Sin la GPU, p. ej. en una captura, Android no admite este tipo de pintura.
-            boolean bends = material == Material.GLASS && canvas.isHardwareAccelerated();
-            paint.setShader(bends ? lens(shape, corner, color, opacity) : frost());
-            paint.setColorFilter(bends ? null : VIVID);
-            paint.setAlpha(Math.round(255 * strength));
-            canvas.drawRoundRect(shape, corner, corner, paint);
-            paint.setShader(null);
-            paint.setColorFilter(null);
-            if (!bends) {
-                paint.setColor(PillView.withAlpha(color, opacity * strength));
-                canvas.drawRoundRect(shape, corner, corner, paint);
-            }
+            paint(canvas, path, shape, corner);
+            return;
         }
-        edge(canvas, shape, corner, strength);
+        locate();
+        // Sin la GPU, p. ej. en una captura, Android no admite este tipo de pintura.
+        boolean bends = material == Material.GLASS && canvas.isHardwareAccelerated();
+        paint.setShader(bends ? lens(shape, corner, color, opacity) : frost());
+        paint.setColorFilter(bends ? null : VIVID);
+        paint.setAlpha(Math.round(255 * strength));
+        paint(canvas, path, shape, corner);
+        paint.setShader(null);
+        paint.setColorFilter(null);
+        if (!bends) {
+            paint.setColor(PillView.withAlpha(color, opacity * strength));
+            paint(canvas, path, shape, corner);
+        }
+    }
+
+    private void paint(Canvas canvas, Path path, RectF shape, float corner) {
+        if (path == null) canvas.drawRoundRect(shape, corner, corner, paint);
+        else canvas.drawPath(path, paint);
+    }
+
+    /** Si tapa del todo lo que tiene detrás: enseña su propia copia borrosa del fondo. */
+    boolean covers() {
+        return material != Material.PLAIN && scenery != null;
     }
 
     /** El fondo de pantalla borroso, justo donde está. */

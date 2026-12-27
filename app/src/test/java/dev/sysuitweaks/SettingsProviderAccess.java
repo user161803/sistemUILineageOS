@@ -10,10 +10,22 @@ public final class SettingsProviderAccess {
         return SettingsProvider.paused;
     }
 
+    public static boolean homePaused() {
+        return SettingsProvider.homePaused;
+    }
+
     /** Como el botón de la app. */
     public static void askRestart(Context context, String request) {
-        SettingsProvider.prefs(context).edit()
-                .putString(SettingsProvider.RESTART_REQUEST, request).commit();
+        ask(context, SettingsProvider.RESTART_REQUEST, request);
+    }
+
+    /** Y como el del launcher. */
+    public static void askHomeRestart(Context context, String request) {
+        ask(context, SettingsProvider.HOME_RESTART_REQUEST, request);
+    }
+
+    private static void ask(Context context, String key, String request) {
+        SettingsProvider.prefs(context).edit().putString(key, request).commit();
         SettingsProvider.notifyChanged(context);
     }
 }

@@ -50,7 +50,13 @@ abstract class PageActivity extends AppCompatActivity {
     private View warning;
     /** Versión del módulo cargada en SystemUI; 0 si no se sabe. */
     private int loadedVersion;
-    private final Runnable noAnswer = () -> showWarning(R.string.inactive);
+    /** Y en el launcher. */
+    private int homeVersion;
+    /** Qué le pasa a cada uno; 0 si nada. */
+    private int trouble;
+    private int homeTrouble;
+    private final Runnable noAnswer = () -> setTrouble(R.string.inactive);
+    private final Runnable noHome = () -> setHomeTrouble(R.string.home_inactive);
 
     @Override
     protected void onCreate(Bundle state) {
@@ -105,6 +111,11 @@ abstract class PageActivity extends AppCompatActivity {
 
     /** Para las que enseñan {@link #preview}: se repite al tocarla, y si cambia el fondo de pantalla. */
     void play() {}
+
+    /** Si lo de esta página lo pinta el launcher, que entonces también tiene que contestar. */
+    boolean needsHome() {
+        return false;
+    }
 
     /** Crea {@link #preview} y la deja lista para {@link #stage}. */
     final View preview(boolean sideways) {
@@ -180,17 +191,21 @@ abstract class PageActivity extends AppCompatActivity {
         SettingsProvider.onSystemUiRead = version -> {
             toolbar.removeCallbacks(noAnswer);
             loadedVersion = version;
-            if (SettingsProvider.paused) {
-                showWarning(R.string.paused);
-            } else if (version == BuildConfig.VERSION_CODE) {
-                hideWarning();
-                onModuleActive();
-            } else {
-                showWarning(R.string.outdated);
-            }
+            boolean current = version == BuildConfig.VERSION_CODE;
+            setTrouble(SettingsProvider.paused ? R.string.paused : current ? 0 : R.string.outdated);
+            if (trouble == 0) onModuleActive();
+        };
+        SettingsProvider.onHomeRead = version -> {
+            toolbar.removeCallbacks(noHome);
+            homeVersion = version;
+            boolean current = version == BuildConfig.VERSION_CODE;
+            setHomeTrouble(!needsHome() ? 0 : SettingsProvider.homePaused ? R.string.home_paused
+                    : current ? 0 : R.string.home_outdated);
         };
         SettingsProvider.onWallpaper = this::onWallpaper;
         toolbar.postDelayed(noAnswer, ANSWER_TIMEOUT_MS);
+        if (needsHome()) toolbar.postDelayed(noHome, ANSWER_TIMEOUT_MS);
+        else setHomeTrouble(0);
         // De paso, el fondo de pantalla: puede haber cambiado.
         save(prefs.edit().putString(SettingsProvider.WALLPAPER_REQUEST, "1"));
     }
@@ -199,8 +214,10 @@ abstract class PageActivity extends AppCompatActivity {
     protected void onPause() {
         super.onPause();
         SettingsProvider.onSystemUiRead = null;
+        SettingsProvider.onHomeRead = null;
         SettingsProvider.onWallpaper = null;
         toolbar.removeCallbacks(noAnswer);
+        toolbar.removeCallbacks(noHome);
     }
 
     void onModuleActive() {}
@@ -217,7 +234,7 @@ abstract class PageActivity extends AppCompatActivity {
      */
     private void restartSystemUi() {
         toolbar.removeCallbacks(noAnswer);
-        showWarning(R.string.restarting);
+        setTrouble(R.string.restarting);
         if (loadedVersion >= SettingsProvider.FIRST_RESTARTABLE) {
             loadedVersion = 0;
             save(prefs.edit().putString(SettingsProvider.RESTART_REQUEST,
@@ -226,9 +243,9 @@ abstract class PageActivity extends AppCompatActivity {
             return;
         }
         new Thread(() -> {
-            boolean done = killWithRoot();
+            boolean done = killWithRoot("com.android.systemui");
             runOnUiThread(() -> {
-                if (!done) showWarning(R.string.no_root);
+                if (!done) setTrouble(R.string.no_root);
                 else if (SettingsProvider.onSystemUiRead != null) {
                     toolbar.postDelayed(noAnswer, RESTART_TIMEOUT_MS);
                 }
@@ -236,10 +253,32 @@ abstract class PageActivity extends AppCompatActivity {
         }).start();
     }
 
+    /** Lo mismo con el launcher. La primera vez no sabe hacerlo solo: aún no tiene dentro el módulo. */
+    private void restartHome() {
+        toolbar.removeCallbacks(noHome);
+        setHomeTrouble(R.string.home_restarting);
+        if (homeVersion > 0) {
+            homeVersion = 0;
+            save(prefs.edit().putString(SettingsProvider.HOME_RESTART_REQUEST,
+                    UUID.randomUUID().toString()));
+            toolbar.postDelayed(noHome, RESTART_TIMEOUT_MS);
+            return;
+        }
+        new Thread(() -> {
+            boolean done = killWithRoot("com.android.launcher3");
+            runOnUiThread(() -> {
+                if (!done) setHomeTrouble(R.string.home_no_root);
+                else if (SettingsProvider.onHomeRead != null) {
+                    toolbar.postDelayed(noHome, RESTART_TIMEOUT_MS);
+                }
+            });
+        }).start();
+    }
+
     /** Puede tardar: el gestor de root pregunta al usuario. */
-    private static boolean killWithRoot() {
+    private static boolean killWithRoot(String process) {
         try {
-            return new ProcessBuilder("su", "-c", "kill $(pidof com.android.systemui)")
+            return new ProcessBuilder("su", "-c", "kill $(pidof " + process + ")")
                     .redirectErrorStream(true)
                     .redirectOutput(new File("/dev/null"))
                     .start().waitFor() == 0;
@@ -248,9 +287,26 @@ abstract class PageActivity extends AppCompatActivity {
         }
     }
 
-    private void showWarning(int message) {
+    private void setTrouble(int message) {
+        trouble = message;
+        showTrouble();
+    }
+
+    private void setHomeTrouble(int message) {
+        homeTrouble = message;
+        showTrouble();
+    }
+
+    /** De una en una, y primero lo de SystemUI: sin él no funciona nada. */
+    private void showTrouble() {
+        if (trouble != 0) showWarning(trouble, this::restartSystemUi);
+        else if (homeTrouble != 0) showWarning(homeTrouble, this::restartHome);
+        else hideWarning();
+    }
+
+    private void showWarning(int message, Runnable restarts) {
         hideWarning();
-        boolean busy = message == R.string.restarting;
+        boolean busy = message == R.string.restarting || message == R.string.home_restarting;
         LinearLayout group = make.group(column, busy ? Controls.HIGHLIGHT : Controls.WARNING);
         LinearLayout inside = new LinearLayout(this);
         inside.setOrientation(LinearLayout.VERTICAL);
@@ -260,8 +316,10 @@ abstract class PageActivity extends AppCompatActivity {
                 busy ? Controls.ON_HIGHLIGHT : Controls.ON_WARNING));
         if (!busy) {
             MaterialButton restart = new MaterialButton(this);
-            restart.setText(message == R.string.paused ? R.string.resume : R.string.restart);
-            restart.setOnClickListener(v -> restartSystemUi());
+            restart.setText(message == R.string.paused || message == R.string.home_paused
+                    ? R.string.resume
+                    : message == homeTrouble ? R.string.home_restart : R.string.restart);
+            restart.setOnClickListener(v -> restarts.run());
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             params.leftMargin = params.rightMargin = make.dp(16);

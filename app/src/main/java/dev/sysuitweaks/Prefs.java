@@ -378,6 +378,11 @@ public final class Prefs {
     public static final BoolPref POWER_BLUR =
             new BoolPref("power_blur", R.string.power_blur, true);
 
+    public static final BoolPref FOLDERS_ENABLED =
+            new BoolPref("folders_enabled", R.string.folders_enabled, false);
+    public static final BoolPref FOLDERS_BLUR =
+            new BoolPref("folders_blur", R.string.folders_blur, true);
+
     public static final EnumPref<IslandView.Tint> ISLAND_TINT = new EnumPref<>(
             "island_tint", R.string.island_tint, R.array.island_tint_names,
             IslandView.Tint.CONTENT);
@@ -644,6 +649,10 @@ public final class Prefs {
                     // El de las notificaciones y los ajustes rápidos.
                     new Row(PANEL_OPACITY, false, b -> POWER_ENABLED.get(b)
                             && PILL_MATERIAL.get(b) != Material.PLAIN))),
+            // Desde aquí, las del launcher; ver HOME.
+            new Section("folders", R.string.folders_title, null, List.of(
+                    new Row(FOLDERS_ENABLED, false, b -> true),
+                    new Row(FOLDERS_BLUR, false, FOLDERS_ENABLED::get))),
             // Lo que comparten todas.
             new Section("style", R.string.style, null, List.of(
                     new Row(MAIN_COLOR, false, b -> true),
@@ -671,8 +680,11 @@ public final class Prefs {
                     PILL_SHAPE, PILL_ICON, PILL_TEXT_SIZE, PILL_HEIGHT, PILL_WIDTH, PILL_CARD_DURATION,
                     PLAYER_LYRICS_SIZE, PLAYER_LYRICS_BLUR, BUBBLE_HEIGHT, BUBBLE_DURATION,
                     ISLAND_SIZE, ISLAND_BRACKETS, VOLUME_LENGTH, PANEL_SPLIT, PANEL_OPACITY,
-                    SHORTCUTS_RING, BACK_SIZE, POWER_BLUR, STATUS_CLOCK, STATUS_ROLL, STATUS_BATTERY)))
+                    SHORTCUTS_RING, BACK_SIZE, POWER_BLUR, FOLDERS_BLUR, STATUS_CLOCK, STATUS_ROLL, STATUS_BATTERY)))
             .distinct().toList();
+
+    /** Las partes que no pinta SystemUI, sino el launcher. */
+    private static final List<String> HOME = List.of("folders");
 
     /** Todos los de las páginas. */
     static final List<Setting> ALL = SECTIONS.stream().flatMap(s -> Stream.concat(
@@ -683,6 +695,15 @@ public final class Prefs {
     /** @return null si no hay ninguna */
     static Section section(String key) {
         return SECTIONS.stream().filter(s -> s.key().equals(key)).findFirst().orElse(null);
+    }
+
+    static boolean isHome(Section section) {
+        return HOME.contains(section.key());
+    }
+
+    /** Si hay algo encendido en el launcher. */
+    public static boolean usesHome(Bundle b) {
+        return HOME.stream().anyMatch(key -> section(key).main().get(b));
     }
 
     public static int customColor(Bundle b) {

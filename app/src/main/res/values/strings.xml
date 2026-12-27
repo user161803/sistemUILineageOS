@@ -3,8 +3,8 @@
     <string name="app_name">SysUI Tweaks</string>
     <!-- Lo que sale en los Ajustes de Android; las palabras clave son para su buscador. -->
     <string name="interface_title">Interface</string>
-    <string name="interface_summary">Island, status bar, quick settings, notifications, volume, back gesture, power menu, lock screen, unlock animations</string>
-    <string name="interface_keywords">sysui tweaks, systemui, island, status bar, quick settings, notification panel, volume, back gesture, power menu, power off, restart, pill, bubble, lock screen, shortcuts, flashlight, animation, fingerprint effect, pin, pattern</string>
+    <string name="interface_summary">Island, status bar, quick settings, notifications, volume, back gesture, power menu, folders, lock screen, unlock animations</string>
+    <string name="interface_keywords">sysui tweaks, systemui, island, status bar, quick settings, notification panel, volume, back gesture, power menu, power off, restart, home screen, launcher, folder, pill, bubble, lock screen, shortcuts, flashlight, animation, fingerprint effect, pin, pattern</string>
     <string name="island_keywords">dynamic island, camera, punch hole, heads up, banner, now playing, flashlight, charging</string>
     <string name="status_keywords">status bar, clock, battery, percentage, icons, hide, wifi, signal, color</string>
     <string name="controls_keywords">quick settings, tiles, toggles, brightness, slider, media player, control center, color</string>
@@ -17,6 +17,7 @@
     <string name="power_keywords">power menu, power off, restart, shut down, emergency, lockdown, blur</string>
     <string name="exit_keywords">lock screen, transition, effect, zoom, slide</string>
     <string name="group_unlocked">While you use your phone</string>
+    <string name="group_home">Home screen</string>
     <string name="group_locked">On the lock screen</string>
     <string name="group_unlocking">When you unlock</string>
     <string name="on">On</string>
@@ -24,10 +25,16 @@
     <string name="original">Original</string>
     <string name="back">Back</string>
     <string name="active">SysUI Tweaks %1$s is active</string>
-    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble, lock screen shortcuts, camera island, status bar, quick settings, notification panel, volume, back gesture and power menu</string>
+    <string name="module_description">Customizes SystemUI on LineageOS 24: unlock animations, music pill, notification bubble, lock screen shortcuts, camera island, status bar, quick settings, notification panel, volume, back gesture, power menu and home screen folders</string>
     <string name="inactive">SystemUI isn\'t responding: the module isn\'t active. Enable it in Vector/LSPosed for “System UI”, then restart SystemUI or the phone. Until then, changes you make here won\'t show when unlocking.</string>
     <string name="outdated">You\'ve updated the app, but SystemUI is still running the previous version of the module. Restart it to load the new one.</string>
     <string name="paused">SystemUI crashed several times in a row, so the module turned itself off, just in case. It may not be its fault. If it happens again after turning it back on, undo the last thing you changed.</string>
+    <string name="home_inactive">The launcher isn\'t responding: the module isn\'t active there. Enable it in Vector/LSPosed for the launcher (com.android.launcher3) too, then restart the launcher or the phone. The rest of your interface isn\'t affected.</string>
+    <string name="home_outdated">You\'ve updated the app, but the launcher is still running the previous version of the module. Restart it to load the new one.</string>
+    <string name="home_paused">The launcher crashed several times in a row, so the module turned itself off there, just in case. Everything else keeps working. If it happens again after turning it back on, undo the last thing you changed.</string>
+    <string name="home_restart">Restart the launcher</string>
+    <string name="home_restarting">Restarting the launcher…</string>
+    <string name="home_no_root">Couldn\'t restart the launcher: root permission is missing. Grant it to this app in Magisk/KernelSU, or restart the phone.</string>
     <string name="resume">Turn it back on</string>
     <string name="restart">Restart SystemUI</string>
     <string name="restarting">Restarting SystemUI… The screen will flicker and you may have to unlock your phone.</string>
@@ -232,6 +239,10 @@
     <string name="power_title">Power menu</string>
     <string name="power_enabled">Power menu that matches the island</string>
     <string name="power_blur">Blur what\'s behind it</string>
+    <string name="folders_title">Folders</string>
+    <string name="folders_enabled">Folders that match the pill and open like a drop</string>
+    <string name="folders_blur">Blur what\'s behind an open one</string>
+    <string name="sample_folder">Favorites</string>
     <string name="sample_emergency">Emergency</string>
     <string name="sample_lockdown">Lockdown</string>
     <string name="sample_power_off">Power off</string>
@@ -286,6 +297,7 @@
     <string-array name="xposed_scope">
         <item>com.android.systemui</item>
         <item>com.android.settings</item>
+        <item>com.android.launcher3</item>
     </string-array>
     <!-- Cada lista sigue el orden de su enum; lo comprueba SettingsTest. -->
     <string-array name="exit_names">
